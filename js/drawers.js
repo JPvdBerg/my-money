@@ -184,13 +184,14 @@ const stretch = pay => shortDay(pay.start) + ' to ' + shortDay(addDays(pay.end, 
  * it: is this just for this time, or from then on?
  * @param data {type, id} and when: {pay} or {key}. {scope} is 'once' or 'on'. {kind} for a new one
  */
-export function budgetSheet({book}, {type = 'budget', id, category = '', kind = 'everyday', key, pay: from, scope}) {
+export function budgetSheet({book}, {type = 'budget', id, category, kind = 'everyday', key, pay: from, scope}) {
     const record = recordsOf(book, type).find(other => other.id === id);
     const known = [book.pay, ...book.coming];
     const wanted = known.find(pay => pay.start === from) ?? book.pay;
-    const heading = record?.category ?? (type === 'income' ? 'Add income' : kind === 'bill' ? 'Add a bill' : 'Add a budget');
+    if (!record && type === 'budget' && category === undefined) return pickCategory(book, wanted, kind);
+    const heading = record?.category ?? (category || null) ?? (type === 'income' ? 'Add income' : kind === 'bill' ? 'Add a bill' : 'Add a budget');
     const title = html`<h1 id="sheet-title">${heading}</h1>`;
-    if (!record) return html`${title}${fromThenOn(book, {type, pay: wanted, due: null}, kind, category)}`;
+    if (!record) return html`${title}${category && html`<p class="muted">${kind === 'bill' ? 'New bill' : 'New budget'}. Everything in this category counts.</p>`}${fromThenOn(book, {type, pay: wanted, due: null}, kind, category)}`;
     if (record.ends === from && from) return html`${title}<p>Stops from ${shortDay(from)}.</p><div class="actions"><button type="button" data-do="undo-from" data-type="${type}" data-id="${id}" data-pay="${from}">Keep it</button></div>`;
 
     const times = timesOf(book, type, record);
@@ -207,6 +208,29 @@ export function budgetSheet({book}, {type = 'budget', id, category = '', kind = 
             <label><input type="radio" name="scope" value="on" ${!once && html`checked`}><span>${time.pay === book.pay ? 'From now on' : 'From ' + shortDay(time.pay.start) + ' on'}</span></label></fieldset>
         <div class="scope-once">${justOnce(time)}</div>
         <div class="scope-on">${fromThenOn(book, time, kindOf(record))}</div>`;
+}
+
+/**
+ * A budget follows a category, so first you tap which one, with what it usually costs you. A
+ * name of your own works too: that is a new category, with nothing in it yet.
+ */
+function pickCategory(book, pay, kind) {
+    const {perMonth} = usualSpending(book);
+    const plan = budgetsFor(book, pay);
+    const planned = category => plan.find(budget => same(budget.category, category));
+    const isOnlyIn = category => { const rows = book.rows.filter(row => same(row.category, category)); return rows.length > 0 && rows.every(row => row.amount > 0); };
+    const all = categoryNames(book).filter(name => !same(name, SAVINGS) && !book.leftOut.some(other => same(other, name)) && !isOnlyIn(name))
+        .map(name => ({name, usual: perMonth(name) ?? 0})).sort((a, b) => b.usual - a.usual);
+    const row = (name, note, more) => html`<button type="button" class="line go" data-open="budget" ${more}><span class="line-main"><span class="line-name">${name}</span></span><span class="line-note">${note}</span></button>`;
+    const taken = all.filter(item => planned(item.name));
+    return html`<h1 id="sheet-title">${kind === 'bill' ? 'Which bill?' : 'A budget for what?'}</h1>
+        ${all.some(item => item.usual) && html`<p class="muted">With what you lately spend on it.</p>`}
+        ${all.filter(item => !planned(item.name)).map(({name, usual}) => row(name, usual ? whole(usual) + ' a month' : '', html`data-category="${name}" data-kind="${kind}" data-pay="${pay.start}"`))}
+        <button type="button" class="line add-row" data-open="budget" data-category="" data-kind="${kind}" data-pay="${pay.start}">Something else</button>
+        ${taken.length > 0 && html`<details><summary>Already in your plan (${taken.length})</summary>${taken.map(({name}) => {
+            const budget = planned(name);
+            return row(name, whole(usualOn(budget, pay.start)) + (budget.perDay ? ' a day' : ''), html`data-id="${budget.id}" data-pay="${pay.start}"`);
+        })}</details>`}`;
 }
 
 const hidden = values => Object.entries(values).map(([name, value]) => value != null && html`<input type="hidden" name="${name}" value="${value}">`);
@@ -234,7 +258,9 @@ function fromThenOn(book, {type, record, pay, due}, kind, category = '') {
     const amount = record && usualOn(record, pay.start);
     const before = record && !now && usualOn(record, addDays(pay.start, -1));
     const seen = [...new Set(book.rows.filter(row => row.amount < 0 && same(row.category, record?.category)).map(row => row.date))].slice(0, 4);
-    const nameBox = html`<label>${type === 'income' ? 'What is it?' : 'Category'}<input type="text" name="category" value="${name}" ${type === 'budget' && html`list="budget-names"`} required maxlength="50" autocomplete="off"></label>`;
+    const nameBox = !record && name ? html`<input type="hidden" name="category" value="${name}">`
+        : html`<label>${type === 'budget' && record ? 'Category' : 'What is it?'}<input type="text" name="category" value="${name}" required maxlength="50" autocomplete="off">
+            ${type === 'budget' && !record && html`<span class="line-note">A new category. Choose it when you add a payment, and it counts here.</span>`}</label>`;
     const amountBox = html`<label><span>Amount (R)</span><input type="text" inputmode="decimal" name="amount" value="${forInput(amount)}" required autocomplete="off">
         ${before && before !== amount ? html`<span class="line-note">${whole(before)} before that.</span>`
         : type === 'income' && record?.last ? html`<span class="line-note">${rand(record.last.amount)} came in on ${shortDay(record.last.date)}.</span>`
@@ -252,7 +278,6 @@ function fromThenOn(book, {type, record, pay, due}, kind, category = '') {
         ${radio('only', 'yes', now && pay.known ? 'Only until ' + shortDay(pay.end) : now ? 'Only this payday' : 'Only ' + stretch(pay), record?.only)}</div></fieldset>`;
     const what = type === 'income' ? 'Name' : 'Name, kind and day';
     return html`<form class="form" data-form="budget">${hidden({type, id: record?.id, pay: pay.start, due})}
-            <datalist id="budget-names">${categoryNames(book).map(name => html`<option value="${name}"></option>`)}</datalist>
             ${type === 'saving' ? amountBox : record ? html`${amountBox}${howLong}<details class="more"><summary>${what}</summary><div class="group">${nameBox}${about}${small}</div></details>`
             : html`${nameBox}${about}${amountBox}${howLong}<details class="more only-everyday"><summary>Small buys</summary>${small}</details>`}
             <div class="actions"><button type="submit">Save</button></div></form>

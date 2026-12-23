@@ -52,6 +52,7 @@ test('every page and drawer can be drawn, with and without data', () => {
             }
         }
         for (const name of ['pick-budget', 'incomes', 'working', 'budget', 'paydays', 'goal', 'import', 'backup']) drawn.push(String(DRAWERS[name](c, {})));
+        for (const category of ['', 'Food']) for (const kind of ['everyday', 'bill']) drawn.push(String(DRAWERS.budget(c, {category, kind})));
         for (const pay of book.pays) drawn.push(String(DRAWERS.working(c, {pay: pay.start})));
         for (const date of [today, '2030-06-01', '2030-06-05', '2030-06-25']) drawn.push(String(DRAWERS.day(c, {date})));
         for (const other of book.rows) drawn.push(String(DRAWERS[other.typed ? 'entry' : 'payment'](c, {id: other.id})));

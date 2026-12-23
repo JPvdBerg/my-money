@@ -5,6 +5,7 @@ import {makeBook} from '../js/book.js';
 import {applied, removePayday, restore, reversed, saveBudget, saveFromNowOn, saveGoal, savePayday, saveThisTime, stopFrom, undoFrom, wasPaid} from '../js/changes.js';
 import {billsIn, budgetsIn, changesIn, forecast, planFor, recordsOf, timesOf} from '../js/engine.js';
 import {usualOn} from '../js/plan.js';
+import {DRAWERS} from '../js/drawers.js';
 import {bill, daily, everyday, example, fromBank, PAID, R} from './made-up.js';
 
 /** A small app without a screen: do something, and look at the book again on any day. */
@@ -171,4 +172,15 @@ test('a backup brings the plan back', () => {
     app.do(book => saveBudget(book, {type: 'income', category: 'Side job', kind: 'everyday', amount: R(500)}, book.coming[0]));
     const {docs} = example();
     assert.ok(restore(docs, {income: {x: {}}}).some(change => change.doc === 'income'));
+});
+
+test('adding a budget starts with your categories, and what you spent before counts', () => {
+    const rows = fromBank(1000, PAID, ['2030-06-01', 'CITY CINEMA', -250], ['2030-06-02', 'MOM GIFT', -100]);
+    const app = start({rows, rules: [['CITY CINEMA', 'Fun'], ['MOM GIFT', 'Not mine']], leftOut: ['Not mine']});
+    const book = app.on();
+    const offered = data => [...String(DRAWERS.budget({book}, data)).matchAll(/data-category="([^"]*)"/g)].map(found => found[1]);
+    assert.ok(offered({}).includes('Fun'));
+    for (const name of ['Fuel', 'Groceries', 'Income', 'Not mine', 'Savings']) assert.ok(!offered({}).includes(name), name); // has one, or never needs one
+    app.do(book => saveBudget(book, {category: 'fun', kind: 'everyday', amount: R(2000)}));
+    assert.deepEqual([app.line('Fun').spent, app.line('Fun').limit], [R(250), R(2000)]);
 });
