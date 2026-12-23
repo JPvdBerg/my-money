@@ -5,6 +5,7 @@
 // never be out of date.
 
 import {categorise, same, SAVINGS, UNSORTED} from './rules.js';
+import {thisTime, usualOn} from './plan.js';
 import {addDays, addMonths, daysBetween, lengthOfMonth, monthOf} from './dates.js';
 
 const GUESS_FROM = 0.6; // an amount of at least 60% of your usual salary looks like a salary
@@ -41,6 +42,12 @@ export function makeBook(docs, today) {
     book.paydays = knownPaydays(book, docs.settings?.paydays?.dates ?? []);
     book.pays = payPeriods(book);
     book.pay = book.pays.at(-1);
+    book.coming = comingPeriods(book);
+    book.incomes = incomes(book, inOrder('income'));
+    // What you put away every payday is planned like a budget. It is saved with the goal.
+    book.saving = {...docs.settings?.goal, id: 'saving', category: SAVINGS, amount: book.goal.monthly};
+    book.goal.usually = usualOn(book.saving, (book.coming.at(-1) ?? book.pay).start);
+    book.goal.monthly = thisTime(book.saving, book.pay).amount;
     return book;
 }
 
@@ -53,6 +60,18 @@ function savingsGoal(book, {name = 'My goal', target = 0, monthly = 0, before = 
     const moves = book.rows.filter(row => same(row.category, SAVINGS) && row.date >= from);
     const moved = moves.reduce((total, row) => total - row.amount, 0); // out of your account is into savings
     return {name, target, monthly, before, from, moved, saved: Math.max(0, before + moved)};
+}
+
+/**
+ * What you expect to come in. Your salary is always on the list if we have seen one, at what it
+ * was the last time. You only save something about it when the next one will be different.
+ */
+function incomes(book, saved) {
+    const own = saved.find(income => income.id === 'salary');
+    const seen = book.pays.toReversed().filter(pay => !own || thisTime(own, pay).once === null) // a bonus is not the usual
+        .map(pay => salaryIn(book, pay)).find(Boolean);
+    const salary = own || seen ? [{category: 'Salary', order: 0, ...own, id: 'salary', amount: seen?.amount ?? own.amount, last: seen ?? null}] : [];
+    return [...salary, ...saved.filter(income => income !== own)];
 }
 
 /** Documents named "2026-12" hold the payments of that month. */
@@ -109,6 +128,12 @@ function payPeriods(book) {
     });
 }
 
+/** The stretches after this one, as far as you filled in paydays. They are only for planning. */
+function comingPeriods({paydays, today}) {
+    const starts = paydays.filter(date => date > today);
+    return starts.map((start, i) => ({start, end: starts[i + 1] ?? aMonthLater(start, start), known: i < starts.length - 1}));
+}
+
 function aMonthLater(start, today) {
     let end = start;
     for (let month = 1; end <= today; month++) end = dayIn(addMonths(monthOf(start), month), Number(start.slice(8)));
@@ -135,13 +160,13 @@ export const daysIn = pay => daysBetween(pay.start, pay.end);
 
 /** Your usual salary: the row that arrived at the most recent payday that has one, or null. */
 export function lastSalary(book) {
-    for (const pay of book.pays.toReversed()) {
-        // Salaries can land a day or two before or after the date you gave.
-        const near = book.rows.filter(row => row.amount > 0 && book.counts(row)
-            && Math.abs(daysBetween(pay.start, row.date)) <= 3);
-        if (near.length) return near.reduce((a, b) => b.amount > a.amount ? b : a);
-    }
-    return null;
+    return book.pays.toReversed().map(pay => salaryIn(book, pay)).find(Boolean) ?? null;
+}
+
+/** Salaries can land a day or two before or after the date you gave. */
+function salaryIn(book, pay) {
+    const near = book.rows.filter(row => row.amount > 0 && book.counts(row) && Math.abs(daysBetween(pay.start, row.date)) <= 3);
+    return near.length ? near.reduce((a, b) => b.amount > a.amount ? b : a) : null;
 }
 
 /** True from payday until the salary shows up, from the bank or typed in by you. */

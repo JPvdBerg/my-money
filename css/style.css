@@ -362,6 +362,17 @@ html:has(#drawer[open]) { overflow: hidden; scrollbar-gutter: stable; } /* the p
 .switcher::after { content: ""; position: absolute; bottom: -1px; left: 0; width: 33.333%; height: 2px; background: var(--accent); }
 .switcher:has([value=in]:checked)::after { transform: translateX(100%); }
 .switcher:has([value=save]:checked)::after { transform: translateX(200%); }
+fieldset.when { margin-top: 0.5rem; }
+.more .group { padding-top: 0.75rem; }
+.more label { display: flex; flex-direction: column; gap: 0.3rem; }
+.more .chip { display: block; }
+.switcher.scope { grid-template-columns: 1fr 1fr; margin-top: 0.25rem; }
+.switcher.scope::after { width: 50%; }
+.switcher.scope:has([value=on]:checked)::after { transform: translateX(100%); }
+.scope:has([value=on]:checked) ~ .scope-once, .scope:has([value=once]:checked) ~ .scope-on,
+.form:has([name=use][value=no]:checked) .only-used { display: none; }
+.actions { display: grid; gap: 0.6rem; }
+small.once { color: var(--muted); font-weight: 400; }
 .form > .big-amount { flex-direction: row; align-items: baseline; gap: 0.1rem; }
 .big-amount > [aria-hidden] { font-size: 2.75rem; font-weight: 650; color: var(--muted); line-height: 1.1; }
 .big-amount input[type=text] { padding: 0; border: 0; border-radius: 0; background: none; font-size: 2.75rem; font-weight: 650; line-height: 1.1; letter-spacing: -0.025em; caret-color: var(--accent); }
@@ -373,7 +384,7 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .entry:not(:has([name=kind][value=out]:checked)) .only-out, .entry:not(:has([name=kind][value=in]:checked)) .only-in,
 .when:not(:has([value=other]:checked)) + .other-day,
 /* Only ask the question that fits the kind of budget */
-.form:not(:has([value=everyday]:checked)) .only-everyday, .form:not(:has([value=daily]:checked)) .only-daily, .form:not(:has([value=bill]:checked)) .only-bill { display: none; }
+.form:not(:has([value=everyday]:checked)) .only-everyday, .form:not(:has([value=bill]:checked)) .only-bill { display: none; }
 .other-day { display: block; margin-top: 0.6rem; }
 
 .sheet-amount { font-size: 1.75rem; font-weight: 650; line-height: 1.2; margin: 0; }
@@ -381,7 +392,6 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .fine-tune label { margin: 0.25rem 0 0.75rem; }
 .preview ul { list-style: none; margin: 0; padding: 0; }
 .preview li { display: grid; grid-template-columns: 4.5rem 1fr auto; gap: 0.5rem; padding: 0.15rem 0; align-items: baseline; font-size: 0.9375rem; }
-.skip { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.75rem; }
 .inline { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.75rem 0; }
 .inline input[type=date] { flex: 1 1 9rem; width: auto; }
 .paydays { list-style: none; margin: 0; padding: 0; }

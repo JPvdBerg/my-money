@@ -6,8 +6,9 @@
 // same list backwards (see reversed), and it works for everything.
 
 import {daysBetween, monthOf} from './dates.js';
-import {existingSpelling, isIn, isMonth, lastSalary, nextOrder, makeBook} from './book.js';
+import {existingSpelling, isMonth, lastSalary, nextOrder, makeBook} from './book.js';
 import {categorise, normalise, same, UNSORTED} from './rules.js';
+import {activeIn, isPlannedFor, kindOf, thisTime, withAmountFrom, withPaydayMoved, withThisTime} from './plan.js';
 
 const CLOSE_BY = 10; // days
 
@@ -68,12 +69,20 @@ export function suggestCategory(book, text, moneyIn) {
 
 // ---------- Paydays ----------
 
-const savePaydays = dates => [{doc: 'settings', id: 'paydays', value: {dates: [...new Set(dates)].sort()}}];
+const savePaydays = dates => ({doc: 'settings', id: 'paydays', value: {dates: [...new Set(dates)].sort()}});
+
+/** What you planned for a payday follows it to its new day, or goes when the payday goes. */
+const takeAlong = (book, moves) => [['budget', book.budgets], ['income', book.incomes], ['saving', [book.saving]]].flatMap(([type, records]) =>
+    records.filter(record => moves.some(([was]) => isPlannedFor(record, was))).flatMap(record => {
+        const after = moves.reduce((value, [was, date]) => withPaydayMoved(value, was, date), record);
+        return record.only && !after.only ? removeRecord(type, record) : saveRecord(book, type, after);
+    }));
 
 /** Adds a payday to your list, or moves one if you say which one it was. */
-export const savePayday = (book, date, was = null) => savePaydays([...book.paydays.filter(other => other !== was), date]);
+export const savePayday = (book, date, was = null) =>
+    [savePaydays([...book.paydays.filter(other => other !== was), date]), ...(was ? takeAlong(book, [[was, date]]) : [])];
 
-export const removePayday = (book, date) => savePaydays(book.paydays.filter(other => other !== date));
+export const removePayday = (book, date) => [savePaydays(book.paydays.filter(other => other !== date)), ...takeAlong(book, [[date, null]])];
 
 /**
  * "I was paid" on this day. Usually that is a payday on your list, and nothing has to change.
@@ -82,7 +91,8 @@ export const removePayday = (book, date) => savePaydays(book.paydays.filter(othe
 export function wasPaid(book, date) {
     const isNear = (other, before, after) => daysBetween(other, date) >= -before && daysBetween(other, date) <= after;
     if (book.paydays.some(other => isNear(other, 0, CLOSE_BY))) return []; // on the day, or typed in later
-    return savePaydays([...book.paydays.filter(other => !isNear(other, CLOSE_BY, 0)), date]);
+    const early = book.paydays.filter(other => isNear(other, CLOSE_BY, 0));
+    return [savePaydays([...book.paydays.filter(other => !early.includes(other)), date]), ...takeAlong(book, early.map(other => [other, date]))];
 }
 
 /** What your salary goes under, so that the app can recognise the next one. */
@@ -91,42 +101,71 @@ export const salaryCategory = book => lastSalary(book)?.category ?? 'Income';
 /** "That was not my salary": don't ask about this payment again. */
 export const notPay = (book, id) => [{doc: 'settings', id: 'notPay', value: {...book.notPay, [id]: true}}];
 
-// ---------- Budgets ----------
+// ---------- The plan: budgets, bills, income and savings ----------
 
-const budgetRecord = ({id, ...budget}) => budget;
+const DOCS = {budget: 'budgets', income: 'income'};
+const plain = value => Object.fromEntries(Object.entries(value).filter(([, part]) => part !== undefined));
 
-export function saveBudget(book, filledIn) {
-    const category = existingSpelling(book, filledIn.category);
+/** Saves one record of the plan, see plan.js. What you put away is kept with the goal. */
+export function saveRecord(book, type, {id, last, ...value}) {
+    if (type !== 'saving') return [{doc: DOCS[type], id, value: plain(value)}];
+    const {category, amount, ...rest} = value;
+    const {name, target, before, from} = book.goal;
+    return [{doc: 'settings', id: 'goal', value: plain({...rest, name, target, before, from, monthly: amount})}];
+}
+const removeRecord = (type, {id}) => [{doc: DOCS[type], id, value: null}];
+
+/**
+ * A new budget, bill or income, or another one of the same name.
+ * @param filledIn {id, type, category, kind, amount, dueDay, ignoreUnder, only}. due is for a
+ *        bill: if that one time had another amount, that is over now
+ * @param pay from which payday on. Earlier ones stay as they were
+ */
+export function saveBudget(book, filledIn, pay = book.pay) {
+    const type = filledIn.type ?? 'budget';
+    const records = type === 'income' ? book.incomes : book.budgets;
+    const category = type === 'income' ? filledIn.category.trim() : existingSpelling(book, filledIn.category);
     // One budget per category, so saving an existing category changes that one.
-    const twin = book.budgets.find(b => same(b.category, category) && b.id !== filledIn.id);
-    const old = twin ?? book.budgets.find(b => b.id === filledIn.id);
-    const value = {
-        category, fixed: filledIn.kind === 'bill', amount: filledIn.amount,
+    const twin = activeIn(records, pay).find(b => same(b.category, category) && b.id !== filledIn.id && Boolean(b.only) === Boolean(filledIn.only));
+    const old = twin ?? records.find(b => b.id === filledIn.id);
+    const about = {
+        category, fixed: filledIn.kind === 'bill',
         dueDay: filledIn.kind === 'bill' ? filledIn.dueDay : null,
-        perDay: filledIn.kind === 'daily' ? filledIn.amount : null,
-        startsOn: filledIn.kind === 'daily' ? filledIn.startsOn : null,
-        ignoreUnder: filledIn.kind === 'everyday' ? filledIn.ignoreUnder : null,
-        once: filledIn.kind === 'everyday' ? onceFor(book, old, filledIn.once) : {},
-        skipped: old?.skipped ?? [], order: old?.order ?? nextOrder(book.budgets),
+        ignoreUnder: filledIn.kind === 'everyday' ? filledIn.ignoreUnder ?? null : null,
     };
-    const changes = [{doc: 'budgets', id: old?.id ?? newId('g'), value}];
-    if (twin && filledIn.id) changes.push({doc: 'budgets', id: filledIn.id, value: null}); // renamed onto another
+    const fresh = {
+        amount: filledIn.amount, perDay: filledIn.kind === 'daily' ? filledIn.amount : null, startsOn: null, starts: [], once: {}, later: {}, skipped: [],
+        begins: old ? old.begins ?? null : filledIn.only ? null : pay.start, ends: null, only: filledIn.only ? old?.only ?? pay.start : null,
+        order: old?.order ?? nextOrder(records),
+    };
+    // R500 per payday means something else per day, so another kind starts from scratch.
+    const {from, skip} = old ? thisTime(old, pay, filledIn.due) : {};
+    const record = old && kindOf(old) === filledIn.kind ? withAmountFrom({...withThisTime(old, pay, filledIn.due ?? null, {from, skip}), ...about, only: fresh.only}, pay, filledIn.amount) : {...fresh, ...about};
+    const changes = saveRecord(book, type, {...record, id: old?.id ?? newId('g')});
+    if (twin && filledIn.id) changes.push(...removeRecord(type, {id: filledIn.id})); // renamed onto another
     return changes;
 }
 
-/** Another amount for this stretch only. What you had in earlier ones stays as it was. */
-const onceFor = (book, old, amount) => ({
-    ...Object.fromEntries(Object.entries(old?.once ?? {}).filter(([date]) => !isIn(book.pay, date))),
-    ...(amount ? {[book.pay.start]: amount} : {}),
-});
+/** Something else just this time. Nothing at all means: back to usual. */
+export const saveThisTime = (book, {type, record, pay, due}, different = {}) => saveRecord(book, type, withThisTime(record, pay, due, different));
 
-/** Leaves a budget out for one month, or counts it again. The budget itself stays. */
-export function skipBudget(budget, month, skip) {
-    const skipped = (budget.skipped ?? []).filter(other => other !== month);
-    return [{doc: 'budgets', id: budget.id, value: {...budgetRecord(budget), skipped: skip ? [...skipped, month] : skipped}}];
+/** Another amount from this payday on. If this one time was different, that is over too. */
+export const saveFromNowOn = (book, {type, record, pay, due}, amount) =>
+    saveRecord(book, type, withAmountFrom(withThisTime(record, pay, due, {}), pay, amount));
+
+/** Stops with it from this payday on. If it never counted before that, it is really gone. */
+export function stopFrom(book, type, record, pay) {
+    const first = book.pays[0];
+    const countedBefore = !record.only && (record.begins ?? first.start) < pay.start;
+    return countedBefore ? saveRecord(book, type, {...record, ends: pay.start}) : removeRecord(type, record);
 }
 
-export const removeBudget = id => [{doc: 'budgets', id, value: null}];
+/** "From 24 May" is off again: the amount, the start or the end that was planned for it. */
+export function undoFrom(book, type, record, pay) {
+    if (record.begins === pay.start) return removeRecord(type, record);
+    const {[pay.start]: _, ...later} = record.later ?? {};
+    return saveRecord(book, type, {...record, later, ends: record.ends === pay.start ? null : record.ends});
+}
 
 // ---------- Categories and rules ----------
 
@@ -170,8 +209,11 @@ export function setLeftOut(book, category, leaveOut) {
 // ---------- The goal, and files ----------
 
 /** You fill in what is saved in total. What your payments already explain is taken off. */
-export const saveGoal = (book, {name, target, monthly, saved}) =>
-    [{doc: 'settings', id: 'goal', value: {name, target, monthly, from: book.goal.from, before: saved - book.goal.moved}}];
+export function saveGoal(book, {name, target, monthly, saved}) {
+    const same = monthly === book.goal.usually; // otherwise what you planned for later is off
+    const {id, category, amount, ...planned} = same ? book.saving : {...book.saving, later: {}};
+    return [{doc: 'settings', id: 'goal', value: plain({...planned, name, target, monthly: same ? amount : monthly, from: book.goal.from, before: saved - book.goal.moved})}];
+}
 
 export const saveImport = plan => [...plan.replaced.flatMap(removeRow), ...plan.fresh.map(rowChange)];
 
@@ -192,7 +234,7 @@ export function readBackup(text) {
     try {
         const {app, docs} = JSON.parse(text);
         const good = app === 'my-money' && Object.entries(docs).every(([name, records]) =>
-            (isMonth(name) || ['rules', 'budgets', 'settings'].includes(name)) && typeof records === 'object'
+            (isMonth(name) || ['rules', 'budgets', 'income', 'settings'].includes(name)) && typeof records === 'object'
             && (!isMonth(name) || Object.values(records).every(row => row.date.startsWith(name) && Number.isInteger(row.amount))));
         return good ? docs : null;
     } catch {

@@ -3,10 +3,11 @@
 
 import {html} from './html.js';
 import {forInput, payment, rand, shortBy, whole} from './money.js';
-import {addDays, day, monthName, shortDay, when} from './dates.js';
-import {billsIn, budgetsIn, DAYS_FOR_THE_BANK, dailyPlan, everydayLine, forecast, isSkipped, onceIn, usualSpending} from './engine.js';
-import {categoryNames, lastSalary, makeBook, nextOrder} from './book.js';
+import {addDays, day, daysBetween, shortDay, when} from './dates.js';
+import {billsIn, budgetsIn, DAYS_FOR_THE_BANK, dailyPlan, everydayLine, forecast, planFor, recordsOf, timesOf, usualSpending} from './engine.js';
+import {categoryNames, isWaitingForPay, lastSalary, makeBook, nextOrder} from './book.js';
 import {applied} from './changes.js';
+import {budgetsFor, kindOf, thisTime, usualOn} from './plan.js';
 import {keptFor} from './warnings.js';
 import {paymentLine} from './pages.js';
 import {containsKeyword, findRule, normalise, same, SAVINGS, shortName, suggestKeyword, UNSORTED} from './rules.js';
@@ -31,8 +32,16 @@ function choices(book) {
         // In a shop, and not a debit order.
         if (row.amount < 0 && (row.typed || normalise(row.text).startsWith('PURCH '))) add(row.category, 1);
     }
-    book.budgets.filter(b => !b.fixed).forEach(b => add(b.category, 1000));
+    budgetsFor(book, book.pay).filter(b => !b.fixed).forEach(b => add(b.category, 1000));
     return categoryNames(book).filter(name => !same(name, SAVINGS)).sort((a, b) => (weight.get(b) ?? 0) - (weight.get(a) ?? 0));
+}
+
+/** What your plan says you get this payday, also if you are paid a few days early. */
+function expectedPay(book) {
+    const salary = book.incomes.find(income => income.id === 'salary');
+    const next = book.coming[0];
+    const early = !isWaitingForPay(book) && next && daysBetween(book.today, next.start) <= 10;
+    return salary ? thisTime(salary, early ? next : book.pay).amount || salary.amount : null;
 }
 
 /**
@@ -46,7 +55,7 @@ export function entry({book, now}, data) {
     const saving = old && same(old.category, SAVINGS);
     const kind = old ? (saving && old.amount < 0 ? 'save' : old.amount > 0 ? 'in' : 'out') : data.kind === 'payday' ? 'in' : data.kind ?? 'out';
     const salary = lastSalary(book);
-    const amount = old ? Math.abs(old.amount) : bill ? bill.left : data.kind === 'payday' ? salary?.amount : null;
+    const amount = old ? Math.abs(old.amount) : bill ? bill.left : data.kind === 'payday' ? expectedPay(book) : null;
     const date = old?.date ?? book.today;
     const yesterday = addDays(book.today, -1);
     const names = choices(book);
@@ -96,13 +105,13 @@ export function effectOf({docs, book, now}, changes, row) {
     } else if (after.pay.start !== book.pay.start) {
         return {over, text: `Payday. Everything starts over from ${shortDay(after.pay.start)}, and the money lasts until ${shortDay(after.pay.end)}.`};
     }
-    const budget = after.budgets.find(b => row.amount < 0 && same(b.category, row.category));
+    const budget = budgetsFor(after, after.pay).find(b => row.amount < 0 && same(b.category, row.category));
     if (budget && !budget.fixed) {
         const line = everydayLine(after, budget, after.pay);
         if (line.byDay && line.begun) {
             const spent = dailyPlan(after, line).list.find(d => d.date === row.date)?.spent ?? 0;
-            over = spent > budget.perDay;
-            parts.push(`${budget.category}: ${whole(spent)} of ${whole(budget.perDay)} ${row.date === book.today ? 'today' : 'that day'}.`);
+            over = spent > line.aDay;
+            parts.push(`${budget.category}: ${whole(spent)} of ${whole(line.aDay)} ${row.date === book.today ? 'today' : 'that day'}.`);
         } else if (!line.skipped && !line.byDay) {
             over = line.over > 0;
             parts.push(over ? `${budget.category}: ${whole(line.over)} over the ${whole(line.limit)}.` : `${budget.category}: ${whole(line.left)} of ${whole(line.limit)} left.`);
@@ -165,36 +174,109 @@ export function preview({book}, {row, keyword, scope, margin}) {
         ${rows.length > 4 && html`<p class="line-note">and ${rows.length - 4} more</p>`}` : html`<p>No payment has those words.</p>`}</div>`;
 }
 
-// ---------- Budgets ----------
+// ---------- The plan: a budget, a bill, an income or your savings ----------
 
-export function budgetSheet({book}, {id, category = '', month, kind: wanted = 'everyday'}) {
-    const old = book.budgets.find(b => b.id === id);
-    const kind = old ? old.fixed ? 'bill' : old.perDay ? 'daily' : 'everyday' : wanted;
-    const usual = usualSpending(book).perMonth(old?.category ?? category);
-    const bill = month ? month + '-01' : book.pay.start;
-    const skipped = old && isSkipped(old, bill);
-    const seen = [...new Set(book.rows.filter(row => row.amount < 0 && same(row.category, old?.category)).map(row => row.date))].slice(0, 4);
-    const which = old?.fixed && old.dueDay ? 'in ' + monthName(bill.slice(0, 7)) : 'this time';
-    return html`<h1 id="sheet-title">${old?.category ?? (wanted === 'bill' ? 'Add a bill' : 'Add a budget')}</h1>
-        ${old && html`<div class="skip"><span>${skipped ? 'Left out ' + which : 'Not needed ' + which + '?'}</span>
-            <button type="button" class="link" data-do="skip-budget" data-id="${old.id}" data-month="${bill.slice(0, 7)}" data-skip="${skipped ? '' : 'yes'}">${skipped ? 'Count it again' : 'Leave it out'}</button></div>`}
-        <form class="form" data-form="budget">${old && html`<input type="hidden" name="id" value="${old.id}">`}
-            <datalist id="budget-names">${categoryNames(book).map(name => html`<option value="${name}"></option>`)}</datalist>
-            <label>Category<input type="text" name="category" value="${old?.category ?? category}" list="budget-names" required maxlength="50" autocomplete="off"></label>
-            <fieldset><legend>Kind</legend><div class="chips">
-                ${radio('kind', 'everyday', 'Per payday', kind === 'everyday')}
-                ${radio('kind', 'daily', 'Per day', kind === 'daily')}
-                ${radio('kind', 'bill', 'Bill', kind === 'bill')}</div></fieldset>
-            <label><span>Amount (R)</span><input type="text" inputmode="decimal" name="amount" value="${forInput(old?.perDay ?? old?.amount)}" required autocomplete="off">
-                ${usual !== null && html`<span class="line-note">Lately about ${whole(usual)} a month.</span>`}</label>
-            <label class="only-bill">Day of the month it goes off<span class="line-note">Empty means right after payday.</span><input type="number" name="dueDay" min="1" max="31" inputmode="numeric" value="${old?.dueDay ?? ''}">
-                ${seen.length > 0 && html`<span class="line-note">Last seen ${seen.map(shortDay).join(', ')}</span>`}</label>
-            <label class="only-daily">Start later, only this once<input type="date" name="startsOn" min="${book.pay.start}" value="${old?.startsOn >= book.pay.start ? old.startsOn : ''}"></label>
-            <label class="only-everyday">Another amount, only until ${shortDay(book.pay.end)} (R)<input type="text" inputmode="decimal" name="once" value="${forInput(old && onceIn(old, book.pay))}" autocomplete="off"></label>
-            <label class="only-everyday">Don't count single buys under (R)<input type="text" inputmode="decimal" name="ignoreUnder" value="${forInput(old?.ignoreUnder)}" autocomplete="off"></label>
-            <div class="actions"><button type="submit">Save</button></div></form>
-        ${old && html`<button type="button" class="link danger" data-do="remove-budget" data-id="${old.id}">Delete</button>`}`;
+const start = word => word[0].toUpperCase() + word.slice(1);
+const stretch = pay => shortDay(pay.start) + ' to ' + shortDay(addDays(pay.end, -1));
+
+/**
+ * Add something to the plan, or change it. There is one question, asked the same way for all of
+ * it: is this just for this time, or from then on?
+ * @param data {type, id} and when: {pay} or {key}. {scope} is 'once' or 'on'. {kind} for a new one
+ */
+export function budgetSheet({book}, {type = 'budget', id, category = '', kind = 'everyday', key, pay: from, scope}) {
+    const record = recordsOf(book, type).find(other => other.id === id);
+    const known = [book.pay, ...book.coming];
+    const wanted = known.find(pay => pay.start === from) ?? book.pay;
+    const heading = record?.category ?? (type === 'income' ? 'Add income' : kind === 'bill' ? 'Add a bill' : 'Add a budget');
+    const title = html`<h1 id="sheet-title">${heading}</h1>`;
+    if (!record) return html`${title}${fromThenOn(book, {type, pay: wanted, due: null}, kind, category)}`;
+    if (record.ends === from && from) return html`${title}<p>Stops from ${shortDay(from)}.</p><div class="actions"><button type="button" data-do="undo-from" data-type="${type}" data-id="${id}" data-pay="${from}">Keep it</button></div>`;
+
+    const times = timesOf(book, type, record);
+    const time = times.find(other => other.key === key) ?? times.find(other => other.pay.start === from)
+        ?? (from ? null : times.find(other => thisTime(record, other.pay, other.due).any) ?? times[0]);
+    if (!time) return html`${title}${fromThenOn(book, {type, record, pay: wanted, due: null}, kindOf(record))}`;
+    // Open where the number you see comes from, or you would change one that does nothing now.
+    const once = scope ? scope === 'once' : thisTime(record, time.pay, time.due).any;
+    return html`${title}
+        ${from && !scope ? html`<p class="muted">${start(time.label)}</p>` // you came from that payday
+        : times.length > 1 && html`<fieldset class="when"><legend class="hidden">When</legend><div class="chips">${times.map(other => radio('time', other.key, start(other.label), other === time))}</div></fieldset>`}
+        <fieldset class="switcher scope"><legend class="hidden">For how long?</legend>
+            <label><input type="radio" name="scope" value="once" ${once && html`checked`}><span>Just this time</span></label>
+            <label><input type="radio" name="scope" value="on" ${!once && html`checked`}><span>${time.pay === book.pay ? 'From now on' : 'From ' + shortDay(time.pay.start) + ' on'}</span></label></fieldset>
+        <div class="scope-once">${justOnce(time)}</div>
+        <div class="scope-on">${fromThenOn(book, time, kindOf(record))}</div>`;
 }
+
+const hidden = values => Object.entries(values).map(([name, value]) => value != null && html`<input type="hidden" name="${name}" value="${value}">`);
+
+function justOnce({type, record, pay, due, key}) {
+    const {once, usual, from, skip, any} = thisTime(record, pay, due);
+    const kind = kindOf(record);
+    const aDay = kind === 'daily' && ' a day';
+    return html`<form class="form" data-form="once">${hidden({type, id: record.id, key})}
+            <fieldset><legend class="hidden">Does it count?</legend><div class="chips">
+                ${radio('use', 'yes', 'It counts', !skip)}
+                ${radio('use', 'no', 'Leave it out', skip)}</div></fieldset>
+            <label class="only-used"><span>Amount${aDay} (R)</span><input type="text" inputmode="decimal" name="amount" value="${forInput(once ?? usual)}" autocomplete="off">
+                <span class="line-note">Usually ${whole(usual)}${aDay}.</span></label>
+            ${type === 'budget' && kind !== 'bill' && html`<label class="only-used">Starts on<input type="date" name="from" min="${pay.start}" max="${addDays(pay.end, -1)}" value="${from ?? pay.start}">
+                <span class="line-note">What you spend before that day does not count for it.</span></label>`}
+            <div class="actions"><button type="submit">Save</button>
+                ${any && html`<button type="button" class="quiet" data-do="as-usual" data-type="${type}" data-id="${record.id}" data-key="${key}">Back to usual</button>`}</div></form>`;
+}
+
+function fromThenOn(book, {type, record, pay, due}, kind, category = '') {
+    const now = pay === book.pay;
+    const name = record?.category ?? category;
+    const usual = type === 'budget' ? usualSpending(book).perMonth(name) : null;
+    const amount = record && usualOn(record, pay.start);
+    const before = record && !now && usualOn(record, addDays(pay.start, -1));
+    const seen = [...new Set(book.rows.filter(row => row.amount < 0 && same(row.category, record?.category)).map(row => row.date))].slice(0, 4);
+    const nameBox = html`<label>${type === 'income' ? 'What is it?' : 'Category'}<input type="text" name="category" value="${name}" ${type === 'budget' && html`list="budget-names"`} required maxlength="50" autocomplete="off"></label>`;
+    const amountBox = html`<label><span>Amount (R)</span><input type="text" inputmode="decimal" name="amount" value="${forInput(amount)}" required autocomplete="off">
+        ${before && before !== amount ? html`<span class="line-note">${whole(before)} before that.</span>`
+        : type === 'income' && record?.last ? html`<span class="line-note">${rand(record.last.amount)} came in on ${shortDay(record.last.date)}.</span>`
+        : usual !== null && html`<span class="line-note">Lately about ${whole(usual)} a month.</span>`}</label>`;
+    const about = type === 'budget' && html`
+        <fieldset><legend>Kind</legend><div class="chips">
+            ${radio('kind', 'everyday', 'Per payday', kind === 'everyday')}
+            ${radio('kind', 'daily', 'Per day', kind === 'daily')}
+            ${radio('kind', 'bill', 'Bill', kind === 'bill')}</div></fieldset>
+        <label class="only-bill">Day of the month it goes off<span class="line-note">Empty means right after payday.</span><input type="number" name="dueDay" min="1" max="31" inputmode="numeric" value="${record?.dueDay ?? ''}">
+            ${seen.length > 0 && html`<span class="line-note">Last seen ${seen.map(shortDay).join(', ')}</span>`}</label>`;
+    const small = type === 'budget' && html`<label class="only-everyday">Don't count single buys under (R)<input type="text" inputmode="decimal" name="ignoreUnder" value="${forInput(record?.ignoreUnder)}" autocomplete="off"></label>`;
+    const howLong = (!record || record.only) && html`<fieldset><legend>For how long?</legend><div class="chips">
+        ${radio('only', 'no', now ? 'Every payday' : 'From ' + shortDay(pay.start) + ' on', !record?.only)}
+        ${radio('only', 'yes', now && pay.known ? 'Only until ' + shortDay(pay.end) : now ? 'Only this payday' : 'Only ' + stretch(pay), record?.only)}</div></fieldset>`;
+    const what = type === 'income' ? 'Name' : 'Name, kind and day';
+    return html`<form class="form" data-form="budget">${hidden({type, id: record?.id, pay: pay.start, due})}
+            <datalist id="budget-names">${categoryNames(book).map(name => html`<option value="${name}"></option>`)}</datalist>
+            ${type === 'saving' ? amountBox : record ? html`${amountBox}${howLong}<details class="more"><summary>${what}</summary><div class="group">${nameBox}${about}${small}</div></details>`
+            : html`${nameBox}${about}${amountBox}${howLong}<details class="more only-everyday"><summary>Small buys</summary>${small}</details>`}
+            <div class="actions"><button type="submit">Save</button></div></form>
+        ${record && type !== 'saving' && (record.later?.[pay.start] !== undefined && !now
+            ? html`<button type="button" class="link" data-do="undo-from" data-type="${type}" data-id="${record.id}" data-pay="${pay.start}">Don't change it from ${shortDay(pay.start)}</button>`
+            : html`<button type="button" class="link danger" data-do="stop" data-type="${type}" data-id="${record.id}" data-pay="${pay.start}">${now || record.only ? 'Delete' : 'Stop from ' + shortDay(pay.start)}</button>`)}`;
+}
+
+/** Pick which one should be different, for the button under Changes. */
+const pickBudget = ({book}) => html`<h1 id="sheet-title">What will be different?</h1>
+    ${['income', 'budget', 'saving'].flatMap(type => recordsOf(book, type).filter(record => timesOf(book, type, record).length).map(record => {
+        const {usual} = thisTime(record, book.pay);
+        return html`<button type="button" class="line go" data-open="budget" data-type="${type}" data-id="${record.id}" data-scope="once">
+            <span class="line-main"><span class="line-name">${record.category}</span></span><span class="line-amount">${whole(usual)}${record.perDay && html` <small>a day</small>`}</span></button>`;
+    }))}`;
+
+/** Everything you expect to come in. */
+const incomes = ({book}) => {
+    const next = book.coming[0] ?? book.pay;
+    return html`<h1 id="sheet-title">Income</h1><p class="muted">${book.coming.length ? 'What you expect on ' + day(next.start, book.today) + '.' : 'What you expect every payday.'}</p>
+        ${book.incomes.map(record => html`<button type="button" class="line go" data-open="budget" data-type="income" data-id="${record.id}" data-pay="${next.start}">
+            <span class="line-main"><span class="line-name">${record.category}</span></span><span class="line-amount">${whole(thisTime(record, next).amount)}</span></button>`)}
+        <button type="button" class="line add-row" data-open="budget" data-type="income" data-pay="${next.start}">Add income</button>`;
+};
 
 // ---------- Paydays, goal, files ----------
 
@@ -219,7 +301,7 @@ export function goalSheet({book}) {
     return html`<h1 id="sheet-title">Your goal</h1><form class="form" data-form="goal">
         <label>What is it for?<input type="text" name="name" value="${goal.name}" maxlength="60" required autocomplete="off"></label>
         ${field('target', 'Target (R)', goal.target)}
-        ${field('monthly', 'I plan to save every payday (R)', goal.monthly)}
+        ${field('monthly', 'I plan to save every payday (R)', goal.usually)}
         ${field('saved', 'Saved so far (R)', goal.saved, 'After this it follows your payments: what you add as Saved, and transfers with "Savings" in the name.')}
         <div class="actions"><button type="submit">Save</button></div></form>`;
 }
@@ -244,6 +326,8 @@ const at = (page, params) => page + '?' + new URLSearchParams(params);
 
 function working(c, {pay: start}) {
     const {book, now} = c;
+    const coming = book.coming.find(other => other.start === start);
+    if (coming) return workedAhead(book, coming);
     const pay = book.pays.find(other => other.start === start);
     return html`<h1 id="sheet-title">How this is worked out</h1><div class="working">${pay && pay !== book.pay ? workedBefore(book, pay) : html`
         ${step('At FNB' + (now.statementDate ? ' on ' + shortDay(now.statementDate) : ''), now.balance, 'payments')}
@@ -255,6 +339,19 @@ function working(c, {pay: start}) {
         ${total(now.free < 0 ? 'Short' : 'To spend', Math.abs(now.free), now.free < 0)}`}</div>
     ${!pay && now.countedFrom < book.today && html`<p class="muted">Nothing is known after ${day(now.lastKnown, book.today)}, so the days count from there.</p>`}
     ${!pay && now.free < 0 && html`<p>Lower a budget, or leave one out this time.</p><div class="actions"><button type="button" data-go="budget">Open my budgets</button></div>`}`;
+}
+
+/** The plan for a payday still to come. Every row opens what it is about. */
+function workedAhead(book, pay) {
+    const {incomes, bills, everyday, saving, left} = planFor(book, pay);
+    const row = (type, record, amount, name = record.category) => html`<button type="button" class="line go" data-open="budget" data-type="${type}" data-id="${record.id}" data-pay="${pay.start}">
+        <span class="line-main">${name}</span><span class="line-amount">${rand(amount)}</span></button>`;
+    return html`<h1 id="sheet-title">How this is worked out</h1><div class="working">
+        ${incomes.map(({record, amount}) => row('income', record, amount))}
+        ${bills.filter(bill => !bill.skipped).map(bill => row('budget', bill.budget, -bill.expected, bill.budget.category + (bill.due ? ', ' + shortDay(bill.due) : '')))}
+        ${everyday.filter(line => !line.skipped).map(line => row('budget', line.budget, -line.limit))}
+        ${saving.amount > 0 && row('saving', saving.record, -saving.amount)}
+        ${total(left < 0 ? 'Too much' : 'Not planned', Math.abs(left), left < 0)}</div>`;
 }
 
 /** The plan of an earlier payday next to what came in. */
@@ -281,4 +378,4 @@ function oneDay(c, {date}) {
         ${!due.length && !rows.length && html`<p class="muted">${date > book.today ? 'Nothing planned.' : 'Nothing on this day.'}</p>`}`;
 }
 
-export const DRAWERS = {working, day: oneDay, entry, payment: paymentSheet, budget: budgetSheet, paydays, goal: goalSheet, import: importSheet, backup: backupSheet};
+export const DRAWERS = {working, day: oneDay, entry, payment: paymentSheet, budget: budgetSheet, 'pick-budget': pickBudget, incomes, paydays, goal: goalSheet, import: importSheet, backup: backupSheet};

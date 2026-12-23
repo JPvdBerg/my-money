@@ -3,14 +3,19 @@
 
 import * as change from './changes.js';
 import {openFile, planImport, FileProblem, readCsv} from './bank.js';
-import {addDays, day, isRealDate, monthLong, shortDay} from './dates.js';
-import {rand, readAmount} from './money.js';
+import {addDays, day, isRealDate, shortDay} from './dates.js';
+import {rand, readAmount, whole} from './money.js';
 import {containsKeyword, normalise, same, SAVINGS, UNSORTED} from './rules.js';
 import {earliestEntry} from './drawers.js';
 import {afterEntry} from './voice.js';
-import {makeBook} from './book.js';
+import {isIn, makeBook} from './book.js';
+import {recordsOf, timesOf} from './engine.js';
+import {thisTime} from './plan.js';
 
 const mistake = text => ({mistake: text});
+const findTime = (book, type, id, key) => timesOf(book, type, recordsOf(book, type).find(record => record.id === id)).find(time => time.key === key);
+/** "until 24 May", "on 30 April" or "from 24 May to 20 June", to use in a sentence. */
+const timeIn = ({due, label}) => due ? 'on ' + label : label.startsWith('until') ? label : 'from ' + label;
 const plural = (count, word) => count + ' ' + word + (count === 1 ? '' : 's');
 
 /** Reads the add form. Returns {changes, row, payday}, or a mistake. */
@@ -64,20 +69,42 @@ export const FORMS = {
         return {changes, message: `${plural(change.countMoved(docs, book, changes), 'payment')} moved to ${category}. New ones will follow.`};
     },
 
+    /** From a payday on: a budget, a bill, an income, or what you put away. */
     budget({book}, form) {
-        const kind = form.get('kind');
+        const type = form.get('type');
+        const pay = [book.pay, ...book.coming].find(other => other.start === form.get('pay'));
         const amount = readAmount(form.get('amount'));
-        const ignoreUnder = form.get('ignoreUnder').trim() ? readAmount(form.get('ignoreUnder')) : null;
-        const once = form.get('once')?.trim() ? readAmount(form.get('once')) : null;
-        const dueDay = form.get('dueDay') ? Number(form.get('dueDay')) : null;
+        const since = pay === book.pay ? '' : ', from ' + shortDay(pay.start);
+        if (type === 'saving') {
+            if (amount === null) return mistake('Type an amount, or 0 to put nothing away.');
+            return {changes: change.saveFromNowOn(book, {type, record: book.saving, pay, due: null}, amount), message: `Savings: ${whole(amount)} every payday${since}.`};
+        }
+        const kind = form.get('kind') ?? 'everyday';
         const category = form.get('category').trim();
-        if (!category || same(category, UNSORTED) || !amount) return mistake('Choose a category and an amount above zero.');
-        if (same(category, SAVINGS)) return mistake('Saving has its own page: Goal.');
-        if (form.get('ignoreUnder').trim() && ignoreUnder === null) return mistake('"Ignore under" must be an amount, or empty.');
-        if (form.get('once')?.trim() && !once) return mistake('The amount for this time must be above zero, or empty.');
+        const ignoreUnder = form.get('ignoreUnder')?.trim() ? readAmount(form.get('ignoreUnder')) : null;
+        const dueDay = form.get('dueDay') ? Number(form.get('dueDay')) : null;
+        if (!category || same(category, UNSORTED) || !amount) return mistake('Fill in a name and an amount above zero.');
+        if (type === 'budget' && same(category, SAVINGS)) return mistake('What you save has its own row in the plan.');
+        if (form.get('ignoreUnder')?.trim() && ignoreUnder === null) return mistake('"Don\'t count" must be an amount, or empty.');
         if (dueDay !== null && !(Number.isInteger(dueDay) && dueDay >= 1 && dueDay <= 31)) return mistake('The day must be between 1 and 31.');
-        return {changes: change.saveBudget(book, {id: form.get('id'), category, kind, amount, dueDay, ignoreUnder: ignoreUnder || null, once, startsOn: form.get('startsOn') || null}),
-            message: `Budget saved for ${category}.`};
+        const filledIn = {type, id: form.get('id'), category, kind, amount, dueDay, ignoreUnder: ignoreUnder || null, only: form.get('only') === 'yes', due: form.get('due') || null};
+        return {changes: change.saveBudget(book, filledIn, pay), message: `${category}: ${whole(amount)}${kind === 'daily' ? ' a day' : ''}${filledIn.only ? ', just this time' : since}.`};
+    },
+
+    /** Something else just this time. */
+    once({book}, form) {
+        const time = findTime(book, form.get('type'), form.get('id'), form.get('key'));
+        const {record, pay} = time;
+        const {category} = record;
+        if (form.get('use') === 'no') return {changes: change.saveThisTime(book, time, {skip: true}), message: `${category} is left out ${timeIn(time)}.`};
+        const typed = readAmount(form.get('amount'));
+        if (!typed) return mistake('Type an amount above zero, or choose Leave it out.');
+        const from = form.get('from') || null;
+        if (from && !(isRealDate(from) && isIn(pay, from))) return mistake(`Choose a day from ${shortDay(pay.start)} up to ${shortDay(addDays(pay.end, -1))}.`);
+        const once = typed === thisTime(record, pay, time.due).usual ? null : typed;
+        const later = from && from > pay.start ? from : null;
+        const words = [once && `${whole(typed)}${record.perDay ? ' a day' : ''}`, later && 'from ' + shortDay(later)].filter(Boolean).join(', ');
+        return {changes: change.saveThisTime(book, time, {once, from: later}), message: words ? `${category}: ${words}, ${timeIn(time)}.` : `${category} is as usual ${timeIn(time)}.`};
     },
 
     payday({book}, form) {
@@ -136,12 +163,19 @@ export const BUTTONS = {
     },
     'let-rules-decide': ({book}, {id}) =>
         ({changes: change.setCategory(book, book.rows.find(row => row.id === id), ''), message: 'Your rules decide again.'}),
-    'skip-budget': ({book}, {id, month, skip}) => {
-        const budget = book.budgets.find(b => b.id === id);
-        return {changes: change.skipBudget(budget, month, Boolean(skip)), message: `${budget.category} ${skip ? 'is left out of' : 'counts again in'} ${monthLong(month)}.`};
+    'as-usual': ({book}, {type, id, key}) => {
+        const time = findTime(book, type, id, key);
+        return {changes: change.saveThisTime(book, time), message: `${time.record.category} is as usual ${timeIn(time)}.`};
     },
-    'remove-budget': ({book}, {id}) =>
-        ({changes: change.removeBudget(id), message: `Budget for ${book.budgets.find(b => b.id === id).category} deleted. Your payments stay.`}),
+    'stop': ({book}, {type, id, pay: start}) => {
+        const record = recordsOf(book, type).find(other => other.id === id);
+        const pay = [book.pay, ...book.coming].find(other => other.start === start);
+        return {changes: change.stopFrom(book, type, record, pay), message: pay === book.pay ? `${record.category} is gone from your plan. Your payments stay.` : `${record.category} stops from ${shortDay(start)}.`};
+    },
+    'undo-from': ({book}, {type, id, pay: start}) => {
+        const record = recordsOf(book, type).find(other => other.id === id);
+        return {changes: change.undoFrom(book, type, record, {start}), message: `${record.category} does not change on ${shortDay(start)}.`};
+    },
     'remove-payday': ({book}, {date}) => ({changes: change.removePayday(book, date), stay: true, message: `${shortDay(date)} is no longer a payday.`}),
     'paid-early': ({book}, {date}) => ({changes: change.wasPaid(book, date), message: 'Everything starts over from ' + shortDay(date) + '.'}),
     'not-pay': ({book}, {id}) => ({changes: change.notPay(book, id), message: 'All right, nothing changes.'}),

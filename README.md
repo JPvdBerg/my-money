@@ -68,6 +68,7 @@ saved. Everything else is worked out again each time, so it can't disagree with 
 | `js/money.js` | Amounts, in whole cents. Reading and writing them |
 | `js/dates.js` | Days and months, as text like `2026-06-12` |
 | `js/book.js` | Turns the saved documents into one "book": payments, paydays, budgets, goal |
+| `js/plan.js` | Budgets, income and savings: as usual, just this time, or from a payday on |
 | `js/rules.js` | Which words put a payment in which category |
 | `js/engine.js` | What is left, bills, budgets, the daily plan, looking back |
 | `js/warnings.js` | When you spend too much or too fast |

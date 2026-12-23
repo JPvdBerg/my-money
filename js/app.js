@@ -357,6 +357,12 @@ document.addEventListener('input', event => {
     const form = event.target.closest('form[data-form]');
     if (form) live(form, event.target.name);
     if (event.target.name === 'theme') window.theme.choose(event.target.value);
+    if (event.target.name === 'time') { // another payday has its own answers
+        const scope = drawerBody.querySelector('[name=scope]:checked')?.value;
+        open.data = {...open.data, key: event.target.value, pay: undefined, scope};
+        fillDrawer();
+        drawerBody.querySelector('[name=time]:checked').focus();
+    }
     const looking = event.target.closest('.search');
     if (looking) {
         const {text, all, sort} = looking.elements;

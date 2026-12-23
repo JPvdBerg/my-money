@@ -1,10 +1,11 @@
 // The sums behind the pages. Nothing here touches the screen or the saved data: every
 // function takes the book (see book.js) and gives back an answer, which makes it easy to test.
 
-import {addDays, addMonths, daysBetween, monthOf} from './dates.js';
+import {addDays, addMonths, daysBetween, monthOf, shortDay} from './dates.js';
 import {perDay, round, roundRand, sum} from './money.js';
 import {same, SAVINGS, suggestKeyword, UNSORTED} from './rules.js';
 import {dayIn, daysIn, isIn} from './book.js';
+import {activeIn, budgetsFor, incomesFor, thisTime, usualOn} from './plan.js';
 
 export const DAYS_FOR_THE_BANK = 3;  // how long a payment can take to reach the statement
 const DAYS_TO_PASS_ON = 45;          // money for someone else, not sent on by then, is settled
@@ -24,27 +25,27 @@ const cost = row => Math.max(0, -row.amount);
  */
 export function billsIn(book, pay) {
     const bills = [];
-    for (const budget of book.budgets.filter(b => b.fixed)) {
+    for (const budget of budgetsFor(book, pay).filter(b => b.fixed)) {
         const payments = book.rows.filter(row => isOut(row) && same(row.category, budget.category));
         const dates = budget.dueDay ? dueDates(budget, pay.start, pay.end) : [null];
         // One that should have gone off just before payday may still be on its way.
         if (budget.dueDay && pay === book.pay && payments.length) {
             dates.unshift(...dueDates(budget, addDays(pay.start, -7), pay.start)
-                .filter(due => !isPaid(budget, sum(paymentsFor(book, budget, payments, due, pay), cost))));
+                .filter(due => !isPaid(thisTime(budget, pay, due).amount, sum(paymentsFor(book, budget, payments, due, pay), cost))));
         }
         for (const due of dates) {
             const paidRows = paymentsFor(book, budget, payments, due, pay);
             const spent = sum(paidRows, cost);
+            const {once, skip, usual} = thisTime(budget, pay, due);
             const before = lastTime(book, budget, payments, due, pay);
             // Go by last time only if it is near the budget: a double or a half payment
             // would otherwise throw the prediction off.
-            const byLastTime = Math.abs(before - budget.amount) <= budget.amount * CLOSE_ENOUGH;
-            const expected = byLastTime ? before : budget.amount;
+            const byLastTime = Math.abs(before - usual) <= usual * CLOSE_ENOUGH;
+            const expected = once ?? (byLastTime ? before : usual);
             bills.push({
-                budget, due, spent, expected,
-                key: monthOf(due ?? pay.start), // what "leave it out" remembers
-                skipped: isSkipped(budget, due ?? pay.start),
-                paid: isPaid(budget, spent),
+                budget, due, spent, expected, once, usual,
+                skipped: skip,
+                paid: isPaid(once ?? usual, spent),
                 paidOn: paidRows[0]?.date ?? null,
                 left: Math.max(0, expected - spent),
             });
@@ -53,8 +54,7 @@ export function billsIn(book, pay) {
     return bills;
 }
 
-const isPaid = (budget, spent) => spent >= budget.amount * PAID_FROM;
-export const isSkipped = (budget, date) => (budget.skipped ?? []).includes(monthOf(date));
+const isPaid = (amount, spent) => spent >= amount * PAID_FROM;
 
 function dueDates(budget, from, until) {
     const dates = [];
@@ -77,16 +77,17 @@ function nearestDue(budget, date) {
         .reduce((a, b) => Math.abs(daysBetween(date, b)) < Math.abs(daysBetween(date, a)) ? b : a);
 }
 
-/** What this bill cost the last time, or the time before that. 0 if we don't know. */
+/**
+ * What this bill cost the last time, or the time before that. 0 if we don't know. A time you
+ * gave another amount says nothing about the next one, and neither does an old price.
+ */
 function lastTime(book, budget, payments, due, pay) {
-    for (const back of [1, 2]) {
-        let rows = [];
-        if (due) {
-            rows = paymentsFor(book, budget, payments, dayIn(addMonths(monthOf(due), -back), budget.dueDay), pay);
-        } else {
-            const earlier = book.pays[book.pays.indexOf(pay) - back];
-            if (earlier) rows = payments.filter(row => isIn(earlier, row.date));
-        }
+    const usual = usualOn(budget, due ?? pay.start);
+    const earlier = due ? [1, 2, 3, 4, 5, 6].map(back => ({pay, due: dayIn(addMonths(monthOf(due), -back), budget.dueDay)}))
+        : book.pays.filter(other => other.start < pay.start).toReversed().map(other => ({pay: other, due: null}));
+    for (const time of earlier.filter(time => (time.due ?? time.pay.start) <= book.today).slice(0, 2)) {
+        if (thisTime(budget, time.pay, time.due).once !== null || usualOn(budget, time.due ?? time.pay.start) !== usual) continue;
+        const rows = paymentsFor(book, budget, payments, time.due, time.pay);
         if (rows.length) return sum(rows, cost);
     }
     return 0;
@@ -94,29 +95,26 @@ function lastTime(book, budget, payments, due, pay) {
 
 // ---------- Everyday budgets ----------
 
-/** The amount you gave a budget for one stretch only, or null. It is kept by its first day. */
-export const onceIn = (budget, pay) => Object.entries(budget.once ?? {}).find(([date]) => isIn(pay, date))?.[1] ?? null;
-
 /**
  * One everyday budget in one stretch. A budget with a daily amount is that amount times the
- * days. It normally starts on payday, but you can let it start later once (startsOn).
+ * days. The amount, the first day and leaving it out can all be different once (see plan.js).
  */
 export function everydayLine(book, budget, pay) {
     const byDay = Boolean(budget.perDay);
-    const later = byDay && budget.startsOn && isIn(pay, budget.startsOn);
-    const from = later ? budget.startsOn : pay.start;
+    const {once, usual, from: later, skip: skipped} = thisTime(budget, pay);
+    const from = later ?? pay.start;
     const days = daysBetween(from, pay.end);
-    const limit = byDay ? budget.perDay * days : onceIn(budget, pay) ?? budget.amount;
+    const aDay = byDay ? once ?? usual : null;
+    const limit = byDay ? aDay * days : once ?? usual;
 
     const all = book.rows.filter(row => isOut(row) && book.counts(row) && isIn(pay, row.date) && same(row.category, budget.category));
     const rows = all.filter(row => row.date >= from);
     const isSmall = row => !byDay && budget.ignoreUnder && cost(row) < budget.ignoreUnder;
     const spent = sum(rows.filter(row => !isSmall(row)), cost);
-    const skipped = isSkipped(budget, pay.start);
     const current = pay === book.pay;
     const gone = Math.max(0, Math.min(days, daysBetween(from, book.today) + 1));
     return {
-        budget, byDay, from, days, limit, rows, spent, skipped,
+        budget, byDay, aDay, once, usual, from, days, limit, rows, spent, skipped,
         begun: from <= book.today,
         earlier: sum(all, cost) - sum(rows, cost),
         small: rows.filter(isSmall),
@@ -149,7 +147,7 @@ export function dailyPlan(book, line) {
         const thatDay = date <= known ? sum(line.rows.filter(row => row.date === date), cost) : null;
         spent += thatDay ?? 0;
         // Later days stay empty, or a week without news would look like a week without spending.
-        list.push({date, spent: thatDay, soFar: thatDay === null ? null : spent, plan: line.budget.perDay * (i + 1)});
+        list.push({date, spent: thatDay, soFar: thatDay === null ? null : spent, plan: line.aDay * (i + 1)});
     }
     const counted = list.filter(day => day.spent !== null).length;
     const daysLeft = line.days - counted;
@@ -157,15 +155,98 @@ export function dailyPlan(book, line) {
     return {
         line, list, counted, daysLeft, spent, remaining,
         countedTo: counted ? list[counted - 1].date : null,
-        planSoFar: line.budget.perDay * counted,
-        ahead: line.budget.perDay * counted - spent, // below zero: you spent more than planned
+        planSoFar: line.aDay * counted,
+        ahead: line.aDay * counted - spent, // below zero: you spent more than planned
         fromHere: daysLeft ? perDay(remaining, daysLeft) : 0,
+    };
+}
+
+// ---------- Planning ahead ----------
+
+const PLAN_AHEAD = 4; // paydays
+
+/** All records of one type: 'budget', 'income' or 'saving'. */
+export const recordsOf = (book, type) => type === 'income' ? book.incomes : type === 'saving' ? [book.saving] : book.budgets;
+
+/**
+ * The times you can plan something else for: this stretch and the ones you know are coming.
+ * For a bill on a fixed day that is every day it still has to go off. The income of this
+ * stretch is not in the list, because that is already on your account.
+ */
+export function timesOf(book, type, record) {
+    if (record.only) return [];
+    const pays = [book.pay, ...book.coming.slice(0, PLAN_AHEAD - 1)].filter(pay => activeIn([record], pay).length
+        && (type !== 'income' || pay !== book.pay || !book.coming.length));
+    if (!(record.fixed && record.dueDay)) return pays.map(pay => ({type, record, pay, due: null, key: pay.start, label: untilOf(book, pay)}));
+    const open = billsIn(book, book.pay).filter(bill => bill.budget.id === record.id && !bill.paid).map(bill => ({pay: book.pay, due: bill.due}));
+    const later = pays.filter(pay => pay !== book.pay).flatMap(pay => dueDates(record, pay.start, pay.end).map(due => ({pay, due})));
+    return [...open, ...later].slice(0, PLAN_AHEAD).map(time => ({type, record, ...time, key: monthOf(time.due), label: shortDay(time.due)}));
+}
+
+const untilOf = (book, pay) => pay !== book.pay ? shortDay(pay.start) + ' to ' + shortDay(addDays(pay.end, -1))
+    : pay.known ? 'until ' + shortDay(pay.end) : 'until payday';
+
+/** Everything that is not as usual now, or will change. One list to look after all of it. */
+export function changesIn(book) {
+    const list = [];
+    for (const type of ['income', 'budget', 'saving']) {
+        for (const record of recordsOf(book, type)) {
+            const known = [book.pay, ...book.coming];
+            const only = record.only && known.find(pay => isIn(pay, record.only));
+            if (only) list.push({type, record, pay: only, due: null, key: null, label: untilOf(book, only), only: true, amount: record.perDay ?? record.amount});
+            for (const time of timesOf(book, type, record)) {
+                const different = thisTime(record, time.pay, time.due);
+                if (different.any) list.push({...time, ...different});
+            }
+            for (const pay of book.coming) {
+                const starts = record.begins === pay.start, stops = record.ends === pay.start;
+                if (starts || stops || record.later?.[pay.start] !== undefined) {
+                    list.push({type, record, pay, due: null, key: pay.start, scope: 'on', label: 'from ' + shortDay(pay.start), starts, stops,
+                        amount: usualOn(record, pay.start), was: usualOn(record, addDays(pay.start, -1))});
+                }
+            }
+        }
+    }
+    return list.sort((a, b) => a.pay.start < b.pay.start ? -1 : a.pay.start > b.pay.start ? 1 : 0);
+}
+
+/**
+ * The plan for a payday that still has to come: what comes in, and where it goes. was is what
+ * it is in the stretch before, so that you can see what changes.
+ */
+export function planFor(book, pay) {
+    const before = [book.pay, ...book.coming].filter(other => other.start < pay.start).at(-1);
+    const {everyday, bills} = budgetsIn(book, pay);
+    const old = budgetsIn(book, before);
+    const withWas = (type, record, amount) => {
+        const there = activeIn(recordsOf(book, type), before).includes(record);
+        // For now, what you really got says more than what you expected.
+        const was = !there ? null : type === 'income' && before === book.pay ? record.amount : thisTime(record, before).amount;
+        return {record, amount, was};
+    };
+    const incomes = incomesFor(book, pay).map(record => withWas('income', record, thisTime(record, pay).amount));
+    const saving = withWas('saving', book.saving, thisTime(book.saving, pay).amount);
+    const moneyIn = sum(incomes, income => income.amount);
+    const inBills = sum(bills.filter(bill => !bill.skipped), bill => bill.expected);
+    const inBudgets = sum(everyday.filter(line => !line.skipped), line => line.limit);
+    return {
+        incomes, saving, moneyIn, inBills, inBudgets,
+        bills: bills.map(bill => {
+            const other = old.bills.find(o => o.budget === bill.budget);
+            return {...bill, was: !other ? null : other.skipped ? 0 : other.paid ? other.spent : other.expected};
+        }),
+        everyday: everyday.map(line => {
+            const other = old.everyday.find(o => o.budget === line.budget);
+            return {...line, was: other ? other.skipped ? 0 : other.aDay ?? other.limit : null};
+        }),
+        left: moneyIn - inBills - inBudgets - saving.amount,
     };
 }
 
 /** Everything the Budget page shows about one stretch. */
 export function budgetsIn(book, pay) {
-    const everyday = book.budgets.filter(b => !b.fixed).map(b => everydayLine(book, b, pay))
+    const budgets = budgetsFor(book, pay);
+    const everyday = budgets.filter(b => !b.fixed).map(b => everydayLine(book, b, pay))
         .sort((a, b) => Number(b.byDay) - Number(a.byDay) || b.limit - a.limit);
     const bills = billsIn(book, pay)
         .sort((a, b) => (a.due ?? '') < (b.due ?? '') ? -1 : (a.due ?? '') > (b.due ?? '') ? 1 : b.expected - a.expected);
@@ -175,7 +256,7 @@ export function budgetsIn(book, pay) {
     for (const row of book.rows) {
         if (!isIn(pay, row.date) || !book.counts(row)) continue;
         if (!isOut(row)) moneyIn += row.amount;
-        else if (!book.budgets.some(b => same(b.category, row.category))) {
+        else if (!budgets.some(b => same(b.category, row.category))) {
             outside.set(row.category, (outside.get(row.category) ?? 0) + cost(row));
         }
     }
@@ -214,7 +295,7 @@ export function forecast(book) {
     const toPassOn = statementDate ? moneyToPassOn(book, statementDate) : 0;
     const afterBills = balance + added - billsTotal - toPassOn;
 
-    const lines = book.budgets.filter(b => !b.fixed).map(b => everydayLine(book, b, book.pay));
+    const lines = budgetsFor(book, book.pay).filter(b => !b.fixed).map(b => everydayLine(book, b, book.pay));
     // Money for a budget already has a job. Calling it free would promise it twice.
     const kept = lines.filter(line => line.left > 0).map(line => ({category: line.budget.category, left: line.left}));
     const setAside = sum(kept, item => item.left);
@@ -289,7 +370,7 @@ export function usualSpending(book) {
     if (days < 30) return nothing;
 
     const recent = own.filter(row => isOut(row) && row.date >= from);
-    const everyday = recent.filter(row => cost(row) < ONCE_OFF && !book.budgets.some(b => same(b.category, row.category)));
+    const everyday = recent.filter(row => cost(row) < ONCE_OFF && !budgetsFor(book, book.pay).some(b => same(b.category, row.category)));
 
     // Only whole stretches: the first and the last are usually partly on the statement.
     const pays = book.pays.filter(pay => pay.start > first && pay.end <= last).slice(-3);
@@ -402,7 +483,7 @@ export function goalProgress(goal) {
         // Rounded down, so you only see 100% when you have really made it.
         percent: goal.target ? Math.min(100, Math.floor(goal.saved * 100 / goal.target)) : 0,
         // Rounded up: 2.1 months of saving means you need 3. Null is never, at this rate.
-        months: remaining === 0 ? 0 : goal.monthly > 0 ? Math.ceil(remaining / goal.monthly) : null,
-        perDay: round(goal.monthly * 12 / 365 / 100) * 100,
+        months: remaining === 0 ? 0 : goal.usually > 0 ? Math.ceil(remaining / goal.usually) : null,
+        perDay: round(goal.usually * 12 / 365 / 100) * 100,
     };
 }
