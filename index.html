@@ -11,7 +11,7 @@
         frame-src https://*.firebaseapp.com https://apis.google.com; base-uri 'none'; form-action 'none'">
     <meta name="referrer" content="strict-origin-when-cross-origin">
     <!-- viewport-fit=cover lets the bottom bar reach under the rounded corners of a phone -->
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#ffffff">
     <meta name="robots" content="noindex">
     <title>Vasbyt</title>
@@ -29,10 +29,11 @@
     <span id="sync" class="sync" hidden>Not sent yet</span>
     <nav aria-label="Main">
         <a href="#/home" data-page="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V20h-5.5v-5h-5v5H4z"/></svg>Home</a>
-        <a href="#/spending" data-page="spending"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-10"/></svg>Spending</a>
+        <a href="#/spending" data-page="spending"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7"/><path d="M12 20V5"/><path d="M19 20v-10"/></svg>Spending</a>
         <button type="button" class="add" data-open="entry" aria-label="Add a payment"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><b>Add</b></button>
-        <a href="#/budget" data-page="budget"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h13"/></svg>Budget</a>
-        <a href="#/goal" data-page="goal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 5h11l-2.5 3.5L17 12H6"/></svg>Goal</a>
+        <a href="#/budget" data-page="budget"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M4 12h10"/><path d="M4 17h13"/></svg>Budget</a>
+        <a href="#/goal" data-page="goal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4"/><path d="M6 5h11l-2.5 3.5L17 12H6"/></svg>Goal</a>
+        <i class="marker" aria-hidden="true"></i>
     </nav>
     <button type="button" class="tool" data-open="import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14"/></svg><span>Update</span></button>
     <a class="tool" href="#/settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M13 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M7 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/></svg><span class="wide">Settings</span></a>

@@ -15,10 +15,156 @@ export const buzz = kind => navigator.vibrate?.(BUZZ[kind]);
 
 // ---------- Moving ----------
 
-/** A page comes in from the side you are going to: 1 is from the right, -1 from the left. */
-export function slideIn(box, direction) {
-    if (still.matches || !direction) return;
-    box.animate([{opacity: 0, transform: `translateX(${direction * 14}px)`}, {opacity: 1, transform: 'none'}], {duration: 190, easing: SOFT});
+let oldPage = null; // the page that is on its way out
+
+/**
+ * Turns to another page. The old one stays in sight until the new one is there, so there is
+ * never an empty moment, and you can tap on while it moves. How it moves says where you go:
+ *
+ *   aside   another tab: a short step to the left or the right
+ *   deeper  something inside this page: on a phone it slides over it, and Back slides it off
+ *   step    the same page for another payday: everything moves except the arrows you tap
+ *
+ * The old page moves in a layer of its own, and <main> cuts off what sticks out. Without that
+ * a phone zooms out for a moment to show what is past the edge, and everything jumps.
+ * @param direction 1 is to the right or further in, -1 is to the left or back
+ */
+export function turnPage(main, {kind, direction}, drawNew) {
+    oldPage?.remove();
+    oldPage = null;
+    const old = main.firstElementChild;
+    if (still.matches || !direction || !old) return drawNew();
+
+    const moveBars = watchBars(main);
+    const box = main.getBoundingClientRect();
+    const {transform, opacity} = getComputedStyle(old); // it may still have been coming in itself
+    const slides = kind === 'deeper' && matchMedia('(max-width: 40rem)').matches;
+    const layer = oldPage = Object.assign(document.createElement('div'), {className: 'old-page', inert: true, ariaHidden: 'true'});
+    if (slides && box.top > -window.scrollY) layer.append(copyOfTop());
+    layer.append(old);
+    main.after(layer);
+    Object.assign(old.style, {position: 'absolute', top: box.top + 'px', left: box.left + 'px', width: box.width + 'px', transform, opacity});
+
+    drawNew();
+    const page = main.firstElementChild;
+    const top = [...document.querySelectorAll('body > .shell > :not(nav)')];
+    const timing = {duration: 280, easing: SOFT, delay: 45, fill: 'backwards'}; // just after the old one, so words don't run through each other
+    let gone;
+    if (slides) {
+        const over = {duration: direction > 0 ? 400 : 340, easing: SOFT};
+        const under = [{transform: 'translateX(-28%)', opacity: 0.5}, {transform: 'none', opacity: 1}];
+        if (direction > 0) {
+            main.classList.add('sliding-over');
+            page.animate([{transform: 'translateX(100%)'}, {transform: 'none'}], over).finished.catch(() => {}).then(() => main.classList.remove('sliding-over'));
+            gone = layer.animate(under.toReversed(), {...over, fill: 'forwards'});
+        } else {
+            layer.classList.add('on-top');
+            for (const part of [page, ...top]) part.animate(under, over);
+            gone = layer.animate([{transform: 'none'}, {transform: 'translateX(100%)'}], {...over, fill: 'forwards'});
+        }
+    } else {
+        const comes = [{opacity: 0, transform: `translateX(${direction * 28}px)`}, {opacity: 1, transform: 'none'}];
+        const parts = kind === 'step' ? [...page.children].filter(part => !part.matches('.stepper')) : [page];
+        for (const part of parts) part.animate(comes, timing);
+        if (kind === 'step') old.querySelector('.stepper').style.visibility = 'hidden';
+        if (box.top < 0) for (const part of top) part.animate([{opacity: 0}, {opacity: 1}], timing); // it was scrolled away
+        gone = layer.animate([{opacity: 1, transform: 'none'}, {opacity: 0, transform: `translateX(${direction * -18}px)`}], {duration: 90, easing: 'ease-out', fill: 'forwards'});
+    }
+    gone.finished.catch(() => {}).then(() => layer.remove());
+    if (kind === 'step') moveBars();
+    else if (direction > 0 || kind === 'aside') grow(page);
+}
+
+/** The top bar goes away on a page further in, so the old page takes a copy with it. */
+function copyOfTop() {
+    const bar = document.querySelector('body > .shell');
+    const copy = bar.cloneNode(true);
+    const {top, left, width} = bar.getBoundingClientRect();
+    copy.querySelector('nav').remove();
+    copy.querySelectorAll('[id]').forEach(part => part.removeAttribute('id'));
+    Object.assign(copy.style, {position: 'absolute', top: top + 'px', left: left + 'px', width: width + 'px'});
+    return copy;
+}
+
+/** On a page you just opened the charts fill up, one after the other. Only the ones in sight. */
+function grow(page) {
+    const kinds = {
+        '.money-bar': [{clipPath: 'inset(0 100% 0 0)'}, {clipPath: 'inset(0 0 0 0)'}],
+        '.meter span': [{transform: 'scaleX(0)'}, {transform: 'none'}],
+        '.columns i': [{transform: 'scaleY(0)'}, {transform: 'none'}],
+    };
+    const shown = [...page.querySelectorAll(Object.keys(kinds).join())].filter(part => part.getBoundingClientRect().top < window.innerHeight);
+    shown.forEach((part, i) => part.animate(kinds[Object.keys(kinds).find(kind => part.matches(kind))],
+        {duration: 460, easing: SOFT, delay: 70 + Math.min(i, 10) * 28, fill: 'backwards'}));
+}
+
+/** The menu: the mark slides to the tab you picked, stretches a little on its way, and the icon answers. */
+export function pick(nav, link, at) {
+    const from = Number(nav.dataset.at ?? -1);
+    nav.dataset.at = at;
+    nav.style.setProperty('--at', at);
+    nav.style.setProperty('--column', at + (at > 1)); // the Add button sits in the middle
+    if (from < 0) { // the first time it is simply there
+        requestAnimationFrame(() => requestAnimationFrame(() => nav.classList.add('ready')));
+        return;
+    }
+    if (from !== at && !still.matches) {
+        const far = Math.abs(at - from);
+        nav.querySelector('.marker').animate([{scale: '1 1'}, {scale: `${1 + far * 0.09} 0.92`, offset: 0.3}, {scale: '1 1'}], {duration: 360, easing: 'ease-out'});
+    }
+    answer(link);
+}
+
+const answering = new Map();
+
+/** The icon in a button does its own little move, once. style.css says which. */
+export function answer(button) {
+    clearTimeout(answering.get(button));
+    if (button.classList.contains('picked')) { // still busy with the last one: start again
+        button.classList.remove('picked');
+        void button.offsetWidth;
+    }
+    button.classList.add('picked');
+    answering.set(button, setTimeout(() => button.classList.remove('picked'), 700));
+}
+
+/** The next number comes up: its word, the line below it and its dot come with it. */
+export function nextNumber(box) {
+    if (still.matches) return;
+    box.querySelectorAll('.figure em, .until > span').forEach(part => part.animate([{opacity: 0, transform: 'translateY(0.35rem)'}, {opacity: 1, transform: 'none'}], {duration: 240, easing: SOFT}));
+    box.querySelector('.dots .on')?.animate([{transform: 'scale(0.4)'}, {transform: 'scale(1.35)', offset: 0.5}, {transform: 'none'}], {duration: 300, easing: 'ease-out'});
+}
+
+/** Remembers how the switches stood. The one you tapped slides over, and rows glide to their new place. */
+export function watchSwitches(box) {
+    const rows = () => [...box.querySelectorAll('[role=switch]')];
+    const before = new Map(rows().map(row => [row.dataset.category, {on: row.ariaChecked, top: row.offsetTop}]));
+    return () => {
+        if (still.matches) return;
+        for (const row of rows()) {
+            const was = before.get(row.dataset.category);
+            if (!was) continue;
+            if (was.top !== row.offsetTop) row.animate([{transform: `translateY(${was.top - row.offsetTop}px)`}, {transform: 'none'}], {duration: 340, easing: SOFT, delay: 140, fill: 'backwards'});
+            if (was.on === row.ariaChecked) continue;
+            const places = ['none', 'translateX(1.15rem)'];
+            row.querySelector('.switch').animate((row.ariaChecked === 'true' ? places : places.toReversed()).map(transform => ({transform})),
+                {duration: 240, easing: SOFT, pseudoElement: '::after'});
+        }
+    };
+}
+
+/** When a form gets longer or shorter, the drawer glides to its new height. */
+export function glideHeight(drawer) {
+    let height = 0;
+    let moving = null;
+    new ResizeObserver(() => height = drawer.offsetHeight).observe(drawer);
+    return () => {
+        const was = height;
+        moving?.cancel();
+        const now = drawer.offsetHeight;
+        if (still.matches || !drawer.open || !was || Math.abs(was - now) < 2) return;
+        moving = drawer.animate([{height: was + 'px'}, {height: now + 'px'}], {duration: 260, easing: SOFT});
+    };
 }
 
 /** Remembers how full every bar is. Call what you get back when the page is drawn again. */

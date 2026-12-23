@@ -26,6 +26,8 @@ for (const [name, start] of [['light', ':root {'], ['dark', ':root[data-theme=da
             for (const text of ['text', 'muted', 'accent', 'over']) atLeast(7, text, behind);
             for (const shape of ['edge', 'tick']) atLeast(3, shape, behind);
         }
+        atLeast(7, 'text', 'picked');       // the tab you are on
+        atLeast(3, 'accent', 'picked');     // and its icon
         atLeast(7, 'on-accent', 'accent');  // the words on a button
         atLeast(3, 'accent', 'line');       // the filled part of a bar next to the empty part
         atLeast(3, 'over', 'line');

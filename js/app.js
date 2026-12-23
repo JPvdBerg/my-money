@@ -15,7 +15,7 @@ import {localStore} from './store.js';
 import {connect, isCloudReady} from './cloud.js';
 import {DRAWERS, effectOf, effectOfPlan, preview, shareNote} from './drawers.js';
 import {BUTTONS, FORMS, readEntry} from './forms.js';
-import {buzz, changeText, listenToRuler, shake, slideIn, watchBars} from './feel.js';
+import {answer, buzz, changeText, glideHeight, listenToRuler, nextNumber, pick, shake, turnPage, watchBars, watchSwitches} from './feel.js';
 import * as pages from './pages.js';
 
 const {home, spending, budget, goal, income, bills, others, category, payments, sort, settings, rules, totals} = pages;
@@ -28,6 +28,7 @@ const PARENTS = {income: 'spending', bills: 'spending', others: 'spending', cate
 const main = document.querySelector('main');
 const drawer = document.getElementById('drawer');
 const drawerBody = drawer.querySelector('.drawer-body');
+const menu = document.querySelector('.shell nav');
 const calmly = matchMedia('(prefers-reduced-motion: reduce)');
 
 let store = null;
@@ -41,9 +42,15 @@ const search = {text: '', all: false, sort: 'new'};
 
 // ---------- Drawing ----------
 
+let worked = {}; // the last book, so that only going to another page does not work it all out again
+
 function refresh() {
-    const book = makeBook(docs, today());
-    context = {docs, book, now: forecast(book), params: context?.params ?? {}, search, store, fresh, view, arriving, theme: window.theme.choice()};
+    if (worked.docs !== docs || worked.day !== today()) {
+        const book = makeBook(docs, today());
+        worked = {docs, day: today(), book, now: forecast(book)};
+    }
+    const {book, now} = worked;
+    context = {docs, book, now, params: context?.params ?? {}, search, store, fresh, view, arriving, theme: window.theme.choice()};
 }
 
 function route() {
@@ -58,17 +65,26 @@ function draw() {
     const page = route();
     const {from = PARENTS[page], tab = tabOf(page)} = history.state ?? {};
     const back = page in PARENTS && html`<a class="back" href="#/${from}" data-back>${icon(ICONS.back)}${TITLES[from]}</a>`;
-    const moveBars = watchBars(main);
-    main.innerHTML = html`${back}${PAGES[page](context)}`;
-    moveBars();
+    const moves = [watchBars(main), watchSwitches(main)];
+    show(html`${back}${PAGES[page](context)}`);
+    moves.forEach(move => move());
     document.body.classList.toggle('further', page in PARENTS);
     document.title = (context.params.name ?? TITLES[page]) + ' - Vasbyt';
-    document.querySelectorAll('.shell nav a').forEach(link => {
-        if (link.dataset.page === tab) link.setAttribute('aria-current', 'page');
-        else link.removeAttribute('aria-current');
-    });
+    markTab(tab);
     countUp();
     if (page === 'home') arriving = false;
+}
+
+/** Everything on a page sits in one box, so it can move as a whole. */
+const show = content => main.innerHTML = html`<div class="page">${content}</div>`;
+
+const TABS = ['home', 'spending', 'budget', 'goal'];
+function markTab(tab) {
+    const link = menu.querySelector(`[data-page=${tab}]`);
+    if (link.ariaCurrent) return;
+    menu.querySelector('[aria-current]')?.removeAttribute('aria-current');
+    link.setAttribute('aria-current', 'page');
+    pick(menu, link, TABS.indexOf(tab));
 }
 
 // ---------- Finding your way back ----------
@@ -96,6 +112,7 @@ if (!here.id) history.replaceState(here = {id: crypto.randomUUID(), depth: 0, pa
 
 function go() {
     if (!docs) return;
+    const was = shownPay();
     places.set(here.id, {scroll: window.scrollY, unfolded: folds().map(fold => fold.open)});
     const page = route();
     if (!history.state?.id) { // a new place, and not one we go back to
@@ -106,17 +123,28 @@ function go() {
     const from = here;
     here = history.state;
     view = 0; // a page always opens with the number that counts
-    draw();
-    bringBack(places.get(here.id));
-    slideIn(main, wayFrom(from));
+    const way = swiped ? {} : wayFrom(from, was);
+    swiped = false;
+    turnPage(main, way, () => {
+        draw();
+        bringBack(places.get(here.id));
+    });
 }
 
-/** Further in and the next tab come from the right. Back and the tab before, from the left. */
-const TABS = ['home', 'spending', 'budget', 'goal'];
-function wayFrom(from) {
-    const tabs = TABS.indexOf(here.page) - TABS.indexOf(from.page);
-    return Math.sign(TABS.includes(here.page) && TABS.includes(from.page) ? tabs : here.depth - from.depth);
+/** Which way you go, see turnPage() in feel.js. */
+function wayFrom(from, was) {
+    const tabs = TABS.indexOf(here.tab) - TABS.indexOf(from.tab);
+    if (tabs) return {kind: 'aside', direction: Math.sign(tabs)};
+    if (here.page === from.page && TABS.includes(here.page)) return {kind: 'step', direction: later(was)};
+    return {kind: 'deeper', direction: TABS.includes(here.page) || here.depth < from.depth ? -1 : 1};
 }
+
+/** 1 if the page is now about a later payday than it was, -1 if it is an earlier one. */
+const later = was => shownPay() > was ? 1 : shownPay() < was ? -1 : 0;
+
+// Swiping back from the edge of a phone already slides the page by itself. Not twice.
+let swiped = false;
+window.addEventListener('popstate', event => swiped = Boolean(event.hasUAVisualTransition));
 window.addEventListener('hashchange', go);
 
 /** Draws the same page again, because your data changed. */
@@ -189,8 +217,9 @@ function toast(message, undo = null) {
         <button type="button" class="toast-close" aria-label="Close this message">&times;</button></div>`;
     const leave = () => {
         clearTimeout(toastTimer);
-        box.firstElementChild?.classList.add('leaving');
-        setTimeout(() => box.replaceChildren(), 150);
+        const message = box.firstElementChild;
+        message?.classList.add('going-down');
+        setTimeout(() => message?.remove(), 170); // only this one, there may be a new one by then
     };
     box.querySelector('.toast-close').onclick = leave;
     if (undo) box.querySelector('[data-undo]').onclick = () => {
@@ -209,7 +238,9 @@ function toast(message, undo = null) {
 function fillDrawer() {
     drawerBody.innerHTML = DRAWERS[open.name](context, open.data);
     drawerBody.querySelectorAll('form').forEach(form => live(form, null));
+    fitDrawer();
 }
+const fitDrawer = glideHeight(drawer);
 
 function openDrawer(name, data) {
     open = {name, data};
@@ -244,7 +275,8 @@ function hideDrawer() {
     else {
         drawer.classList.add('leaving'); // from wherever your finger left it
         drawer.style.transform = '';
-        setTimeout(finish, 170); // as long as the animation in style.css
+        drawer.style.setProperty('--pulled', 0);
+        setTimeout(finish, 210); // as long as the animation in style.css
     }
 }
 window.addEventListener('popstate', hideDrawer);
@@ -271,7 +303,9 @@ grip.addEventListener('pointerdown', event => {
     }
 });
 grip.addEventListener('pointermove', event => {
-    if (dragStart) drawer.style.transform = `translateY(${draggedBy(event)}px)`;
+    if (!dragStart) return;
+    drawer.style.transform = `translateY(${draggedBy(event)}px)`;
+    drawer.style.setProperty('--pulled', Math.min(1, draggedBy(event) / drawer.offsetHeight).toFixed(3)); // the page behind it gets lighter
 });
 for (const type of ['pointerup', 'pointercancel']) {
     grip.addEventListener(type, event => {
@@ -282,6 +316,7 @@ for (const type of ['pointerup', 'pointercancel']) {
         dragStart = null;
         if (enough) return closeDrawer();
         drawer.style.transform = '';
+        drawer.style.setProperty('--pulled', 0);
         if (!calmly.matches) drawer.animate([{transform: `translateY(${y}px)`}, {transform: 'none'}], {duration: 260, easing: 'cubic-bezier(0.32, 0.72, 0, 1)'});
     });
 }
@@ -361,11 +396,13 @@ function showEffect(form, effect) {
 // ---------- Listening ----------
 
 listenToRuler(main);
+document.addEventListener('touchstart', () => {}, {passive: true}); // without this an iPhone does not show what you press
 
 document.addEventListener('input', event => {
     if (event.target.matches('[type=radio], [type=checkbox], [type=range]')) buzz('tick');
     const form = event.target.closest('form[data-form]');
     if (form) live(form, event.target.name);
+    if (drawer.contains(form)) fitDrawer();
     if (event.target.name === 'theme') window.theme.choose(event.target.value);
     if (event.target.name === 'time') { // another payday has its own answers
         const scope = drawerBody.querySelector('[name=scope]:checked')?.value;
@@ -412,21 +449,34 @@ document.addEventListener('click', async event => {
             history.replaceState(here, '', link.getAttribute('href'));
             places.delete(here.id);
             const was = shownPay();
-            redraw();
-            slideIn(main, Math.sign(shownPay() > was ? 1 : shownPay() < was ? -1 : 0));
+            route(); // reads the new payday from the address
+            buzz('tick');
+            turnPage(main, {kind: 'step', direction: later(was)}, redraw);
         }
+        return;
+    }
+    const tab = event.target.closest('.shell nav a');
+    if (tab) {
+        buzz('tick');
+        if (tab.hash === location.hash) { // you are already there: back to the top
+            event.preventDefault();
+            answer(tab);
+            window.scrollTo({top: 0, behavior: calmly.matches ? 'auto' : 'smooth'});
+        } else markTab(tab.dataset.page); // at once, before the page is drawn
         return;
     }
     if (event.target.closest('[data-view]')) {
         view++;
         buzz('tick');
         redraw();
+        nextNumber(main);
         main.querySelector('[data-view]').focus({preventScroll: true});
         return;
     }
     const button = event.target.closest('[data-open], [data-do], [data-go]');
     if (!button) return;
     const {open: name, do: action, go: page, ...data} = button.dataset;
+    if (button.matches('.add')) answer(button);
     if (name) openDrawer(name, data);
     else if (page) closeDrawer(() => location.hash = '#/' + page);
     else if (action === 'download') download();
@@ -462,16 +512,16 @@ function use(newStore) {
         redraw();
     }, error => {
         console.error(error);
-        main.innerHTML = html`<section class="empty"><h1>This account can't open it</h1><p>${error.code === 'permission-denied'
+        show(html`<section class="empty"><h1>This account can't open it</h1><p>${error.code === 'permission-denied'
             ? 'The database only lets its owner in. Sign in with that account.' : 'The database did not answer. Try again in a moment.'}</p>
-            <button type="button" data-do="leave">Sign out</button></section>`;
+            <button type="button" data-do="leave">Sign out</button></section>`);
     });
 }
 
 function askToSignIn(cloud) {
     document.body.classList.add('signed-out');
-    main.innerHTML = html`<section class="empty"><h1>Vasbyt</h1><p>Sign in to see the same numbers on every device.</p>
-        <button type="button" id="sign-in">Sign in with Google</button><p class="mistake" role="alert" hidden></p></section>`;
+    show(html`<section class="empty"><h1>Vasbyt</h1><p>Sign in to see the same numbers on every device.</p>
+        <button type="button" id="sign-in">Sign in with Google</button><p class="mistake" role="alert" hidden></p></section>`);
     document.getElementById('sign-in').onclick = () => cloud.signIn().catch(error => {
         if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(error.code)) return;
         const box = main.querySelector('.mistake');
@@ -484,7 +534,7 @@ function askToSignIn(cloud) {
 if (isCloudReady) {
     connect().then(cloud => cloud.whoIsThere(found => found ? use(found) : askToSignIn(cloud))).catch(error => {
         console.error(error);
-        main.innerHTML = html`<section class="empty"><h1>No connection</h1><p>The first time, the app needs the internet. Try again in a moment.</p></section>`;
+        show(html`<section class="empty"><h1>No connection</h1><p>The first time, the app needs the internet. Try again in a moment.</p></section>`);
     });
 } else {
     use(localStore());

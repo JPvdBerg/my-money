@@ -44,8 +44,16 @@ export const isRealDate = date => /^\d{4}-\d\d-\d\d$/.test(date) && toText(toNum
 
 // ---------- How dates are written ----------
 
+// Making a formatter is slow and using it is fast, so every kind is made once and kept.
+const formatters = new Map();
+function formatter(options) {
+    const kind = JSON.stringify(options);
+    if (!formatters.has(kind)) formatters.set(kind, new Intl.DateTimeFormat('en-GB', {...options, timeZone: 'UTC'}));
+    return formatters.get(kind);
+}
+
 function write(date, options) {
-    return new Intl.DateTimeFormat('en-GB', {...options, timeZone: 'UTC'})
+    return formatter(options)
         .formatToParts(new Date(toNumber(date)))
         .filter(part => part.type !== 'literal')
         // Some browsers write "Sept", most write "Sep".

@@ -31,6 +31,7 @@
     --accent: #085a58;
     --on-accent: #ffffff;
     --over: #a01912;
+    --picked: #d3e7e5;        /* behind the tab you are on */
     --bar: 3.75rem;           /* height of the bottom menu on a phone */
 }
 :root[data-theme=dark] {
@@ -46,6 +47,7 @@
     --accent: #7dd6cf;
     --on-accent: #0a1413;
     --over: #ffa69d;
+    --picked: #1d3735;
 }
 
 /* ---------- 2. Basics ---------- */
@@ -58,9 +60,11 @@ body {
     /* room for the bottom menu, and for the line at the bottom of newer phones */
     padding-bottom: calc(var(--bar) + env(safe-area-inset-bottom) + 1.5rem);
 }
-main { max-width: 34rem; margin: 0 auto; padding: 0.25rem 1.25rem 1rem; }
+/* <main> stays where it is and cuts off what sticks out. The page in it is what moves. */
+main { max-width: 34rem; margin: 0 auto; overflow-x: clip; }
+.page { padding: 0.25rem 1.25rem 1rem; }
 section { margin-top: 2.25rem; }
-main > section:first-child { margin-top: 0; }
+.page > section:first-child { margin-top: 0; }
 
 h1 { font-size: 1.5rem; line-height: 1.2; font-weight: 650; letter-spacing: -0.01em; margin: 0.75rem 0 0.5rem; text-wrap: balance; }
 h2 { font-size: 1.0625rem; font-weight: 650; margin: 0 0 0.25rem; display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
@@ -110,25 +114,33 @@ button.tool { padding: 0 0.5rem; background: none; border: 0; font-weight: 400; 
 .shell nav a, .shell nav button {
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.1rem; height: var(--bar); min-height: 0; padding: 0;
     background: none; border: 0; border-radius: 0; font-size: 0.8125rem; font-weight: 500; color: var(--muted); text-decoration: none;
+    -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; /* holding it down is not selecting text */
 }
-.shell nav a[aria-current] { color: var(--accent); font-weight: 600; }
+.shell nav a[aria-current] { color: var(--text); }
+.shell nav a[aria-current] svg { color: var(--accent); }
+/* Behind the tab you are on. feel.js says which one, and it slides there. */
+.marker { position: absolute; z-index: -1; top: 0.3rem; left: 0; width: 20%; height: calc(var(--bar) - 0.6rem); translate: calc(100% * var(--column, 0)) 0; }
+.marker::before { content: ""; display: block; width: 4.2rem; height: 100%; margin: 0 auto; border-radius: 12px; background: var(--picked); }
 .shell nav .add span { display: grid; place-items: center; width: 2.9rem; height: 2.35rem; border-radius: 10px; background: var(--accent); color: var(--on-accent); }
 .shell nav .add b { display: none; }
 /* On a page further in, the way back takes the place of the top bar */
-.further .shell { min-height: 0; padding: 0; }
-.further .shell > :not(nav) { display: none; }
+.further > .shell { min-height: 0; padding: 0; }
+.further > .shell > :not(nav) { display: none; }
 .back { display: inline-flex; align-items: center; gap: 0.25rem; height: 3.25rem; margin-left: -0.4rem; padding-right: 1rem; text-decoration: none; }
 .signed-out .shell nav, .signed-out .tool { display: none; }
 
 @media (min-width: 60rem) {
+    html { scrollbar-gutter: stable; } /* a short page and a long one are equally wide */
     body { display: grid; grid-template-columns: 13.5rem minmax(0, 1fr); padding-bottom: 0; }
-    main { width: 100%; max-width: 62rem; margin: 0; padding: 2rem 3rem 3rem; }
-    .shell, .further .shell { position: sticky; top: 0; height: 100vh; width: 100%; margin: 0; flex-direction: column; align-items: stretch; gap: 0; padding: 2rem 0.75rem 1rem; background: var(--soft); }
-    .further .shell > .brand, .further .shell > .tool { display: flex; }
+    main { width: 100%; max-width: 62rem; margin: 0; }
+    .page { padding: 2rem 3rem 3rem; }
+    .shell, .further > .shell { position: sticky; top: 0; height: 100vh; width: 100%; margin: 0; flex-direction: column; align-items: stretch; gap: 0; padding: 2rem 0.75rem 1rem; background: var(--soft); }
+    .further > .shell > .brand, .further > .shell > .tool { display: flex; }
     .brand { margin: 0; padding: 0 0.75rem 1.25rem; font-size: 1.125rem; }
-    .shell nav { position: static; display: flex; flex-direction: column; background: none; border: 0; padding: 0; margin-bottom: auto; }
+    .shell nav { position: relative; z-index: 0; display: flex; flex-direction: column; background: none; border: 0; padding: 0; margin-bottom: auto; }
     .shell nav a, .shell nav button { flex-direction: row; justify-content: flex-start; gap: 0.7rem; height: 2.6rem; padding: 0 0.75rem; font-size: 1rem; border-radius: 8px; }
-    .shell nav a[aria-current] { background: var(--page); }
+    .marker { top: 3.6rem; left: 0; width: 100%; height: 2.6rem; translate: 0 calc(100% * var(--at, 0)); }
+    .marker::before { width: 100%; border-radius: 8px; }
     .shell nav .add { order: -1; background: var(--accent); color: var(--on-accent); font-weight: 600; margin-bottom: 1rem; }
     .shell nav .add span { width: auto; height: auto; background: none; }
     .shell nav .add b { display: inline; font-weight: inherit; }
@@ -169,8 +181,8 @@ legend { font-weight: 600; padding: 0; margin-bottom: 0.5rem; }
 .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .chip { position: relative; }
 .chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.chip span { display: flex; align-items: center; min-height: 2.5rem; padding: 0 0.85rem; border: 1px solid var(--edge); border-radius: 8px; }
-.chip input:checked + span { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); font-weight: 600; }
+.chip span { display: flex; align-items: center; min-height: 2.5rem; padding: 0 0.85rem; border: 1px solid var(--edge); border-radius: 8px; font-weight: 500; }
+.chip input:checked + span { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); } /* no bolder: that would move the others */
 .chip input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 .search { display: grid; gap: 0.75rem; margin-bottom: 1.25rem; }
 .add-rule { display: grid; gap: 0.6rem; margin-top: 1rem; }
@@ -198,7 +210,7 @@ a.line::after, .go::after, button .money-parts::after { content: ""; flex: none;
 
 .meter { position: relative; display: block; height: 6px; margin: 0.5rem 0 0.35rem; border-radius: 3px; background: var(--line); }
 .meter i { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--text); box-shadow: 0 0 0 1.5px var(--page); }
-.meter span { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.meter span { display: block; height: 100%; border-radius: 3px; background: var(--accent); transform-origin: left; }
 .meter:has(span + span) { display: flex; gap: 2px; }  /* shared: a piece for every category */
 .meter.is-over span { background: var(--over); }
 .meter.plain { background: none; margin-bottom: 0; }
@@ -282,7 +294,7 @@ button.readout { position: absolute; left: 0; top: -0.6rem; min-height: 2.5rem; 
 .bars > * { flex: 1; max-width: 4.5rem; min-width: 0; text-align: center; text-decoration: none; font-size: 0.875rem; color: var(--muted); white-space: nowrap; }
 .bars b { font-weight: 500; }
 .columns { display: flex; align-items: flex-end; justify-content: center; gap: 3px; height: 7rem; margin: 0.25rem 0 0.4rem; border-bottom: 1px solid var(--line); }
-.columns i { width: 1.4rem; min-height: 1px; border-radius: 2px 2px 0 0; background: var(--tick); }
+.columns i { width: 1.4rem; min-height: 1px; border-radius: 2px 2px 0 0; background: var(--tick); transform-origin: bottom; }
 .columns.two { gap: 0; }
 /* The whole half is the button, not only the thin bar in it */
 .columns.two a { flex: 1; display: flex; align-items: flex-end; justify-content: flex-end; height: 100%; padding: 0 1.5px; }
@@ -339,7 +351,7 @@ button.readout { position: absolute; left: 0; top: -0.6rem; min-height: 2.5rem; 
 }
 html:has(#drawer[open]) { overflow: hidden; scrollbar-gutter: stable; } /* the page behind it stays put */
 #drawer[open] { display: flex; flex-direction: column; }
-#drawer::backdrop { background: rgb(0 0 0 / 0.6); }
+#drawer::backdrop { background: rgb(0 0 0 / 0.6); opacity: calc(1 - var(--pulled, 0)); }
 .drawer-top { position: relative; display: flex; justify-content: flex-end; height: 3.25rem; margin-bottom: -2.6rem; padding: 0.4rem 0.5rem 0; touch-action: none; }
 .grip { position: absolute; top: 0.45rem; left: 50%; width: 2.25rem; height: 4px; margin-left: -1.125rem; border-radius: 2px; background: var(--tick); }
 .drawer-close { position: relative; z-index: 2; width: 2.75rem; padding: 0; background: none; color: var(--muted); }
@@ -412,11 +424,20 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .toast-close { font-size: 1.25rem; font-weight: 400; }
 @media (min-width: 60rem) { .toast { left: 16rem; bottom: 1.5rem; margin: 0; } }
 
+/* The page you are leaving, on its way out. See turnPage() in feel.js. */
+.old-page { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+.old-page * { animation: none !important; transition: none !important; }
+.sliding-over { position: relative; z-index: 2; }
+.sliding-over .page, .old-page.on-top { background: var(--page); box-shadow: 0 0 2rem rgb(0 0 0 / 0.18); }
+.sliding-over .page { min-height: 100dvh; }
+.old-page.on-top { z-index: 2; }
+
 /* ---------- 9. Motion ---------- */
 /*
     You open this app a few times a day, so almost nothing moves by itself, and nothing keeps
     moving. What moves tells you something: where a drawer came from, which number changed,
-    what you just added. Under 300 ms, quick at the start and soft at the end.
+    what you just added, which way you went. What you press answers at once. Most of it is done
+    in 300 ms, a whole screen that slides over may take 400. Quick at the start, soft at the end.
 */
 a, button, label, summary { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 @media (hover: hover) {
@@ -434,8 +455,33 @@ a, button, label, summary { -webkit-tap-highlight-color: transparent; touch-acti
     /* Down at once, up with a spring */
     button, .chip span { transition: transform 320ms var(--spring), border-color 120ms, color 120ms, background-color 120ms; }
     button:not(.line, .link):active, .chip:active span { transform: scale(0.96); transition-duration: 60ms; }
-    .shell nav a[aria-current] svg { animation: pop 320ms var(--spring); }
-    a.line:active, button.line:active { background-color: var(--soft); }
+    .shell nav button:active { transform: none; } /* only the square in it moves */
+
+    /* The menu: the mark slides, and every icon has a little move that fits what it is */
+    .ready .marker { transition: translate 420ms var(--spring); }
+    .shell nav a { transition: color 200ms; }
+    .shell nav svg, .shell nav .add span { transition: scale 320ms var(--spring); }
+    .shell nav :active > svg { scale: 0.84; transition-duration: 60ms; }
+    .shell nav .add:active > span { scale: 0.92; transition-duration: 60ms; }
+    .shell nav path { transform-box: fill-box; }
+    .picked[data-page=home] path { animation: hop 380ms var(--ease); transform-origin: bottom; }
+    .picked[data-page=spending] path { animation: grow-up 420ms var(--spring) backwards; transform-origin: bottom; }
+    .picked[data-page=budget] path { animation: grow-out 420ms var(--spring) backwards; transform-origin: left; }
+    .picked path:nth-child(2) { animation-delay: 45ms !important; }
+    .picked path:nth-child(3) { animation-delay: 90ms !important; }
+    .picked[data-page=goal] path + path { animation: wave 520ms ease-out; transform-origin: left; }
+    .add.picked svg { animation: turn 420ms var(--spring); }
+
+    /* A row lights up under your finger at once, and lets go slowly. Arrows point where you go. */
+    a.line, button.line { transition: background-color 380ms, box-shadow 380ms; box-shadow: -0.75rem 0 transparent, 0.75rem 0 transparent; }
+    a.line:active, button.line:active { background-color: var(--soft); box-shadow: -0.75rem 0 var(--soft), 0.75rem 0 var(--soft); transition-duration: 0s; }
+    a.line::after, .go::after, .back svg, .step svg { transition: translate 320ms var(--spring); }
+    a.line:active::after, .go:active::after { translate: 3px 0; transition-duration: 60ms; }
+    .back:active svg, .step:first-child:active svg { translate: -4px 0; transition-duration: 60ms; }
+    .step:last-child:active svg { translate: 4px 0; transition-duration: 60ms; }
+    .money-parts > a, .bars a, .tool { transition: opacity 260ms, color 120ms; }
+    .money-parts > a:active, .bars a:active, .tool:active { opacity: 0.55; transition-duration: 0s; }
+    button.figure:active { transform: scale(0.985); transform-origin: left; }
     .switcher::after, .switch, .switch::after, summary::after { transition: transform 300ms var(--spring), background-color 200ms; }
 
     /* Opening the app, or a new payday: the marks stand up one after the other, once */
@@ -455,24 +501,29 @@ a, button, label, summary { -webkit-tap-highlight-color: transparent; touch-acti
     details::details-content { height: 0; overflow: clip; transition: height 200ms var(--ease), content-visibility 200ms allow-discrete; }
     details[open]::details-content { height: auto; }
 
-    .toast { animation: rise 200ms var(--ease); }
-    .toast.leaving { opacity: 0; transition: opacity 140ms; }
-    #drawer { animation: from-below 260ms var(--ease); }
+    .toast { animation: rise 360ms var(--spring); }
+    .toast.going-down { opacity: 0; transform: translateY(0.75rem); transition: opacity 150ms, transform 170ms ease-in; }
+    #drawer { animation: from-below 340ms var(--ease); }
     #drawer::backdrop { animation: fade 200ms ease-out; }
-    #drawer.leaving { transform: translateY(100%); transition: transform 170ms ease-in; }
-    #drawer.leaving::backdrop { opacity: 0; transition: opacity 170ms; }
+    #drawer.leaving { transform: translateY(100%); transition: transform 210ms cubic-bezier(0.4, 0, 0.9, 0.6); }
+    #drawer.leaving::backdrop { opacity: 0; transition: opacity 210ms; }
     @media (min-width: 60rem) {
         #drawer { animation-name: from-right; }
         #drawer.leaving { transform: translateX(100%); }
     }
 }
 @keyframes stand { from { transform: scaleY(0.15); } }
+@keyframes hop { 40% { transform: translateY(-3px) scaleY(1.05); } 75% { transform: scaleY(0.94); } }
+@keyframes grow-up { from { transform: scaleY(0.25); } }
+@keyframes grow-out { from { transform: scaleX(0.25); } }
+@keyframes wave { 25% { transform: scaleX(0.72) skewY(8deg); } 55% { transform: scaleX(1.08) skewY(-5deg); } 80% { transform: scaleX(0.97) skewY(2deg); } }
+@keyframes turn { from { transform: rotate(-90deg); } }
 @keyframes pop { from { transform: scale(0.8); } }
 @keyframes draw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
 @keyframes make-room { to { height: 0; min-height: 0; opacity: 0; visibility: hidden; } }
 @keyframes change { 0% { visibility: visible; opacity: 0; transform: translateY(0.4rem); } 12%, 65% { visibility: visible; opacity: 1; transform: none; } 100% { visibility: visible; opacity: 0; } }
 @keyframes fresh { 0%, 40% { background: var(--soft); } }
-@keyframes rise { from { transform: translateY(0.75rem); opacity: 0; } }
+@keyframes rise { from { transform: translateY(1.25rem); opacity: 0; } }
 @keyframes from-below { from { transform: translateY(100%); } }
 @keyframes from-right { from { transform: translateX(100%); } }
 @keyframes fade { from { opacity: 0; } }
