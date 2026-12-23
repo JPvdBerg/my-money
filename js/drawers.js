@@ -2,7 +2,7 @@
 // The forms are sent to forms.js.
 
 import {html} from './html.js';
-import {forInput, payment, whole} from './money.js';
+import {forInput, payment, rand, shortBy, whole} from './money.js';
 import {addDays, day, monthName, shortDay, when} from './dates.js';
 import {billsIn, DAYS_FOR_THE_BANK, dailyPlan, everydayLine, forecast, isSkipped, usualSpending} from './engine.js';
 import {categoryNames, lastSalary, makeBook, nextOrder} from './book.js';
@@ -112,7 +112,7 @@ export function effectOf({docs, book, now}, changes, row) {
     }
     if (then.afterBills !== now.afterBills || then.free !== now.free) {
         if (then.free < 0) over = over || row.amount < 0;
-        parts.push(then.free < 0 ? `That leaves you ${whole(-then.free)} short${then.afterBills < 0 ? '' : ' for ' + keptFor(then)}.` : `Leaves ${whole(then.perDay)} a day until payday.`);
+        parts.push(then.free < 0 ? `That leaves you ${shortBy(then.free)} short${then.afterBills < 0 ? '' : ' for ' + keptFor(then)}.` : `Leaves ${whole(then.perDay)} a day until payday.`);
     }
     return {over, text: parts.join(' ')};
 }
@@ -233,4 +233,18 @@ export const backupSheet = ({book}) => html`<h1 id="sheet-title">Put a backup ba
     <form class="form" data-form="backup"><label>Backup (.json)<input type="file" name="file" accept=".json,application/json" required></label>
         <div class="actions"><button type="submit">Put it back</button></div></form>`;
 
-export const DRAWERS = {entry, payment: paymentSheet, budget: budgetSheet, paydays, goal: goalSheet, import: importSheet, backup: backupSheet};
+// ---------- How the number on Home is worked out ----------
+
+const working = ({book, now}) => html`<h1 id="sheet-title">How this is worked out</h1>
+    <dl class="working">
+        <div><dt>At FNB${now.statementDate && ' on ' + shortDay(now.statementDate)}</dt><dd>${rand(now.balance)}</dd></div>
+        ${now.typed.length > 0 && html`<div><dt>Added by you since</dt><dd>${rand(now.added)}</dd></div>`}
+        ${now.toPay.map(bill => html`<div><dt>${bill.budget.category}${bill.due && ', ' + shortDay(bill.due)}</dt><dd>${rand(-bill.left)}</dd></div>`)}
+        ${now.toPassOn > 0 && html`<div><dt>Received for someone else</dt><dd>${rand(-now.toPassOn)}</dd></div>`}
+        ${now.setAside > 0 && html`<div class="sum"><dt>Until payday</dt><dd>${rand(now.afterBills)}</dd></div>`}
+        ${now.kept.map(item => html`<div><dt>Kept for ${item.category.toLowerCase()}</dt><dd>${rand(-item.left)}</dd></div>`)}
+        <div class="sum"><dt>${now.free < 0 ? 'Short' : 'To spend'}</dt><dd class="${now.free < 0 ? 'over' : ''}">${rand(Math.abs(now.free))}</dd></div></dl>
+    ${now.countedFrom < book.today && html`<p class="muted">Nothing is known after ${day(now.lastKnown, book.today)}, so the days count from there.</p>`}
+    ${now.free < 0 && html`<p>Lower a budget, or leave one out this time.</p><div class="actions"><button type="button" data-go="budget">Open my budgets</button></div>`}`;
+
+export const DRAWERS = {working, entry, payment: paymentSheet, budget: budgetSheet, paydays, goal: goalSheet, import: importSheet, backup: backupSheet};

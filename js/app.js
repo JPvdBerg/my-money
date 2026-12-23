@@ -136,7 +136,8 @@ function countUp() {
     const samePart = shown?.part === part;
     shown = {number: to, part};
     if (from === to || calmly.matches) return;
-    const [rands, cents] = box.children;
+    const rands = box.children[0];
+    const cents = box.querySelector('small'); // Home shows whole rands
     if (samePart) { // after a payday the difference means nothing
         box.append(Object.assign(document.createElement('span'), {className: 'change', ariaHidden: 'true', textContent: (to > from ? '+' : '\u2212') + whole(Math.abs(to - from))}));
     }
@@ -145,7 +146,7 @@ function countUp() {
         const done = Math.min(1, Math.max(0, time - started) / 450);
         const now = Math.abs(Math.round(from + (to - from) * (1 - (1 - done) ** 3))); // fast, then settling
         rands.textContent = whole(now);
-        cents.textContent = centsPart(now);
+        if (cents) cents.textContent = centsPart(now);
         if (done < 1 && box.isConnected) requestAnimationFrame(step);
     });
 }
@@ -398,10 +399,11 @@ document.addEventListener('click', async event => {
         }
         return;
     }
-    const button = event.target.closest('[data-open], [data-do]');
+    const button = event.target.closest('[data-open], [data-do], [data-go]');
     if (!button) return;
-    const {open: name, do: action, ...data} = button.dataset;
+    const {open: name, do: action, go: page, ...data} = button.dataset;
     if (name) openDrawer(name, data);
+    else if (page) closeDrawer(() => location.hash = '#/' + page);
     else if (action === 'download') download();
     else if (action === 'leave') await store.leave();
     else commit(BUTTONS[action](context, data));

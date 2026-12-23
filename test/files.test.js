@@ -44,7 +44,7 @@ test('every page and drawer can be drawn, with and without data', () => {
         const names = ['Nothing at all', ...book.rows.map(r => r.category), ...book.budgets.map(b => b.category)];
         for (const name of names) for (const pay of book.pays) drawn.push(String(category({...c, params: {name, pay: pay.start}})));
         for (const data of [{}, {kind: 'payday'}, {kind: 'save'}]) drawn.push(String(DRAWERS.entry(c, data)));
-        for (const name of ['budget', 'paydays', 'goal', 'import', 'backup']) drawn.push(String(DRAWERS[name](c, {})));
+        for (const name of ['working', 'budget', 'paydays', 'goal', 'import', 'backup']) drawn.push(String(DRAWERS[name](c, {})));
         for (const other of book.rows) drawn.push(String(DRAWERS[other.typed ? 'entry' : 'payment'](c, {id: other.id})));
         for (const b of book.budgets) drawn.push(String(DRAWERS.budget(c, {id: b.id})), String(DRAWERS.entry(c, {bill: b.id, due: ''})));
         for (const text of drawn) {

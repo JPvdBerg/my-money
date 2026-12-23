@@ -18,6 +18,9 @@ export function whole(cents) {
 /** Only the cents, ".50". Home prints them smaller than the rands. */
 export const centsPart = cents => '.' + String(Math.abs(cents) % 100).padStart(2, '0');
 
+/** How much you are short. Rounded up, for the same reason. */
+export const shortBy = cents => whole(Math.ceil(Math.abs(cents) / 100) * 100);
+
 /** Rounded to the nearest rand, for a sentence. */
 export const about = cents => whole(roundRand(cents));
 

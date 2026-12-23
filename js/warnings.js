@@ -36,9 +36,7 @@ export function warnings(book, now = forecast(book)) {
     const usual = usualSpending(book).perDay;
     const date = runsOutOn(book, now, usual);
     if (date) {
-        // Going on after that day means spending money you kept for a budget.
-        list.unshift({over: false,
-            title: `At your usual ${about(usual)} a day, ${now.kept.length ? 'you reach the money for ' + keptFor(now) : 'it runs out'} on ${day(date, book.today)}.`, text: ''});
+        list.unshift({over: false, title: `At your usual ${about(usual)} a day, this is gone on ${day(date, book.today)}.`, text: ''});
     }
     return list;
 }

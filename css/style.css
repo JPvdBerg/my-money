@@ -76,6 +76,9 @@ svg { width: 1.4rem; height: 1.4rem; flex: none; fill: none; stroke: currentColo
 /* The one big number, and the sentence that belongs to it */
 .figure { font-size: 2.75rem; line-height: 1.1; font-weight: 650; letter-spacing: -0.025em; margin: 0.5rem 0 0.35rem; }
 .figure .change { display: inline-block; margin-left: 0.6rem; font-size: 1.0625rem; font-weight: 600; letter-spacing: 0; color: var(--muted); visibility: hidden; }
+.figure em { font-size: 1.125rem; font-weight: 600; font-style: normal; letter-spacing: 0; color: var(--accent); }
+.figure .over { color: var(--over); }
+.until { color: var(--muted); margin: 0; }
 .dateline { margin: 0.25rem 0 -0.35rem; color: var(--muted); }
 .dateline span { font-weight: 600; color: var(--text); margin-right: 0.35rem; }
 .figure small { font-size: 0.5em; font-weight: 500; letter-spacing: 0; color: var(--muted); }
@@ -185,14 +188,23 @@ details[open] > summary::after { transform: translateY(1px) rotate(-135deg); }
 .line-amount small { font-size: 0.9375rem; color: var(--muted); }
 .money-in { color: var(--accent); }
 /* An arrow means: there is more behind this */
-a.line::after, .go::after { content: ""; flex: none; width: 0.45rem; height: 0.45rem; margin-right: 0.15rem; border: solid var(--edge); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
+a.line::after, .go::after, .money-parts::after { content: ""; flex: none; width: 0.45rem; height: 0.45rem; margin-right: 0.15rem; border: solid var(--edge); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
 
-.meter { display: block; height: 6px; margin: 0.5rem 0 0.35rem; border-radius: 3px; background: var(--line); overflow: hidden; }
+.meter { position: relative; display: block; height: 6px; margin: 0.5rem 0 0.35rem; border-radius: 3px; background: var(--line); }
+.meter i { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--text); box-shadow: 0 0 0 1.5px var(--page); }
 .meter span { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
 .meter.is-over span { background: var(--over); }
 .meter.plain { background: none; margin-bottom: 0; }
 .meter.plain span { background: var(--tick); }
 .big-meter .meter { height: 8px; border-radius: 4px; }
+
+/* On Home a row is one line */
+.brief .line { min-height: 3rem; }
+h2 + .ruler { margin-top: 0; }
+.brief .stacked { min-height: 3.5rem; }
+.brief .line-top { align-items: baseline; }
+.brief .bill .line-note { white-space: nowrap; }
+.brief .bill .line-amount { min-width: 4rem; text-align: right; }
 
 .bill { padding: 0; }
 .bill a.line { flex: 1; min-width: 0; }
@@ -217,6 +229,20 @@ th { color: var(--muted); font-weight: 400; font-size: 0.9375rem; }
 .number { text-align: right; white-space: nowrap; }
 
 /* ---------- 6. Charts ---------- */
+/* Your money, cut into what it is for */
+button.money { display: block; width: 100%; min-height: 0; margin: 1.25rem 0 0; padding: 0; background: none; border-radius: 6px; color: inherit; font-weight: 400; text-align: left; }
+.money-bar { position: relative; display: flex; gap: 2px; height: 1.75rem; border-radius: 6px; overflow: hidden; }
+.money-bar i { flex: 0 1 auto; min-width: 3px; }
+.money-bar b { position: absolute; inset: 0 0 0 auto; border-left: 2px solid var(--page); background: repeating-linear-gradient(135deg, var(--over) 0 4px, var(--page) 4px 7px); }
+.money .bills { background: var(--text); }
+.money .others { background: var(--accent); opacity: 0.55; }
+.money .budgets { background: var(--tick); }
+.money .yours { background: var(--accent); }
+.money-parts { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-top: 0.7rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.money-parts > span { display: grid; }
+.money-parts small { display: flex; align-items: center; gap: 0.35rem; font-size: 0.875rem; font-weight: 400; color: var(--muted); }
+.money-parts i { width: 0.6rem; height: 0.6rem; border-radius: 2px; }
+
 /* A mark for every day from payday to payday */
 .ruler { margin: 1.1rem 0 0.5rem; padding-top: 0.4rem; cursor: ew-resize; user-select: none; -webkit-user-select: none; touch-action: pan-y; }
 .ruler-top { position: relative; display: flex; justify-content: space-between; height: 1.65rem; font-size: 0.875rem; color: var(--muted); }
@@ -258,8 +284,8 @@ th { color: var(--muted); font-weight: 400; font-size: 0.9375rem; }
 .pace figcaption { display: flex; justify-content: space-between; padding-top: 0.35rem; font-size: 0.875rem; color: var(--muted); }
 
 /* ---------- 7. Pages ---------- */
-.working dl { margin: 0; }
-.working dl div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.3rem 0; }
+.working { margin: 0.75rem 0; }
+.working div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.3rem 0; }
 .working dt { color: var(--muted); }
 .working dd { margin: 0; white-space: nowrap; }
 .working .sum { border-top: 1px solid var(--line); margin-bottom: 0.4rem; }

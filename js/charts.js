@@ -1,10 +1,35 @@
-// Three small charts in plain HTML and SVG. A chart library would be bigger than the whole
+// Four small charts in plain HTML and SVG. A chart library would be bigger than the whole
 // rest of the app, and this has to open fast on a phone.
 
 import {html} from './html.js';
-import {rand, whole} from './money.js';
+import {rand, sum, whole} from './money.js';
 import {addDays, day, shortDay, when} from './dates.js';
 import {daysUntilPay, inAndOut} from './engine.js';
+
+/**
+ * Your money as one bar, cut into what it is for. What nothing has a claim on is in colour at
+ * the end. If more was promised than there is, the part you don't have is striped red.
+ *
+ * One stacked bar and not a gauge or a pie: people compare lengths best, and in a test with
+ * users of a pay app it was the picture that made overspending clearest.
+ */
+export function moneyBar(now) {
+    const have = Math.max(0, now.balance + now.added);
+    const parts = [
+        {name: 'Bills', kind: 'bills', amount: now.billsTotal},
+        {name: 'Not yours', kind: 'others', amount: now.toPassOn},
+        {name: 'Budgets', kind: 'budgets', amount: now.setAside},
+    ].filter(part => part.amount > 0);
+    const promised = sum(parts, part => part.amount);
+    const all = Math.max(have, promised) || 1;
+    const width = amount => (amount * 100 / all).toFixed(2) + '%';
+    return html`<button type="button" class="money" data-open="working" aria-label="How this is worked out">
+        <span class="money-bar">${parts.map(({kind, amount}) => html`<i class="${kind}" data-bar="money ${kind}" style="width:${width(amount)}"></i>`)}
+            ${have > promised && html`<i class="yours" data-bar="money yours" style="width:${width(have - promised)}"></i>`}
+            ${promised > have && html`<b style="width:${width(promised - have)}"></b>`}</span>
+        <span class="money-parts"><span><small>You have</small>${whole(now.balance + now.added)}</span>
+            ${parts.map(({name, kind, amount}) => html`<span><small><i class="${kind}"></i>${name}</small>${whole(amount)}</span>`)}</span></button>`;
+}
 
 const NUMBER_EVERY = 3; // days between two numbers, or they would touch on a small phone
 

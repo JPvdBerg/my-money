@@ -5,7 +5,7 @@
 //   - The rarer the moment, the more it may say. You add a payment every day, so that gets
 //     two words. A new payday or a quarter of your goal gets a sentence.
 
-import {whole, centsPart} from './money.js';
+import {whole, centsPart, shortBy} from './money.js';
 import {addDays, day, daysBetween} from './dates.js';
 import {forecast, goalProgress, noSpendDays} from './engine.js';
 import {daysIn, isWaitingForPay} from './book.js';
@@ -71,10 +71,10 @@ export function afterEntry(before, after, row, how) {
     // The best moment to hear that you spend too much is right after spending it. No "got it" here.
     const [was, is] = [forecast(before), forecast(after)];
     if (is.afterBills < 0 && is.afterBills < was.afterBills) {
-        return {text: `${row.text}, ${amount}. You are now ${whole(-is.afterBills)} short for the bills before payday.`};
+        return {text: `${row.text}, ${amount}. You are now ${shortBy(is.afterBills)} short for the bills before payday.`};
     }
     if (is.free < 0 && is.free < was.free) { // it comes out of money that already had a job
-        return {text: `${row.text}, ${amount}. You are now ${whole(-is.free)} short for ${keptFor(is)}.`};
+        return {text: `${row.text}, ${amount}. You are now ${shortBy(is.free)} short for ${keptFor(is)}.`};
     }
     if (same(row.category, SAVINGS)) {
         const {name, target} = after.goal;
