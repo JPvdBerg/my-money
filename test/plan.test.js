@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {makeBook} from '../js/book.js';
 import {applied, removePayday, restore, reversed, saveBudget, saveFromNowOn, saveGoal, savePayday, saveThisTime, stopFrom, undoFrom, wasPaid} from '../js/changes.js';
 import {billsIn, budgetsIn, changesIn, forecast, planFor, recordsOf, timesOf} from '../js/engine.js';
+import {usualOn} from '../js/plan.js';
 import {bill, daily, everyday, example, fromBank, PAID, R} from './made-up.js';
 
 /** A small app without a screen: do something, and look at the book again on any day. */
@@ -127,6 +128,15 @@ test('a bonus once does not become your usual salary', () => {
     assert.equal(app.plan(0).moneyIn, R(30000));
     app.do(book => saveThisTime(book, {type: 'income', record: book.incomes[0], pay: book.pay, due: null}, {once: R(30000)}));
     assert.equal(app.plan(0).moneyIn, R(20000));
+});
+
+test('a planned raise is a guess until it lands: then what you really got counts', () => {
+    const plain = fromBank(1000, PAID), landed = fromBank(1000, PAID, ['2030-06-25', 'ACME SALARY', 21500]);
+    const income = {salary: {category: 'Salary', order: 0, amount: R(20000), later: {'2030-06-25': R(22000), '2030-07-25': R(23000)}}};
+    const at = (rows, day) => makeBook({...example({rows}).docs, income}, day).incomes[0];
+    assert.equal(usualOn(at(plain, '2030-06-03'), '2030-06-25'), R(22000));
+    assert.equal(usualOn(at(landed, NEXT), '2030-06-25'), R(21500));
+    assert.equal(usualOn(at(landed, NEXT), '2030-07-25'), R(23000)); // still to come, so still your plan
 });
 
 test('what you planned moves with the payday, and goes with it', () => {

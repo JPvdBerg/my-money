@@ -68,9 +68,12 @@ function savingsGoal(book, {name = 'My goal', target = 0, monthly = 0, before = 
  */
 function incomes(book, saved) {
     const own = saved.find(income => income.id === 'salary');
-    const seen = book.pays.toReversed().filter(pay => !own || thisTime(own, pay).once === null) // a bonus is not the usual
-        .map(pay => salaryIn(book, pay)).find(Boolean);
-    const salary = own || seen ? [{category: 'Salary', order: 0, ...own, id: 'salary', amount: seen?.amount ?? own.amount, last: seen ?? null}] : [];
+    const paid = book.pays.toReversed().filter(pay => !own || thisTime(own, pay).once === null) // a bonus is not the usual
+        .find(pay => salaryIn(book, pay));
+    const seen = paid ? salaryIn(book, paid) : null;
+    // What you planned from a payday on is over once you see what you really got.
+    const later = Object.fromEntries(Object.entries(own?.later ?? {}).filter(([from]) => !paid || from > paid.start));
+    const salary = own || seen ? [{category: 'Salary', order: 0, ...own, id: 'salary', amount: seen?.amount ?? own.amount, later, last: seen}] : [];
     return [...salary, ...saved.filter(income => income !== own)];
 }
 
