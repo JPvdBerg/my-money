@@ -54,10 +54,10 @@ test('short for the bills: that comes before any good news', () => {
     assert.match(adding({book, ...rest}, 'new', {kind: 'save', amount: '12500'}).text, /You are now R450 short/);
 });
 
-test('spending or saving money that groceries needs is no good news either', () => {
-    const now = on('2030-06-03'); // R12,050 after the bills, and R2,850 of that is for groceries
+test('spending or saving money that a budget needs is no good news either', () => {
+    const now = on('2030-06-03'); // R12,050 after the bills, and R4,450 of that is for groceries and fuel
     for (const fields of [{amount: '11000', text: 'Trip', category: 'Fun'}, {kind: 'save', amount: '11000'}]) {
-        assert.match(adding(now, 'new', fields).text, /, R11,000\. Groceries now needs R[\d,]+ more than you have\.$/);
+        assert.match(adding(now, 'new', fields).text, /, R11,000\. You are now R3,400 short for fuel and groceries\.$/);
     }
 });
 

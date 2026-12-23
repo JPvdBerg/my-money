@@ -4,6 +4,12 @@ import {budgetsIn, dailyPlan, forecast, runsOutOn, usualSpending} from './engine
 import {about, perDay} from './money.js';
 import {day, daysBetween} from './dates.js';
 
+/** What the money that is kept aside is for, to use in a sentence. */
+export function keptFor({kept}) {
+    const names = kept.map(item => item.category.toLowerCase());
+    return names.length > 2 ? 'your budgets' : names.join(' and ');
+}
+
 /** The worst first. An empty list means nothing is wrong. Each has a title and a text. */
 export function warnings(book, now = forecast(book)) {
     const list = [];
@@ -30,11 +36,9 @@ export function warnings(book, now = forecast(book)) {
     const usual = usualSpending(book).perDay;
     const date = runsOutOn(book, now, usual);
     if (date) {
-        // With a daily budget, going on after that day means spending its money.
-        const plans = book.budgets.filter(b => b.perDay && !b.fixed);
-        const kept = now.setAside === 0 ? null : plans.length === 1 ? plans[0].category.toLowerCase() : 'daily budget';
+        // Going on after that day means spending money you kept for a budget.
         list.unshift({over: false,
-            title: `At your usual ${about(usual)} a day, ${kept ? 'you reach your ' + kept + ' money' : 'it runs out'} on ${day(date, book.today)}.`, text: ''});
+            title: `At your usual ${about(usual)} a day, ${now.kept.length ? 'you reach the money for ' + keptFor(now) : 'it runs out'} on ${day(date, book.today)}.`, text: ''});
     }
     return list;
 }

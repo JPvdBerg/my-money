@@ -10,7 +10,7 @@ import {addDays, day, daysBetween, monthLong, shortDay, when} from './dates.js';
 import {billsIn, budgetsIn, DAYS_FOR_THE_BANK, dailyPlan, everydayLine, goalProgress, historyOf, inAndOut, noSpendDays, savedIn, spendingIn, unsorted, usualSpending} from './engine.js';
 import {categoryNames, isIn, isWaitingForPay, possiblePay} from './book.js';
 import {KNOWN_SHOPS, normalise, SAVINGS, same, shortName, UNSORTED} from './rules.js';
-import {warnings} from './warnings.js';
+import {keptFor, warnings} from './warnings.js';
 import {bars, pace, ruler} from './charts.js';
 import {remark} from './voice.js';
 
@@ -143,8 +143,6 @@ const dateline = ({book, now}) => html`<h1 class="hidden">Home</h1><p class="dat
 function standing(c) {
     const {book, now} = c;
     const {pay} = book;
-    const plans = book.budgets.filter(b => b.perDay && !b.fixed);
-    const kept = plans.length === 1 ? plans[0].category.toLowerCase() : 'your daily budgets';
     const paydays = html`<button type="button" class="link" data-open="paydays">${day(pay.end, book.today)}</button>`;
 
     if (isWaitingForPay(book)) {
@@ -154,11 +152,10 @@ function standing(c) {
             <button type="button" data-open="entry" data-kind="payday">I was paid</button>`;
     }
     const short = now.afterBills < 0;
-    const rest = now.free - now.everydayLeft; // what no budget has a claim on
     return html`${dateline(c)}${figure(Math.abs(now.afterBills), html`data-count="${now.afterBills}"`)}
         <p class="lead">${short ? html`short for the bills before payday, ${paydays}.` : html`${pay.known ? 'until payday,' : 'until about'} ${paydays}.`}
-            ${!short && (now.free < 0 ? html`<strong class="over">But ${kept} needs ${whole(-now.free)} more than that.</strong>`
-                : html`<strong>${whole(now.perDay)} a day</strong>${now.setAside > 0 ? ` for everything but ${kept}` : ''}${now.daysLeft === 1 ? ', one day to go' : `, ${now.daysLeft} days to go`}.`)}</p>
+            ${!short && (now.free < 0 ? html`<strong class="over">But that is ${whole(-now.free)} short for ${keptFor(now)}.</strong>`
+                : html`<strong>${whole(now.perDay)} a day</strong>${now.setAside > 0 ? ` for everything but ${keptFor(now)}` : ''}${now.daysLeft === 1 ? ', one day to go' : `, ${now.daysLeft} days to go`}.`)}</p>
         ${!pay.known && html`<p class="muted">Your next payday is not on the list, so this counts on a month. <button type="button" class="link" data-open="paydays">Add it</button></p>`}
         ${ruler(book, now, c.arriving)}
         <details class="working"><summary>How this is worked out</summary><dl>
@@ -167,10 +164,8 @@ function standing(c) {
             ${now.toPay.length > 0 && html`<div><dt>Bills to come</dt><dd>${rand(-now.billsTotal)}</dd></div>`}
             ${now.toPassOn > 0 && html`<div><dt>Received for someone else</dt><dd>${rand(-now.toPassOn)}</dd></div>`}
             <div class="sum"><dt>${short ? 'Short' : 'Until payday'}</dt><dd>${rand(now.afterBills)}</dd></div>
-            ${now.setAside > 0 && html`<div><dt>Kept for ${kept}</dt><dd>${rand(-now.setAside)}</dd></div>
-                <div class="sum"><dt>Free</dt><dd>${rand(now.free)}</dd></div>`}
-            ${now.everydayLeft > 0 && html`<div><dt>Left in your other budgets</dt><dd>${rand(-now.everydayLeft)}</dd></div>
-                <div class="sum"><dt>${rest < 0 ? 'More planned than you have' : 'Not planned for'}</dt><dd class="${rest < 0 ? 'over' : ''}">${rand(Math.abs(rest))}</dd></div>`}</dl>
+            ${now.kept.map(item => html`<div><dt>Kept for ${item.category.toLowerCase()}</dt><dd>${rand(-item.left)}</dd></div>`)}
+            ${now.setAside > 0 && html`<div class="sum"><dt>${now.free < 0 ? 'More planned than you have' : 'Free'}</dt><dd class="${now.free < 0 ? 'over' : ''}">${rand(Math.abs(now.free))}</dd></div>`}</dl>
             ${now.countedFrom < book.today && html`<p class="muted">Nothing is known after ${day(now.lastKnown, book.today)}, so the days count from there.</p>`}</details>`;
 }
 
@@ -328,7 +323,7 @@ export function budget(c) {
     const data = budgetsIn(book, pay);
     // For now: what you have, minus everything you promised to a budget. For earlier
     // paydays: what came in, minus the plan and what went out next to it.
-    const rest = current ? now.free - now.everydayLeft : data.unplanned;
+    const rest = current ? now.free : data.unplanned;
     const count = data.bills.filter(b => !b.skipped);
     return html`${stepper(book, pay, 'budget')}<h1 class="hidden">Budget</h1>
         ${figure(Math.abs(rest))}

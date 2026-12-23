@@ -10,22 +10,23 @@ import {bill, daily, example, everyday, fromBank, makeDocs, PAID, R, row} from '
 
 const line = (book, category) => budgetsIn(book, book.pay).everyday.find(l => l.budget.category === category);
 
-test('what is left counts bills to come, and keeps the grocery money aside', () => {
+test('what is left counts bills to come, and keeps the money for budgets aside', () => {
     const now = forecast(example().book);
     assert.equal(now.balance, R(12750));
     assert.equal(now.billsTotal, R(700));                 // rent is paid, wifi is not
     assert.equal(now.afterBills, R(12050));
-    assert.equal(now.setAside, R(100 * 32 - 250));        // 32 days at R100, R250 spent
-    assert.equal(now.free, R(12050 - 2950));
+    assert.deepEqual(now.kept, [{category: 'Fuel', left: R(1500)}, {category: 'Groceries', left: R(100 * 32 - 250)}]);
+    assert.equal(now.free, R(12050 - 1500 - 2950));
     assert.equal(now.countedFrom, '2030-06-02');          // the statement ends on 1 June
     assert.equal(now.daysLeft, 23);
-    assert.equal(now.perDay, Math.floor(9100 / 23) * 100);
+    assert.equal(now.perDay, Math.floor(7600 / 23) * 100);
 });
 
 test('something you add changes the balance and its own budget at once', () => {
     const before = example();
     const after = example({rows: [...Object.values(before.docs['2030-05']), ...Object.values(before.docs['2030-06']), row('2030-06-03', 'Petrol', -400, {chosen: 'Fuel'})]});
-    assert.equal(forecast(after.book).free, forecast(before.book).free - R(400));
+    assert.equal(forecast(after.book).afterBills, forecast(before.book).afterBills - R(400));
+    assert.equal(forecast(after.book).free, forecast(before.book).free); // that money was kept for it
     assert.equal(line(after.book, 'Fuel').left, R(1100));
 });
 

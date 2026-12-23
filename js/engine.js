@@ -212,8 +212,9 @@ export function forecast(book) {
     const afterBills = balance + added - billsTotal - toPassOn;
 
     const lines = book.budgets.filter(b => !b.fixed).map(b => everydayLine(book, b, book.pay));
-    // Money for a daily budget already has a job. Calling it free would promise it twice.
-    const setAside = sum(lines.filter(line => line.byDay && !line.skipped), line => line.left);
+    // Money for a budget already has a job. Calling it free would promise it twice.
+    const kept = lines.filter(line => line.left > 0).map(line => ({category: line.budget.category, left: line.left}));
+    const setAside = sum(kept, item => item.left);
     const free = afterBills - setAside;
 
     const news = [statementDate, typed[0]?.date].filter(Boolean).sort().at(-1) ?? null;
@@ -222,9 +223,8 @@ export function forecast(book) {
     const countedFrom = news === null || news >= book.today ? book.today : addDays(news, 1);
     const daysLeft = Math.max(1, daysBetween(countedFrom, book.pay.end));
     return {
-        statementDate, balance, added, typed, bills, toPay, billsTotal, toPassOn, afterBills, setAside, free,
+        statementDate, balance, added, typed, bills, toPay, billsTotal, toPassOn, afterBills, kept, setAside, free,
         lastKnown: news, countedFrom, daysLeft,
-        everydayLeft: sum(lines.filter(line => !line.byDay), line => line.left),
         perDay: free > 0 ? perDay(free, daysLeft) : 0,
     };
 }
@@ -272,7 +272,7 @@ function moneyToPassOn(book, statementDate) {
  * What the last 90 days on the statement say. It goes next to your plans, because a plan by
  * itself can say anything.
  *
- * perDay leaves out bills, daily budgets (their money is kept aside) and single payments of
+ * perDay leaves out bills, budgets (their money is kept aside) and single payments of
  * R1,000 or more, such as paying off a card. perMonth leaves out nothing.
  */
 export function usualSpending(book) {
@@ -286,8 +286,7 @@ export function usualSpending(book) {
     if (days < 30) return nothing;
 
     const recent = own.filter(row => isOut(row) && row.date >= from);
-    const planned = book.budgets.filter(b => b.fixed || b.perDay);
-    const everyday = recent.filter(row => cost(row) < ONCE_OFF && !planned.some(b => same(b.category, row.category)));
+    const everyday = recent.filter(row => cost(row) < ONCE_OFF && !book.budgets.some(b => same(b.category, row.category)));
 
     // Only whole stretches: the first and the last are usually partly on the statement.
     const pays = book.pays.filter(pay => pay.start > first && pay.end <= last).slice(-3);

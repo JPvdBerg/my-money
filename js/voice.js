@@ -10,7 +10,7 @@ import {addDays, day, daysBetween} from './dates.js';
 import {forecast, goalProgress, noSpendDays} from './engine.js';
 import {daysIn, isWaitingForPay} from './book.js';
 import {same, SAVINGS} from './rules.js';
-import {warnings} from './warnings.js';
+import {keptFor, warnings} from './warnings.js';
 
 const OLD_STATEMENT = 7; // days
 const SPECIAL = {
@@ -74,8 +74,7 @@ export function afterEntry(before, after, row, how) {
         return {text: `${row.text}, ${amount}. You are now ${whole(-is.afterBills)} short for the bills before payday.`};
     }
     if (is.free < 0 && is.free < was.free) { // it comes out of money that already had a job
-        const plans = after.budgets.filter(b => b.perDay && !b.fixed);
-        return {text: `${row.text}, ${amount}. ${plans.length === 1 ? plans[0].category + ' now needs' : 'Your daily budgets now need'} ${whole(-is.free)} more than you have.`};
+        return {text: `${row.text}, ${amount}. You are now ${whole(-is.free)} short for ${keptFor(is)}.`};
     }
     if (same(row.category, SAVINGS)) {
         const {name, target} = after.goal;

@@ -7,6 +7,7 @@ import {addDays, day, monthName, shortDay, when} from './dates.js';
 import {billsIn, DAYS_FOR_THE_BANK, dailyPlan, everydayLine, forecast, isSkipped, usualSpending} from './engine.js';
 import {categoryNames, lastSalary, makeBook, nextOrder} from './book.js';
 import {applied} from './changes.js';
+import {keptFor} from './warnings.js';
 import {containsKeyword, findRule, normalise, same, SAVINGS, shortName, suggestKeyword, UNSORTED} from './rules.js';
 
 const QUICK_CHOICES = 6;
@@ -111,7 +112,7 @@ export function effectOf({docs, book, now}, changes, row) {
     }
     if (then.afterBills !== now.afterBills || then.free !== now.free) {
         if (then.free < 0) over = over || row.amount < 0;
-        parts.push(then.free < 0 ? `That is ${whole(-then.free)} more than you have.` : `Leaves ${whole(then.perDay)} a day until payday.`);
+        parts.push(then.free < 0 ? `That leaves you ${whole(-then.free)} short${then.afterBills < 0 ? '' : ' for ' + keptFor(then)}.` : `Leaves ${whole(then.perDay)} a day until payday.`);
     }
     return {over, text: parts.join(' ')};
 }
