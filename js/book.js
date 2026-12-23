@@ -49,7 +49,7 @@ export function makeBook(docs, today) {
  * went to savings since, minus what you took back. So a payment you type in, and the same one
  * in the file from FNB, both move it without you doing anything.
  */
-function savingsGoal(book, {name = 'Beach house', target = 0, monthly = 0, before = 0, from = book.today} = {}) {
+function savingsGoal(book, {name = 'My goal', target = 0, monthly = 0, before = 0, from = book.today} = {}) {
     const moves = book.rows.filter(row => same(row.category, SAVINGS) && row.date >= from);
     const moved = moves.reduce((total, row) => total - row.amount, 0); // out of your account is into savings
     return {name, target, monthly, before, from, moved, saved: Math.max(0, before + moved)};

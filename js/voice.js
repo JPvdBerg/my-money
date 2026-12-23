@@ -25,24 +25,27 @@ const exact = cents => whole(cents) + (cents % 100 ? centsPart(cents) : '');
 /** One thing worth knowing today, for the top of Home. Most days there is nothing to say. */
 export function remark(book, now) {
     const {pay, today} = book;
-    const special = SPECIAL[today.slice(5)];
-    if (special) return special;
-    if (isWaitingForPay(book)) return '';
     const tomorrow = addDays(today, 1);
-    if (pay.start === today) return 'A fresh start.';
-    if (pay.known && pay.end === tomorrow) return 'One more sleep to payday.';
+    // What you may have to do something about goes first, also on Christmas Day.
+    const age = now.statementDate ? daysBetween(now.statementDate, today) : 0;
+    if (age >= OLD_STATEMENT && pay.start === today) return old(age);
     for (const [date, word] of [[today, 'today'], [tomorrow, 'tomorrow']]) {
         const bill = now.toPay.find(other => other.due === date);
         if (bill) return `${bill.budget.category} goes off ${word}.`;
     }
-    const age = now.statementDate ? daysBetween(now.statementDate, today) : 0;
-    if (age >= OLD_STATEMENT) return `Your statement is ${age} days old.`;
+    if (age >= OLD_STATEMENT) return old(age);
+    if (SPECIAL[today.slice(5)]) return SPECIAL[today.slice(5)];
+    if (isWaitingForPay(book)) return '';
+    if (pay.start === today) return 'A fresh start.';
+    if (pay.known && pay.end === tomorrow) return 'One more sleep to payday.';
     const calm = calmDays(book, now);
     if (calm > 1) return `${calm} days in a row without spending.`;
     if (calm === 1) return 'Nothing spent yesterday.';
     if (daysBetween(pay.start, today) === Math.floor(daysIn(pay) / 2)) return 'Halfway to payday.';
     return '';
 }
+
+const old = age => `Your statement is ${age} days old.`;
 
 /** How many days in a row, up to yesterday, you spent nothing. */
 function calmDays(book, now) {
@@ -66,15 +69,19 @@ export function afterEntry(before, after, row, how) {
     if (how === 'payday') return {text: `Payday! A fresh start, until ${day(after.pay.end, after.today)}.`, big: true};
     if (how === 'changed') return {text: `Changed: ${row.text}, ${amount}.`};
     // The best moment to hear that you spend too much is right after spending it. No "got it" here.
-    const short = -forecast(after).afterBills;
-    if (short > 0 && short > -forecast(before).afterBills) {
-        return {text: `${row.text}, ${amount}. You are now ${whole(short)} short for the bills before payday.`};
+    const [was, is] = [forecast(before), forecast(after)];
+    if (is.afterBills < 0 && is.afterBills < was.afterBills) {
+        return {text: `${row.text}, ${amount}. You are now ${whole(-is.afterBills)} short for the bills before payday.`};
+    }
+    if (is.free < 0 && is.free < was.free) { // it comes out of money that already had a job
+        const plans = after.budgets.filter(b => b.perDay && !b.fixed);
+        return {text: `${row.text}, ${amount}. ${plans.length === 1 ? plans[0].category + ' now needs' : 'Your daily budgets now need'} ${whole(-is.free)} more than you have.`};
     }
     if (same(row.category, SAVINGS)) {
         const {name, target} = after.goal;
         if (row.amount > 0) return {text: `${amount} taken from ${name}.`};
-        const [was, is] = [before, after].map(book => goalProgress(book.goal).percent);
-        const reached = target && QUARTERS.find(([percent]) => was < percent && is >= percent);
+        const [from, to] = [before, after].map(book => goalProgress(book.goal).percent);
+        const reached = target && QUARTERS.find(([percent]) => from < percent && to >= percent);
         return reached ? {text: reached[1](name), big: true} : {text: `${amount} closer to ${name}.`};
     }
     if (row.amount > 0) return {text: `Got it. ${row.text || 'Money in'}, ${amount}.`};
@@ -82,7 +89,7 @@ export function afterEntry(before, after, row, how) {
     const warning = warnings(after).find(w => same(w.category, row.category));
     if (warning) return {text: `${row.text}, ${amount}. ${warning.title}`};
     if (how === 'bill') {
-        const open = forecast(after).toPay;
+        const open = is.toPay;
         const rest = open.find(bill => same(bill.budget.category, row.category) && bill.spent > 0);
         if (rest) return {text: `${row.text}, ${amount}. ${exact(rest.left)} is still open.`};
         return open.length ? {text: `${row.text} is paid.`} : {text: `${row.text} is paid. That was the last one before payday.`, big: true};

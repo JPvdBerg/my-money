@@ -7,7 +7,7 @@
 import {html, icon, ICONS} from './html.js';
 import {about, centsPart, payment, rand, sum, whole} from './money.js';
 import {addDays, day, daysBetween, monthLong, shortDay, when} from './dates.js';
-import {billsIn, budgetsIn, dailyPlan, everydayLine, goalProgress, historyOf, inAndOut, noSpendDays, savedIn, spendingIn, unsorted, usualSpending} from './engine.js';
+import {billsIn, budgetsIn, DAYS_FOR_THE_BANK, dailyPlan, everydayLine, goalProgress, historyOf, inAndOut, noSpendDays, savedIn, spendingIn, unsorted, usualSpending} from './engine.js';
 import {categoryNames, isIn, isWaitingForPay, possiblePay} from './book.js';
 import {KNOWN_SHOPS, normalise, SAVINGS, same, shortName, UNSORTED} from './rules.js';
 import {warnings} from './warnings.js';
@@ -183,9 +183,13 @@ function attention(c) {
 }
 
 /** For a week after payday: how the stretch before it went. */
-function lastStretch({book}) {
+function lastStretch({book, now}) {
     const pay = book.pays.at(-2);
     if (!pay || pay.start === book.rows.at(-1)?.date || daysBetween(book.pay.start, book.today) >= NEW_PAY_DAYS) return '';
+    if (now.statementDate < addDays(pay.end, -DAYS_FOR_THE_BANK)) { // most of it is still a guess
+        return section('Last time', html`<p>Your statement stops on ${day(now.statementDate, book.today)}. Update it to see how it went.</p>
+            <button type="button" class="quiet" data-open="import">Update from FNB</button>`);
+    }
     const {moneyIn, moneyOut} = inAndOut(book.rows.filter(row => isIn(pay, row.date) && book.counts(row)));
     const calm = noSpendDays(book, pay).length;
     const left = moneyIn - moneyOut;

@@ -34,8 +34,11 @@ npm run stamp    run this after every change, before you publish
    file, because this file is public.
 5. **Project settings > Your apps**: add a web app, and copy its `firebaseConfig` into
    `js/firebase-config.js`. It is not a secret. The rules decide who gets in.
-6. Run `npm run stamp`, publish, and sign in on both devices.
-7. Test it. Sign in with a *different* Google account: it must be refused.
+6. **Before you publish that:** if you already used the app, open **Settings > Save a backup**. Once the
+   config is filled in, the app reads from Firebase and no longer from this browser.
+7. Run `npm run stamp`, publish, and sign in on your PC. Choose **Put a backup back**. Then sign in on
+   your phone.
+8. Test it. Sign in with a *different* Google account: it must be refused.
 
 ## How it works
 

@@ -21,7 +21,7 @@ test('the line at the top of Home', () => {
     assert.equal(says(on('2030-05-24')), 'A fresh start.');
     assert.equal(says(on('2030-06-04')), 'Wifi goes off tomorrow.');
     assert.equal(says(on('2030-06-05')), 'Wifi goes off today.');
-    assert.equal(says(on('2030-06-24')), 'One more sleep to payday.');
+    assert.equal(says(on('2030-06-24', {rows: fromBank(1000, PAID, ['2030-06-23', 'PURCH CORNER SPAR 400000******0000', -90])})), 'One more sleep to payday.');
     assert.equal(says(on('2030-06-15')), 'Your statement is 14 days old.');
     assert.equal(says(on('2030-06-02')), '', 'you bought something yesterday');
 });
@@ -54,13 +54,28 @@ test('short for the bills: that comes before any good news', () => {
     assert.match(adding({book, ...rest}, 'new', {kind: 'save', amount: '12500'}).text, /You are now R450 short/);
 });
 
+test('spending or saving money that groceries needs is no good news either', () => {
+    const now = on('2030-06-03'); // R12,050 after the bills, and R2,850 of that is for groceries
+    for (const fields of [{amount: '11000', text: 'Trip', category: 'Fun'}, {kind: 'save', amount: '11000'}]) {
+        assert.match(adding(now, 'new', fields).text, /, R11,000\. Groceries now needs R[\d,]+ more than you have\.$/);
+    }
+});
+
+test('a bill and an old statement go before a holiday or a fresh start', () => {
+    const rows = fromBank(1000, ['2030-12-20', 'ACME SALARY', 20000]);
+    const more = {rows, budgets: [bill('Wifi', 700, 25)], paydays: ['2030-12-20', '2031-01-24']};
+    assert.equal(says(on('2030-12-25', more)), 'Wifi goes off today.');
+    assert.equal(says(on('2030-12-25', {...more, budgets: []})), 'Christmas Day. Money can wait.');
+    assert.equal(says(on('2031-01-24', more)), 'Your statement is 35 days old.');
+});
+
 test('one payment you typed says nothing about the days before it', () => {
     const rows = [...fromBank(1000, PAID), row('2030-06-02', 'Salad', -50)];
     assert.equal(noSpendDays(on('2030-06-04', {rows}).book).length, 1, 'only 24 May, the day the statement ends');
 });
 
 test('the goal: every quarter once, and the end', () => {
-    const save = amount => adding(on('2030-06-03'), 'new', {kind: 'save', amount}); // R500 of R10,000 is there
+    const save = amount => adding(on('2030-06-03', {budgets: []}), 'new', {kind: 'save', amount}); // R500 of R10,000 is there
     assert.equal(save('500').text, 'R500 closer to Bicycle.');
     assert.equal(save('2000').text, 'A quarter of the way to Bicycle.');
     assert.equal(save('5000').text, 'Halfway to Bicycle.');
