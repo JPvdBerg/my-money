@@ -76,14 +76,14 @@ const short = cents => cents >= 99950 ? 'R' + (cents / 100000).toFixed(cents >= 
 
 /**
  * One or two bars for every stretch between paydays. Tap one to open it. With two bars each
- * has its own address, and a tap anywhere above or beside a bar counts too.
+ * has its own address, a tap anywhere above or beside a bar counts too, and the number is the first.
  * @param history a list of {pay, values}
  * @param linkTo  gets the payday, and which of the two bars. That is null for the date
  */
 export function bars(history, selected, linkTo, names = null) {
     const most = Math.max(1, ...history.flatMap(h => h.values));
     if (names) return html`<div class="bars">${history.map(({pay, values}) => html`
-        <div aria-current="${pay === selected ? 'true' : 'false'}"><b>${short(values.at(-1))}</b>
+        <div aria-current="${pay === selected ? 'true' : 'false'}"><b>${short(values[0])}</b>
             <span class="columns two">${values.map((value, i) => html`<a href="${linkTo(pay, i)}" aria-label="${shortDay(pay.start)}, ${names[i]}: ${rand(value)}"><i style="height:${value * 100 / most}%"></i></a>`)}</span>
             <a class="date" href="${linkTo(pay, null)}" data-replace>${shortDay(pay.start)}</a></div>`)}</div>
         <p class="key"><i></i>${names[0]} <i></i>${names[1]}</p>`;

@@ -99,7 +99,8 @@ A good order to read them: `money.js`, `dates.js`, `book.js`, `engine.js`, `page
 
 - **One number, one picture, a few rows.** Every page starts with the answer. A list shows the
   first few rows, and the rest opens with a tap.
-- **The number you tap is the big number on the page it opens.** A test taps all of them.
+- **The number you tap is the big number on the page it opens.** A test follows the rows
+  to check it.
 - **A tap shows, a button edits.** Rows, bars and figures go further in: overview, category, payment. Never deeper.
 - **Easy to read.** Text has a contrast of at least 7 to 1, in light and dark. A test checks it.
 - **Small when you do it daily, bigger when it is rare.** Adding a payment gets two words. Payday

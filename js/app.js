@@ -345,8 +345,9 @@ function live(form, changed) {
         if (changed === 'newCategory' && boxes.newCategory.value) unpick(form);
         if (changed === 'category') boxes.newCategory.value = '';
         const row = context.book.rows.find(other => other.id === boxes.id.value);
-        // As long as it stays where it is, there is nothing to ask and nothing to save.
-        form.querySelector('[data-then]').hidden = !boxes.newCategory.value.trim() && (boxes.category.value || row.category) === row.category;
+        // As long as it stays where it is, there is nothing to ask and nothing to save. Unless you
+        // sorted it by hand: then you may still want the same for others like it.
+        form.querySelector('[data-then]').hidden = !row.byHand && !boxes.newCategory.value.trim() && (boxes.category.value || row.category) === row.category;
         form.querySelector('[data-preview]').innerHTML = preview(context,
             {row, keyword: boxes.keyword.value, scope: boxes.scope.value, margin: Number(boxes.margin.value)});
     }

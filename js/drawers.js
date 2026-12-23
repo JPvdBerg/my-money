@@ -171,7 +171,7 @@ function placesFor(book, row) {
     return [row.category, ...names.filter(name => !same(name, row.category)), ...(same(row.category, SAVINGS) ? [] : [SAVINGS])].filter(name => name !== UNSORTED);
 }
 
-/** What to do with others like it is only asked once you choose another place, see live() in app.js. */
+/** What to do with others like it is only asked if there is something to do, see live() in app.js. */
 export function paymentSheet({book}, {id}) {
     const row = book.rows.find(other => other.id === id);
     const names = placesFor(book, row);
@@ -183,7 +183,7 @@ export function paymentSheet({book}, {id}) {
             <fieldset><legend>Put it under</legend><div class="chips">${names.slice(0, QUICK_CHOICES).map(pick)}</div>
                 <details class="more-choices"><summary>More</summary><div class="chips">${names.slice(QUICK_CHOICES).map(pick)}</div>
                     <label class="new-category">Or a new one<input type="text" name="newCategory" maxlength="50" autocomplete="off"></label></details></fieldset>
-            <div class="group" data-then hidden>
+            <div class="group" data-then ${!row.byHand && html`hidden`}>
                 <fieldset><legend>Do the same for others, now and later?</legend>
                     ${[['any', 'All that look like this'], ['similar', 'Only around this amount'], ['one', 'Only this one']].map(([value, label]) => html`
                         <label class="choice"><input type="radio" name="scope" value="${value}" ${value === (amountVaries(book, row) ? 'any' : 'similar') && html`checked`}>
