@@ -199,6 +199,7 @@ a.line::after, .go::after, button .money-parts::after { content: ""; flex: none;
 .meter { position: relative; display: block; height: 6px; margin: 0.5rem 0 0.35rem; border-radius: 3px; background: var(--line); }
 .meter i { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--text); box-shadow: 0 0 0 1.5px var(--page); }
 .meter span { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.meter:has(span + span) { display: flex; gap: 2px; }  /* shared: a piece for every category */
 .meter.is-over span { background: var(--over); }
 .meter.plain { background: none; margin-bottom: 0; }
 .meter.plain span { background: var(--tick); }
@@ -384,7 +385,7 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .entry:not(:has([name=kind][value=out]:checked)) .only-out, .entry:not(:has([name=kind][value=in]:checked)) .only-in,
 .when:not(:has([value=other]:checked)) + .other-day,
 /* Only ask the question that fits the kind of budget */
-.form:not(:has([value=everyday]:checked)) .only-everyday, .form:not(:has([value=bill]:checked)) .only-bill { display: none; }
+.form:not(:has([value=everyday]:checked)) .only-everyday, .form:not(:has([value=bill]:checked)) .only-bill, .form:has([value=bill]:checked) .not-bill { display: none; }
 .other-day { display: block; margin-top: 0.6rem; }
 
 .sheet-amount { font-size: 1.75rem; font-weight: 650; line-height: 1.2; margin: 0; }

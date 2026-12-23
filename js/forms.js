@@ -10,7 +10,7 @@ import {earliestEntry} from './drawers.js';
 import {afterEntry} from './voice.js';
 import {isIn, makeBook} from './book.js';
 import {recordsOf, timesOf} from './engine.js';
-import {plannedLater, thisTime} from './plan.js';
+import {budgetsFor, covers, isShared, kindOf, nameOf, plannedLater, sameMembers, thisTime} from './plan.js';
 
 const mistake = text => ({mistake: text});
 const findTime = (book, type, id, key) => timesOf(book, type, recordsOf(book, type).find(record => record.id === id)).find(time => time.key === key);
@@ -87,19 +87,30 @@ export const FORMS = {
         if (type === 'budget' && same(category, SAVINGS)) return mistake('What you save has its own row in the plan.');
         if (form.get('ignoreUnder')?.trim() && ignoreUnder === null) return mistake('"Don\'t count" must be an amount, or empty.');
         if (dueDay !== null && !(Number.isInteger(dueDay) && dueDay >= 1 && dueDay <= 31)) return mistake('The day must be between 1 and 31.');
-        const filledIn = {type, id: form.get('id'), category, kind, amount, dueDay, ignoreUnder: ignoreUnder || null, only: form.get('only') === 'yes', due: form.get('due') || null};
+        const shared = kind === 'bill' ? [] : form.get('sharing') ? form.getAll('shared').filter(name => !same(name, category)) : undefined;
+        const wanted = {category, shared: shared ?? book.budgets.find(other => other.id === form.get('id'))?.shared};
+        if (type === 'budget') {
+            const others = budgetsFor(book, pay).filter(other => other.id !== form.get('id'));
+            const pool = others.find(other => isShared(other) && covers(other, category));
+            if (pool) return mistake(`${category} already shares a budget: ${nameOf(pool)}. Change that one.`);
+            const busy = (wanted.shared ?? []).find(name => others.some(other => covers(other, name) && (other.fixed || isShared(other))));
+            if (busy) return mistake(`${busy} is a bill, or shares another budget. It can't share this one.`);
+        }
+        const name = type === 'budget' ? nameOf(wanted) : category;
+        const filledIn = {type, shared, id: form.get('id'), category, kind, amount, dueDay, ignoreUnder: ignoreUnder || null, only: form.get('only') === 'yes', due: form.get('due') || null};
         const ahead = type === 'budget' && !filledIn.id && !filledIn.only && plannedLater(book.budgets, category, pay);
-        const plan = {pay, category};
-        if (ahead) return {plan, changes: change.saveBudget(book, filledIn, pay), message: `${category}: ${whole(amount)}${kind === 'daily' ? ' a day' : ''}. You planned it from ${shortDay(ahead.begins)}, now it starts ${pay === book.pay ? 'right away' : 'on ' + shortDay(pay.start)}.`};
-        return {plan, changes: change.saveBudget(book, filledIn, pay), message: `${category}: ${whole(amount)}${kind === 'daily' ? ' a day' : ''}${filledIn.only ? ', just this time' : since}.`};
+        const goesOn = ahead && kindOf(ahead) === kind && sameMembers(ahead, wanted);
+        const plan = {pay, category, id: form.get('id') || (goesOn && ahead.id)};
+        if (goesOn) return {plan, changes: change.saveBudget(book, filledIn, pay), message: `${name}: ${whole(amount)}${kind === 'daily' ? ' a day' : ''}. You planned it from ${shortDay(ahead.begins)}, now it starts ${pay === book.pay ? 'right away' : 'on ' + shortDay(pay.start)}.`};
+        return {plan, changes: change.saveBudget(book, filledIn, pay), message: `${name}: ${whole(amount)}${kind === 'daily' ? ' a day' : ''}${filledIn.only ? ', just this time' : since}.`};
     },
 
     /** Something else just this time. */
     once({book}, form) {
         const time = findTime(book, form.get('type'), form.get('id'), form.get('key'));
         const {record, pay} = time;
-        const {category} = record;
-        const plan = {pay, category};
+        const category = nameOf(record);
+        const plan = {pay, category: record.category, id: record.id};
         if (form.get('use') === 'no') return {plan, changes: change.saveThisTime(book, time, {skip: true}), message: `${category} is left out ${timeIn(time)}.`};
         const typed = readAmount(form.get('amount'));
         if (!typed) return mistake('Type an amount above zero, or choose Leave it out.');
@@ -169,16 +180,16 @@ export const BUTTONS = {
         ({changes: change.setCategory(book, book.rows.find(row => row.id === id), ''), message: 'Your rules decide again.'}),
     'as-usual': ({book}, {type, id, key}) => {
         const time = findTime(book, type, id, key);
-        return {changes: change.saveThisTime(book, time), message: `${time.record.category} is as usual ${timeIn(time)}.`};
+        return {changes: change.saveThisTime(book, time), message: `${nameOf(time.record)} is as usual ${timeIn(time)}.`};
     },
     'stop': ({book}, {type, id, pay: start}) => {
         const record = recordsOf(book, type).find(other => other.id === id);
         const pay = [book.pay, ...book.coming].find(other => other.start === start);
-        return {changes: change.stopFrom(book, type, record, pay), message: pay === book.pay ? `${record.category} is gone from your plan. Your payments stay.` : `${record.category} stops from ${shortDay(start)}.`};
+        return {changes: change.stopFrom(book, type, record, pay), message: pay === book.pay ? `${nameOf(record)} is gone from your plan. Your payments stay.` : `${nameOf(record)} stops from ${shortDay(start)}.`};
     },
     'undo-from': ({book}, {type, id, pay: start}) => {
         const record = recordsOf(book, type).find(other => other.id === id);
-        return {changes: change.undoFrom(book, type, record, {start}), message: `${record.category} does not change on ${shortDay(start)}.`};
+        return {changes: change.undoFrom(book, type, record, {start}), message: `${nameOf(record)} does not change on ${shortDay(start)}.`};
     },
     'remove-payday': ({book}, {date}) => ({changes: change.removePayday(book, date), stay: true, message: `${shortDay(date)} is no longer a payday.`}),
     'paid-early': ({book}, {date}) => ({changes: change.wasPaid(book, date), message: 'Everything starts over from ' + shortDay(date) + '.'}),

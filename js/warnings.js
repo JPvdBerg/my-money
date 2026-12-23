@@ -6,7 +6,7 @@ import {day, daysBetween} from './dates.js';
 
 /** What the money that is kept aside is for, to use in a sentence. */
 export function keptFor({kept}) {
-    const names = kept.map(item => item.category.toLowerCase());
+    const names = kept.flatMap(item => item.members).map(name => name.toLowerCase());
     return names.length > 2 ? 'your budgets' : names.join(' and ');
 }
 
@@ -15,13 +15,14 @@ export function warnings(book, now = forecast(book)) {
     const list = [];
     for (const line of budgetsIn(book, book.pay).everyday) {
         const {category, id} = line.budget;
+        const name = line.name + (line.parts.length ? ' are' : ' is');
         if (line.over > 0) {
-            list.push({category, budget: id, over: true, title: `${category} is over by ${about(line.over)}.`,
+            list.push({category, budget: id, over: true, title: `${name} over by ${about(line.over)}.`,
                 text: `The plan was ${about(line.limit)} until payday.`});
         } else if (line.tooFast) {
             const plan = line.byDay ? dailyPlan(book, line) : null;
             const aDay = plan ? plan.fromHere : perDay(line.left, Math.max(1, daysBetween(book.today, book.pay.end)));
-            list.push({category, budget: id, over: false, title: `${category} is going too fast.`,
+            list.push({category, budget: id, over: false, title: `${name} going too fast.`,
                 text: `${about(aDay)} a day keeps you inside it.`});
         }
     }

@@ -13,7 +13,7 @@ import {html, icon, ICONS} from './html.js';
 import {centsPart, readAmount, whole} from './money.js';
 import {localStore} from './store.js';
 import {connect, isCloudReady} from './cloud.js';
-import {DRAWERS, effectOf, effectOfPlan, preview} from './drawers.js';
+import {DRAWERS, effectOf, effectOfPlan, preview, shareNote} from './drawers.js';
 import {BUTTONS, FORMS, readEntry} from './forms.js';
 import {buzz, changeText, listenToRuler, shake, slideIn, watchBars} from './feel.js';
 import * as pages from './pages.js';
@@ -313,6 +313,8 @@ function live(form, changed) {
     if (['budget', 'once'].includes(form.dataset.form)) {
         const result = FORMS[form.dataset.form](context, new FormData(form));
         showEffect(form, result.mistake ? {text: ''} : effectOfPlan(context, result.changes, result.plan));
+        const note = form.querySelector('[data-share]');
+        if (note) changeText(note, shareNote(context, new FormData(form)));
     }
     if (form.dataset.form === 'what-if' && changed) {
         document.getElementById('finish').innerHTML = pages.finish(Number(boxes.monthly.value) * 100, Number(form.dataset.remaining), today());

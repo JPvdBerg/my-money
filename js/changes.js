@@ -8,7 +8,7 @@
 import {daysBetween, monthOf} from './dates.js';
 import {existingSpelling, isMonth, lastSalary, nextOrder, makeBook} from './book.js';
 import {categorise, normalise, same, UNSORTED} from './rules.js';
-import {activeIn, isPlannedFor, kindOf, plannedLater, thisTime, withAmountFrom, withEarlierStart, withPaydayMoved, withThisTime} from './plan.js';
+import {activeIn, covers, isPlannedFor, kindOf, makesWay, membersOf, plannedLater, sameMembers, thisTime, withAmountFrom, withEarlierStart, withPaydayMoved, withThisTime} from './plan.js';
 
 const CLOSE_BY = 10; // days
 
@@ -117,8 +117,9 @@ const removeRecord = (type, {id}) => [{doc: DOCS[type], id, value: null}];
 
 /**
  * A new budget, bill or income, or another one of the same name.
- * @param filledIn {id, type, category, kind, amount, dueDay, ignoreUnder, only}. due is for a
- *        bill: if that one time had another amount, that is over now
+ * @param filledIn {id, type, category, shared, kind, amount, dueDay, ignoreUnder, only}. due is
+ *        for a bill: if that one time had another amount, that is over now. shared are the
+ *        categories that use it too. Without that list it stays the way it was
  * @param pay from which payday on. Earlier ones stay as they were
  */
 export function saveBudget(book, filledIn, pay = book.pay) {
@@ -128,8 +129,9 @@ export function saveBudget(book, filledIn, pay = book.pay) {
     // One budget per category, so saving an existing category changes that one.
     const twin = activeIn(records, pay).find(b => same(b.category, category) && b.id !== filledIn.id && Boolean(b.only) === Boolean(filledIn.only));
     const old = twin ?? records.find(b => b.id === filledIn.id);
+    const shared = filledIn.kind === 'bill' ? [] : (filledIn.shared ?? old?.shared ?? []).map(name => existingSpelling(book, name)).filter(name => !same(name, category));
     const about = {
-        category, fixed: filledIn.kind === 'bill',
+        category, shared: shared.length ? shared : undefined, fixed: filledIn.kind === 'bill',
         dueDay: filledIn.kind === 'bill' ? filledIn.dueDay : null,
         ignoreUnder: filledIn.kind === 'everyday' ? filledIn.ignoreUnder ?? null : null,
     };
@@ -140,11 +142,20 @@ export function saveBudget(book, filledIn, pay = book.pay) {
     };
     // You planned the same one for later: then it starts now, and stays one.
     const ahead = !old && !filledIn.only ? plannedLater(records, category, pay) : null;
-    if (ahead && kindOf(ahead) === filledIn.kind) return saveRecord(book, type, {...withEarlierStart(ahead, pay, filledIn.amount), ...about});
+    if (ahead && kindOf(ahead) === filledIn.kind && sameMembers(ahead, about)) return saveRecord(book, type, {...withEarlierStart(ahead, pay, filledIn.amount), ...about});
     // R500 per payday means something else per day, so another kind starts from scratch.
     const {from, skip} = old ? thisTime(old, pay, filledIn.due) : {};
     const record = old && kindOf(old) === filledIn.kind ? withAmountFrom({...withThisTime(old, pay, filledIn.due ?? null, {from, skip}), ...about, only: fresh.only}, pay, filledIn.amount) : {...fresh, ...about};
-    const changes = saveRecord(book, type, {...record, id: old?.id ?? newId('g')});
+    const id = old?.id ?? newId('g');
+    const regrouped = type === 'budget' && old && !sameMembers(old, record);
+    const makeWay = type === 'budget' && (!old || regrouped || (old.only && !record.only)) ? makesWay(book.budgets, {...record, id}, pay).flatMap(other => endRecord(book, type, other, pay)) : [];
+    // Who shared it before stays as it was: so that one ends here, and another one goes on.
+    if (regrouped && !old.only && startOf(book, old) < pay.start) {
+        const from = entries => Object.fromEntries(Object.entries(entries ?? {}).filter(([date]) => date > pay.start));
+        const next = {...record, id: newId('g'), begins: pay.start, amount: filledIn.amount, perDay: record.perDay ? filledIn.amount : null, later: from(record.later), once: from(record.once), order: nextOrder(records)};
+        return [...makeWay, ...endRecord(book, type, old, pay), ...saveRecord(book, type, next)];
+    }
+    const changes = [...makeWay, ...saveRecord(book, type, {...record, id})];
     if (twin && filledIn.id) changes.push(...removeRecord(type, {id: filledIn.id})); // renamed onto another
     return changes;
 }
@@ -156,18 +167,26 @@ export const saveThisTime = (book, {type, record, pay, due}, different = {}) => 
 export const saveFromNowOn = (book, {type, record, pay, due}, amount) =>
     saveRecord(book, type, withAmountFrom(withThisTime(record, pay, due, {}), pay, amount));
 
-/** Stops with it from this payday on. If it never counted before that, it is really gone. */
+const startOf = (book, record) => record.begins ?? book.pays[0].start;
+
+/** It counts up to this payday. If it never counted before that, it is really gone. */
+const endRecord = (book, type, record, pay) => !record.only && startOf(book, record) < pay.start ? saveRecord(book, type, {...record, ends: pay.start}) : removeRecord(type, record);
+
+/** Stops with it from this payday on. */
 export function stopFrom(book, type, record, pay) {
     if (record.only) return removeRecord(type, record);
     // Whatever has this name, or one that was planned for later would bring it back.
-    const all = (type === 'income' ? book.incomes : book.budgets).filter(other => !other.only && same(other.category, record.category) && !(other.ends <= pay.start));
-    const countedBefore = other => (other.begins ?? book.pays[0].start) < pay.start;
-    return all.flatMap(other => countedBefore(other) ? saveRecord(book, type, {...other, ends: pay.start}) : removeRecord(type, other));
+    const all = (type === 'income' ? book.incomes : book.budgets).filter(other => !other.only && same(other.category, record.category) && sameMembers(other, record) && !(other.ends <= pay.start));
+    return all.flatMap(other => endRecord(book, type, other, pay));
 }
 
 /** "From 24 May" is off again: the amount, the start or the end that was planned for it. */
 export function undoFrom(book, type, record, pay) {
-    if (record.begins === pay.start) return removeRecord(type, record);
+    if (record.begins === pay.start) {
+        // The budgets that made way for this one, or that it went on with, go on themselves.
+        const back = type !== 'budget' ? [] : book.budgets.filter(other => other.ends === pay.start && !sameMembers(other, record) && membersOf(other).some(name => covers(record, name)));
+        return [...removeRecord(type, record), ...back.flatMap(other => saveRecord(book, type, {...other, ends: null}))];
+    }
     const {[pay.start]: _, ...later} = record.later ?? {};
     return saveRecord(book, type, {...record, later, ends: record.ends === pay.start ? null : record.ends});
 }

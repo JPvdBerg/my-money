@@ -5,7 +5,7 @@
 // never be out of date.
 
 import {categorise, same, SAVINGS, UNSORTED} from './rules.js';
-import {thisTime, usualOn} from './plan.js';
+import {membersOf, thisTime, usualOn} from './plan.js';
 import {addDays, addMonths, daysBetween, lengthOfMonth, monthOf} from './dates.js';
 
 const GUESS_FROM = 0.6; // an amount of at least 60% of your usual salary looks like a salary
@@ -83,10 +83,8 @@ export const isMonth = name => /^\d{4}-\d\d$/.test(name);
 /** Every category name in use, in alphabetical order. */
 export function categoryNames(book) {
     const names = new Map();
-    for (const item of [...book.rules, ...book.rows, ...book.budgets]) {
-        if (item.category !== UNSORTED && !names.has(item.category.toLowerCase())) {
-            names.set(item.category.toLowerCase(), item.category);
-        }
+    for (const name of [...[...book.rules, ...book.rows].map(item => item.category), ...book.budgets.flatMap(membersOf)]) {
+        if (name !== UNSORTED && !names.has(name.toLowerCase())) names.set(name.toLowerCase(), name);
     }
     return [...names.keys()].sort().map(key => names.get(key));
 }

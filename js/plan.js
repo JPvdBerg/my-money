@@ -10,6 +10,10 @@
 //     skipped: ['2030-04-25']           left out this one time
 //     begins, ends                      it only exists from, or until, this payday
 //     only:    '2030-04-25'             it only exists for this one stretch
+//     shared:  ['Food']                 a budget that these categories use together with its own
+//
+// A shared budget has one amount. What one category uses, the others can't. There is no amount
+// per category, or money that is already gone would still be kept for the other one.
 //
 // A bill on a fixed day can fall twice in a long stretch. So for that kind once and skipped go
 // by the month it falls in, '2030-04', and not by the payday.
@@ -19,6 +23,17 @@ import {isIn} from './book.js';
 import {same} from './rules.js';
 
 export const kindOf = record => record.fixed ? 'bill' : record.perDay ? 'daily' : 'everyday';
+
+/** The categories that use this budget: usually one. */
+export const membersOf = record => [record.category, ...(record.shared ?? [])];
+export const covers = (record, category) => membersOf(record).some(name => same(name, category));
+export const isShared = record => membersOf(record).length > 1;
+const overlap = (a, b) => membersOf(a).some(name => covers(b, name));
+export const sameMembers = (a, b) => membersOf(a).length === membersOf(b).length && membersOf(a).every(name => covers(b, name));
+
+/** "Fun", "Fun and Food", or "Fun, Food and Clothes". */
+export const listOf = names => names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names.at(-1);
+export const nameOf = record => listOf(membersOf(record));
 
 const byMonth = record => Boolean(record.fixed && record.dueDay);
 const isDay = key => key.length === 10;
@@ -92,13 +107,16 @@ const exists = (record, pay) => record.only ? isIn(pay, record.only)
     : (!record.begins || record.begins < pay.end) && (!record.ends || record.ends > pay.start);
 
 /**
- * The records that count in one stretch: never two with the same name, or your money would be
- * promised twice. One made only for this stretch goes first, and then the one that started
+ * The records that count in one stretch: never two for the same category, or your money would
+ * be promised twice. One made only for this stretch goes first, and then the one that started
  * last. So a budget you planned for a payday takes over by itself when that day comes.
  */
 export function activeIn(records, pay) {
-    const active = records.filter(record => exists(record, pay));
-    return active.filter(record => !active.some(other => other !== record && same(other.category, record.category) && goesBefore(other, record)));
+    const chosen = [];
+    for (const record of records.filter(record => exists(record, pay)).sort((a, b) => goesBefore(a, b) ? -1 : 1)) {
+        if (!chosen.some(other => overlap(other, record))) chosen.push(record);
+    }
+    return records.filter(record => chosen.includes(record));
 }
 function goesBefore(a, b) {
     if (Boolean(a.only) !== Boolean(b.only)) return Boolean(a.only);
@@ -119,5 +137,13 @@ export function withEarlierStart(record, pay, amount) {
     return {...record, begins: pay.start, amount, perDay: record.perDay ? amount : null,
         later: {...record.later, ...(planned === amount ? {} : {[record.begins]: planned})}};
 }
+
+/**
+ * The budgets that have to make way for a shared one, because no category can have two. If it is
+ * for one payday only, the others just wait until it is over.
+ */
+export const makesWay = (records, shared, pay) => !isShared(shared) ? [] : records.filter(record => record.id !== shared.id && overlap(record, shared)
+    && (record.only ? shared.only ? isIn(pay, record.only) : record.only >= pay.start : !shared.only && !(record.ends <= pay.start)));
+
 export const budgetsFor = (book, pay) => activeIn(book.budgets, pay);
 export const incomesFor = (book, pay) => activeIn(book.incomes, pay);

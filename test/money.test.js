@@ -16,7 +16,7 @@ test('what is left counts bills to come, and keeps the money for budgets aside',
     assert.equal(now.balance, R(12750));
     assert.equal(now.billsTotal, R(700));                 // rent is paid, wifi is not
     assert.equal(now.afterBills, R(12050));
-    assert.deepEqual(now.kept, [{category: 'Fuel', left: R(1500)}, {category: 'Groceries', left: R(100 * 32 - 250)}]);
+    assert.deepEqual(now.kept.map(({category, left}) => ({category, left})), [{category: 'Fuel', left: R(1500)}, {category: 'Groceries', left: R(100 * 32 - 250)}]);
     assert.equal(now.free, R(12050 - 1500 - 2950));
     assert.equal(now.countedFrom, '2030-06-02');          // the statement ends on 1 June
     assert.equal(now.daysLeft, 23);
