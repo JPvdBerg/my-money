@@ -442,18 +442,18 @@ export function goalSheet({book}) {
     return html`<h1 id="sheet-title">Your goal</h1><form class="form" data-form="goal">
         <label>What is it for?<input type="text" name="name" value="${goal.name}" maxlength="60" required autocomplete="off"></label>
         ${field('target', 'Target (R)', goal.target)}
-        ${field('monthly', 'I plan to save every payday (R)', goal.usually)}
+        ${!goal.target && field('monthly', 'I plan to save every payday (R)', goal.usually)}
         ${field('saved', 'Saved so far (R)', goal.saved, 'After this it follows your payments: what you add as Saved, and transfers with "Savings" in the name.')}
         <div class="actions"><button type="submit">Save</button></div></form>`;
 }
 
 /** When you get there, and a slider to see what more or less would do. */
-export function finishSheet({book}) {
-    const {goal} = book;
+export function finishSheet(c) {
+    const {book} = c, {goal} = book;
     const {remaining} = goalProgress(goal);
     const {leftOver} = usualSpending(book);
     return html`<h1 id="sheet-title">When you get there</h1>
-        <form class="what-if" data-form="what-if" data-remaining="${remaining}"><p id="finish">${finish(goal.usually, remaining, book.today)}</p>
+        <form class="what-if" data-form="what-if"><p id="finish">${finish(c, goal.usually)}</p>
             <input type="range" name="monthly" min="250" step="250" max="${Math.max(10000, goal.usually / 50)}" value="${goal.usually / 100 || 1000}" aria-label="What if I saved this much every payday">
             <button type="submit" hidden>Make this my plan</button></form>
         <p class="muted">${whole(remaining)} to go.${leftOver !== null && leftOver < goal.usually && (leftOver > 0 ? ` Lately only about ${whole(leftOver)} was left at payday.` : ' Lately nothing was left at payday.')}</p>`;

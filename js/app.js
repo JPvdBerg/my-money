@@ -358,7 +358,7 @@ function live(form, changed) {
         if (note) changeText(note, shareNote(context, new FormData(form)));
     }
     if (form.dataset.form === 'what-if' && changed) {
-        document.getElementById('finish').innerHTML = pages.finish(Number(boxes.monthly.value) * 100, Number(form.dataset.remaining), today());
+        document.getElementById('finish').innerHTML = pages.finish(context, Number(boxes.monthly.value) * 100);
         form.querySelector('button').hidden = false;
     }
 }

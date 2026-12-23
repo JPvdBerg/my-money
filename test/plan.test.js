@@ -2,8 +2,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {makeBook} from '../js/book.js';
-import {applied, removePayday, restore, reversed, saveBudget, saveFromNowOn, saveGoal, savePayday, saveThisTime, stopFrom, undoFrom, wasPaid} from '../js/changes.js';
-import {billsIn, budgetsIn, changesIn, forecast, planFor, recordsOf, timesOf} from '../js/engine.js';
+import {applied, removePayday, restore, reversed, saveBudget, saveFromNowOn, saveGoal, savePayday, saveSteady, saveThisTime, stopFrom, undoFrom, wasPaid} from '../js/changes.js';
+import {billsIn, budgetsIn, changesIn, forecast, goalDate, planFor, recordsOf, savingAhead, stillToSave, timesOf} from '../js/engine.js';
 import {usualOn} from '../js/plan.js';
 import {DRAWERS, effectOfPlan} from '../js/drawers.js';
 import {whole} from '../js/money.js';
@@ -167,6 +167,68 @@ test('the goal keeps what you planned for later, unless you make a new plan', ()
     assert.deepEqual([app.on().goal.monthly, app.on(NEXT).goal.monthly], [R(1000), R(1500)]);
     app.do(book => saveGoal(book, {...book.goal, monthly: R(2000)}));
     assert.deepEqual([app.on().goal.monthly, app.on(NEXT).goal.monthly], [R(2000), R(2000)]);
+});
+
+// R10000 to go for, R500 there. Paydays: 25 June, 25 July, and then one a month.
+const reach = (app, day, then) => { const book = app.on(day); return goalDate(book, forecast(book), then); };
+const saveOn = (app, at, different) => app.do(book => saveThisTime(book, {type: 'saving', record: book.saving, pay: book.coming[at], due: null}, different));
+const saveFrom = (app, at, amount) => app.do(book => saveFromNowOn(book, {type: 'saving', record: book.saving, pay: book.coming[at], due: null}, amount));
+const BROKE = {rows: fromBank(-19000, PAID)}; // nothing left to save before payday
+
+test('when you reach the goal: every payday counts for what you planned for it', () => {
+    const app = start(BROKE);
+    assert.equal(reach(app), '2031-03-25', 'R9500 at R1000 is ten paydays');
+    assert.deepEqual(savingAhead(app.on()), {steps: [], then: R(1000)});
+    saveOn(app, 0, {skip: true});
+    assert.equal(reach(app), '2031-04-25', 'one left out is one later');
+    saveOn(app, 1, {once: R(4500)});
+    assert.deepEqual(savingAhead(app.on()).steps.map(step => step.amount), [0, R(4500)]);
+    assert.equal(reach(app), '2030-12-25', 'R4500 in July, and five times R1000');
+    assert.equal(reach(app, undefined, R(5000)), '2030-08-25');
+    assert.equal(reach(app, undefined, 0), null);
+    assert.equal(reach(app, undefined, 1), Infinity);
+});
+
+test('the goal can be reached on a payday you planned by itself', () => {
+    const app = start(BROKE);
+    saveOn(app, 1, {once: R(8500)});
+    assert.equal(reach(app), '2030-07-25');
+});
+
+test('what you still save before payday counts, if there is money for it', () => {
+    const rich = start({budgets: []}), poor = start(BROKE);
+    const still = app => { const book = app.on(); return stillToSave(book, forecast(book)); };
+    assert.equal(still(rich), R(1000));
+    assert.equal(still(poor), 0);
+    assert.equal(reach(rich), '2031-02-25', 'one payday earlier');
+});
+
+test('one steady amount for after the paydays you planned one by one', () => {
+    const app = start(BROKE);
+    saveOn(app, 0, {skip: true});
+    saveFrom(app, 1, R(600));
+    app.do(book => saveSteady(book, R(800)));
+    const {steps, then} = savingAhead(app.on());
+    assert.deepEqual([...steps.map(step => step.amount), then], [0, R(600), R(800)]);
+    assert.equal(app.on().goal.monthly, R(1000), 'now stays as it is');
+    app.do(book => savePayday(book, '2030-08-23')); // a new payday gets the steady amount
+    assert.deepEqual(savingAhead(app.on()).steps.map(step => step.amount), [0, R(600), R(800)]);
+    app.do(book => savePayday(book, '2030-07-22', '2030-07-25')); // and one that moves keeps its own
+    assert.deepEqual(savingAhead(app.on()).steps.map(step => step.amount), [0, R(600), R(800)]);
+    saveOn(app, 2, {skip: true});
+    app.do(book => saveSteady(book, R(900)));
+    assert.deepEqual([savingAhead(app.on()).steps.at(-1).skip, savingAhead(app.on()).then], [true, R(900)]);
+});
+
+test('if every payday is the same, a new amount is for all of them', () => {
+    const app = start(BROKE);
+    app.do(book => saveSteady(book, R(2000)));
+    assert.deepEqual(savingAhead(app.on()), {steps: [], then: R(2000)});
+    assert.deepEqual([app.on().goal.monthly, app.on(NEXT).goal.monthly], [R(1000), R(2000)]);
+    const alone = start({...BROKE, paydays: ['2030-05-24']}); // no next payday known
+    alone.do(book => saveSteady(book, R(2000)));
+    assert.equal(alone.on().goal.monthly, R(2000));
+    assert.equal(reach(alone), '2030-10-24');
 });
 
 test('a backup brings the plan back', () => {

@@ -145,13 +145,13 @@ export const FORMS = {
 
     goal({book}, form) {
         const read = name => form.get(name).trim() ? readAmount(form.get(name)) : 0;
-        const goal = {name: form.get('name').trim() || 'My goal', target: read('target'), monthly: read('monthly'), saved: read('saved')};
+        const goal = {name: form.get('name').trim() || 'My goal', target: read('target'), monthly: form.has('monthly') ? read('monthly') : book.goal.usually, saved: read('saved')};
         if (Object.values(goal).includes(null)) return mistake('Those amounts are not all numbers, such as 5000.');
         return {changes: change.saveGoal(book, goal), message: 'Goal saved.'};
     },
 
     'what-if'({book}, form) {
-        return {changes: change.saveGoal(book, {...book.goal, monthly: Number(form.get('monthly')) * 100}), message: 'That is your plan now.'};
+        return {changes: change.saveSteady(book, Number(form.get('monthly')) * 100), message: 'That is your plan now.'};
     },
 
     rule({docs, book}, form) {

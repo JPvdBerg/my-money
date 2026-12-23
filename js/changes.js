@@ -9,6 +9,7 @@ import {addDays, daysBetween, monthOf} from './dates.js';
 import {detectPaydays, existingSpelling, isMonth, lastSalary, nextOrder, makeBook} from './book.js';
 import {categorise, normalise, same, UNSORTED} from './rules.js';
 import {activeIn, covers, isPlannedFor, kindOf, makesWay, membersOf, plannedLater, sameMembers, thisTime, withAmountFrom, withEarlierStart, withPaydayMoved, withThisTime} from './plan.js';
+import {savingAhead} from './engine.js';
 
 const CLOSE_BY = 10; // days
 
@@ -257,6 +258,22 @@ export function saveGoal(book, {name, target, monthly, saved}) {
     const same = monthly === book.goal.usually; // otherwise what you planned for later is off
     const {id, category, amount, ...planned} = same ? book.saving : {...book.saving, later: {}};
     return [{doc: 'settings', id: 'goal', value: plain({...planned, name, target, monthly: same ? amount : monthly, from: book.goal.from, before: saved - book.goal.moved})}];
+}
+
+/**
+ * Another amount for all paydays that are the same. Paydays you planned one by one keep theirs:
+ * then it is for the ones after that.
+ */
+export function saveSteady(book, amount) {
+    const {coming, saving} = book;
+    const last = coming.at(-1);
+    const apart = savingAhead(book).steps.length > 0;
+    const pay = apart ? last : coming[0] ?? book.pay;
+    const later = Object.fromEntries(Object.entries(saving.later ?? {}).filter(([date]) => date <= pay.start));
+    const record = withAmountFrom({...saving, later}, pay, amount);
+    if (!apart) return saveRecord(book, 'saving', record);
+    const {amount: own, skip} = thisTime(saving, last);
+    return saveRecord(book, 'saving', withThisTime(record, last, null, {skip, once: skip || own === amount ? null : own}));
 }
 
 export const saveImport = plan => [...plan.replaced.flatMap(removeRow), ...plan.fresh.map(rowChange)];

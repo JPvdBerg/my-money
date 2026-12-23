@@ -16,8 +16,8 @@
 
 import {html, icon, ICONS} from './html.js';
 import {about, floorRand, payment, rand, shortBy, sum, whole} from './money.js';
-import {addDays, day, daysBetween, monthLong, shortDay, when} from './dates.js';
-import {billsIn, budgetsIn, changesIn, DAYS_FOR_THE_BANK, dailyPlan, everydayLine, goalProgress, historyOf, inAndOut, noSpendDays, planFor, savedIn, spendingIn, unsorted, usualSpending} from './engine.js';
+import {addDays, day, daysBetween, monthLong, monthOf, shortDay, when} from './dates.js';
+import {billsIn, budgetsIn, changesIn, DAYS_FOR_THE_BANK, dailyPlan, everydayLine, goalDate, goalProgress, historyOf, inAndOut, noSpendDays, planFor, savedIn, savingAhead, spendingIn, unsorted, usualSpending} from './engine.js';
 import {budgetsFor, covers, isShared, listOf, membersOf, nameOf, thisTime} from './plan.js';
 import {categoryNames, isIn, isWaitingForPay, possiblePay} from './book.js';
 import {KNOWN_SHOPS, normalise, SAVINGS, same, shortName, UNSORTED} from './rules.js';
@@ -733,10 +733,14 @@ export function goal(c) {
         return html`<section class="empty"><h1>Save for something</h1>${lead('Say what it is and what it costs. Every payment to savings then counts towards it.')}
             <div class="buttons"><button type="button" data-open="goal">Set a goal</button></div></section>`;
     }
-    const {months, percent, remaining} = goalProgress(goal);
+    const {percent, remaining} = goalProgress(goal);
     const since = savedIn(book, book.pay);
-    const done = months === 0;
-    const from = goal.usually !== goal.monthly && Object.keys(book.saving.later ?? {}).filter(date => date > book.today).sort().at(-1);
+    const done = remaining === 0;
+    const {steps, then} = savingAhead(book);
+    const date = goalDate(book, c.now);
+    const from = goal.usually !== goal.monthly && book.coming[0];
+    const step = ({pay, amount, skip}) => openRow(html`data-open="budget" data-type="saving" data-id="saving" data-pay="${pay.start}"`,
+        shortDay(pay.start), '', skip ? small('Left out') : about(amount));
     return html`<div class="dateline"><h1>${goal.name}</h1><button type="button" class="link" data-open="goal">Edit</button></div>
         ${headline(whole(goal.saved), 'saved', 'yours', html`data-count="${floorRand(goal.saved)}" data-part="goal"`)}
         ${lead(done ? 'You made it.' : 'of ' + whole(goal.target))}
@@ -744,20 +748,20 @@ export function goal(c) {
         <div class="buttons"><button type="button" data-open="entry" data-kind="save">Add to savings</button></div>
         <section class="ways brief">
             ${goRow(toCategory(SAVINGS), 'Since payday', '', withWord(about(Math.abs(since)), since < 0 ? 'taken out' : goal.monthly > 0 && !done ? 'of ' + whole(goal.monthly) : 'saved'))}
-            ${!done && openRow(html`data-open="finish"`, 'Get there by', goal.usually > 0 && `at ${whole(goal.usually)} a payday${from ? ', from ' + shortDay(from) : ''}`, goal.usually > 0 ? finishMonth(goal.usually, remaining, book.today) : small('No plan yet'))}</section>`;
+            ${!done && openRow(html`data-open="finish"`, 'Get there by', !steps.length && then > 0 && `at ${whole(then)} a payday${from ? ', from ' + shortDay(from.start) : ''}`, date ? monthOfGoal(date) : small(steps.length ? 'Not with this plan' : 'No plan yet'))}</section>
+        ${!done && steps.length > 0 && section('What you plan to save', html`<div class="brief">${fold(steps.map(step))}
+            ${openRow(html`data-open="finish"`, 'Every payday after that', '', about(then))}</div>`)}`;
 }
 
-/** "June 2030": when you get there if you save this much every payday. */
-function finishMonth(monthly, remaining, today) {
-    const months = Math.ceil(remaining / monthly);
-    const [year, month] = today.split('-').map(Number);
-    const total = year * 12 + month - 1 + months;
-    return months > 1200 ? 'More than 100 years' : monthLong(Math.floor(total / 12) + '-' + String(total % 12 + 1).padStart(2, '0'));
-}
+/** "June 2030" */
+const monthOfGoal = date => date === Infinity ? 'More than 100 years' : monthLong(monthOf(date));
 
 /** "June 2030 at R3,000 every payday". The slider behind Get there by asks for this again. */
-export const finish = (monthly, remaining, today) => monthly <= 0 ? html`Move the slider to see when.`
-    : html`<strong>${finishMonth(monthly, remaining, today)}</strong> at ${whole(monthly)} every payday, ${about(monthly * 12 / 365)} a day`;
+export function finish({book, now}, monthly) {
+    if (monthly <= 0) return html`Move the slider to see when.`;
+    const after = savingAhead(book).steps.at(-1);
+    return html`<strong>${monthOfGoal(goalDate(book, now, monthly))}</strong> at ${whole(monthly)} every payday${after && ' after ' + shortDay(after.pay.start)}, ${about(monthly * 12 / 365)} a day`;
+}
 
 // ---------- To sort ----------
 

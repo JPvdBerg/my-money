@@ -4,7 +4,7 @@
 import {addDays, addMonths, daysBetween, monthOf, shortDay} from './dates.js';
 import {perDay, round, roundRand, sum} from './money.js';
 import {same, SAVINGS, suggestKeyword, UNSORTED} from './rules.js';
-import {dayIn, daysIn, isIn} from './book.js';
+import {dayIn, daysIn, isIn, isWaitingForPay} from './book.js';
 import {activeIn, budgetsFor, covers, incomesFor, isShared, kindOf, membersOf, nameOf, sameMembers, thisTime, usualOn} from './plan.js';
 
 export const DAYS_FOR_THE_BANK = 3;  // how long a payment can take to reach the statement
@@ -514,8 +514,44 @@ export function goalProgress(goal) {
         remaining,
         // Rounded down, so you only see 100% when you have really made it.
         percent: goal.target ? Math.min(100, Math.floor(goal.saved * 100 / goal.target)) : 0,
-        // Rounded up: 2.1 months of saving means you need 3. Null is never, at this rate.
-        months: remaining === 0 ? 0 : goal.usually > 0 ? Math.ceil(remaining / goal.usually) : null,
-        perDay: round(goal.usually * 12 / 365 / 100) * 100,
     };
+}
+
+/**
+ * What you plan to put away on the paydays to come. If they are all the same, that is one amount
+ * and steps is empty. Otherwise steps has every payday you know of, and then is for all after it.
+ */
+export function savingAhead({coming, saving, goal}) {
+    const known = coming.map(pay => ({pay, ...thisTime(saving, pay)}));
+    return {steps: known.some(step => step.amount !== goal.usually) ? known : [], then: goal.usually};
+}
+
+const TOO_FAR = 1200; // paydays
+
+/**
+ * The payday you reach your goal, if every payday brings what you planned for it. Null is never,
+ * and Infinity is more than a hundred years.
+ * @param then something else than your plan for the paydays that are all the same, to try it out
+ */
+export function goalDate(book, now, then = book.goal.usually) {
+    const {steps} = savingAhead(book);
+    let left = goalProgress(book.goal).remaining - stillToSave(book, now);
+    if (left <= 0) return book.today;
+    for (const {pay, amount} of steps) {
+        left -= amount;
+        if (left <= 0) return pay.start;
+    }
+    if (then <= 0) return null;
+    const more = Math.ceil(left / then); // rounded up: 2.1 paydays of saving means you need 3
+    if (more > TOO_FAR) return Infinity;
+    const same = steps.length ? [] : book.coming; // the ones you know, and after that one a month
+    if (more <= same.length) return same[more - 1].start;
+    const last = book.coming.at(-1) ?? book.pay;
+    return dayIn(addMonths(monthOf(last.end), more - same.length - 1), Number(last.start.slice(8)));
+}
+
+/** What you still plan to put away before payday, but no more than there is money for. */
+export function stillToSave(book, now) {
+    const planned = Math.max(0, book.goal.monthly - savedIn(book, book.pay));
+    return isWaitingForPay(book) ? planned : Math.min(planned, Math.max(0, now.free));
 }

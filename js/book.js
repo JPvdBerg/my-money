@@ -50,7 +50,7 @@ export function makeBook(docs, today) {
     book.incomes = incomes(book, inOrder('income'));
     // What you put away every payday is planned like a budget. It is saved with the goal.
     book.saving = {...docs.settings?.goal, id: 'saving', category: SAVINGS, amount: book.goal.monthly};
-    book.goal.usually = usualOn(book.saving, (book.coming.at(-1) ?? book.pay).start);
+    book.goal.usually = usualOn(book.saving, '9999'); // after everything you planned
     book.goal.monthly = thisTime(book.saving, book.pay).amount;
     return book;
 }
