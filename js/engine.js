@@ -301,6 +301,9 @@ const lastKnown = book => book.rows[0]?.date ?? null;
 const isInBalance = (row, statementDate) =>
     statementDate !== null && row.date < addDays(statementDate, -DAYS_FOR_THE_BANK);
 
+/** Typed in after you said what you had. What you did before that was already taken off. */
+const isSinceStart = (row, start) => !start || (row.order >= start.order && row.date >= start.date);
+
 /**
  * Where you stand: the real balance, what still has to be paid from it, and what that
  * leaves you until payday.
@@ -308,15 +311,17 @@ const isInBalance = (row, statementDate) =>
 export function forecast(book) {
     const fromBank = book.rows.filter(row => !row.typed);
     const statementDate = fromBank[0]?.date ?? null;
-    const typed = book.rows.filter(row => row.typed && !isInBalance(row, statementDate));
-    const balance = closingBalance(fromBank);
+    const {start} = book;
+    const typed = book.rows.filter(row => row.typed && !isInBalance(row, statementDate) && isSinceStart(row, start));
+    const balance = start ? start.amount : closingBalance(fromBank);
     const added = sum(typed, row => row.amount);
 
     const bills = billsIn(book, book.pay);
     const toPay = bills.filter(bill => !bill.skipped && !bill.paid)
         .sort((a, b) => (a.due ?? '') < (b.due ?? '') ? -1 : 1); // the ones without a day first
     const billsTotal = sum(toPay, bill => bill.left);
-    const toPassOn = statementDate ? moneyToPassOn(book, statementDate) : 0;
+    const balanceDate = statementDate ?? start?.date ?? null;
+    const toPassOn = balanceDate ? moneyToPassOn(book, balanceDate) : 0;
     const afterBills = balance + added - billsTotal - toPassOn;
 
     const lines = budgetsFor(book, book.pay).filter(b => !b.fixed).map(b => everydayLine(book, b, book.pay));
@@ -325,7 +330,7 @@ export function forecast(book) {
     const setAside = sum(kept, item => item.left);
     const free = afterBills - setAside;
 
-    const news = [statementDate, typed[0]?.date].filter(Boolean).sort().at(-1) ?? null;
+    const news = [balanceDate, typed[0]?.date].filter(Boolean).sort().at(-1) ?? null;
     // After a week without news the balance is a week old too, so it has to pay for those
     // days as well. Counting from today would look as if you had more to spend.
     const countedFrom = news === null || news >= book.today ? book.today : addDays(news, 1);
@@ -363,11 +368,11 @@ export function closingBalance(rows) {
  * Money you received for someone else and have not sent on. Only a left-out category that has
  * had money in and out counts: your own transfers are not money you hold for someone.
  */
-function moneyToPassOn(book, statementDate) {
+function moneyToPassOn(book, balanceDate) {
     return sum(book.leftOut, name => {
         const rows = book.rows.filter(row => same(row.category, name));
         if (!rows.some(isOut) || !rows.some(row => row.amount > 0)) return 0;
-        return rows.filter(row => row.date >= addDays(statementDate, -DAYS_TO_PASS_ON))
+        return rows.filter(row => row.date >= addDays(balanceDate, -DAYS_TO_PASS_ON))
             .sort((a, b) => a.date !== b.date ? (a.date < b.date ? -1 : 1) : b.amount - a.amount)
             // Sending money you had not received does not create a debt.
             .reduce((held, row) => Math.max(0, held + row.amount), 0);
@@ -444,8 +449,8 @@ export function daysUntilPay(book, now) {
 export function unsorted(book) {
     const groups = new Map();
     for (const row of book.rows) {
-        if (row.category !== UNSORTED || row.typed) continue; // yours is soon replaced
-        const words = suggestKeyword(row.text);
+        if (row.category !== UNSORTED || (row.typed && book.hasStatement)) continue; // yours is soon replaced
+        const words = row.typed ? row.id : suggestKeyword(row.text);
         if (!groups.has(words)) groups.set(words, []);
         groups.get(words).push(row);
     }

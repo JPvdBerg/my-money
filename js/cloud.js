@@ -2,7 +2,8 @@
 // the same. Firestore also keeps a copy on the device. The app opens without a signal, and
 // what you add then is sent as soon as there is one.
 //
-// Nobody else can read it: firestore.rules only lets your own Google account in.
+// Everyone who signs in has a folder of their own. firestore.rules keeps others out of it. Only
+// whoever owns the Firebase project can see everything, in the Firebase console.
 
 import {firebaseConfig} from './firebase-config.js';
 

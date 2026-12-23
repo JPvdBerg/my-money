@@ -1,13 +1,15 @@
 # Vasbyt
 
 A small app that says what you have left until payday, and what that is per day. You add what you
-spend as it happens. When you import the statement from FNB, the bank's version takes over.
+spend as it happens. You can begin by typing what is on your account. When you import a statement
+from FNB, the bank's version takes over.
 
 It runs in the browser, on your phone and your PC. Plain HTML, CSS and JavaScript: no framework,
 no build step, and no chart library.
 
-**The code is public. Your money is not.** It lives in your own Firebase database, or only in your
-browser if you have not connected one.
+**The code is public. Your money is not.** It lives in a Firebase database where everyone has a folder
+of their own, or only in your browser if you have not connected one. Whoever owns the Firebase
+project can see everything in it, so tell the people you share the app with.
 
 ## Run it on your computer
 
@@ -30,15 +32,15 @@ npm run stamp    run this after every change, before you publish
 2. **Authentication**: switch on Google. Under **Settings > Authorised domains**, add your
    `github.io` address, without `https://` and without the folder.
 3. **Firestore**: create a database in production mode.
-4. Under **Rules**, paste `firestore.rules` and put your own address in. Do that there and not in this
-   file, because this file is public.
+4. Under **Rules**, paste `firestore.rules`. It lets anyone with a Google account in, each in a folder
+   of their own. The file says how to keep it to yourself.
 5. **Project settings > Your apps**: add a web app, and copy its `firebaseConfig` into
    `js/firebase-config.js`. It is not a secret. The rules decide who gets in.
 6. **Before you publish that:** if you already used the app, open **Settings > Save a backup**. Once the
    config is filled in, the app reads from Firebase and no longer from this browser.
 7. Run `npm run stamp`, publish, and sign in on your PC. Choose **Put a backup back**. Then sign in on
    your phone.
-8. Test it. Sign in with a *different* Google account: it must be refused.
+8. Test it. Sign in with a *different* Google account: it must start empty.
 
 With Firebase filled in, `npm start` also asks you to sign in. That only works on your own computer if
 you add `localhost` to the authorised domains too.

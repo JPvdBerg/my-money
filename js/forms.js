@@ -69,6 +69,19 @@ export const FORMS = {
         return {changes, message: `${plural(change.countMoved(docs, book, changes), 'payment')} moved to ${category}. New ones will follow.`};
     },
 
+    /** The first screen, and later only the amount: what is on your account now. */
+    start({book}, form) {
+        const text = form.get('amount').trim(), size = readAmount(text.replace(/^-/, ''));
+        if (size === null) return mistake('Type what is on your account now, such as 5000.');
+        const amount = text.startsWith('-') ? -size : size; // overdrawn
+        if (!form.has('payday')) return {changes: change.saveStart(book, amount), message: `You have ${rand(amount)}.`};
+        const payday = form.get('payday');
+        if (!isRealDate(payday) || payday <= book.today || payday > addDays(book.today, 100)) return mistake('Choose the day you are paid next.');
+        const salary = form.get('salary').trim() ? readAmount(form.get('salary')) : 0;
+        if (salary === null) return mistake('What you get paid is not a number, such as 20000.');
+        return {changes: [...change.saveStart(book, amount), ...change.savePayday(book, payday), ...(salary ? change.saveSalary(salary) : [])], page: 'home', message: 'Ready. Add what you spend with the +.'};
+    },
+
     /** From a payday on: a budget, a bill, an income, or what you put away. */
     budget({book}, form) {
         const type = form.get('type');
@@ -147,7 +160,7 @@ export const FORMS = {
         return {changes, message: `Rule saved. ${plural(change.countMoved(docs, book, changes), 'payment')} moved.`};
     },
 
-    async import({book}, form) {
+    async import({docs, book}, form) {
         const file = form.get('file');
         try {
             const plan = planImport(book, readCsv(await openFile(file.name, await file.arrayBuffer())));
@@ -155,7 +168,8 @@ export const FORMS = {
             if (plan.known) words.push(`${plan.known} ${plan.known === 1 ? 'was' : 'were'} already here.`);
             if (plan.replaced.length) words.push(`${plan.replaced.length} you typed in made way for the bank's.`);
             if (plan.waiting) words.push(`${plan.waiting} you typed in ${plan.waiting === 1 ? 'is' : 'are'} not at the bank yet, so kept.`);
-            return {changes: change.saveImport(plan), page: 'home', message: words.join(' ')};
+            const changes = change.saveImport(plan);
+            return {changes: [...changes, ...change.earlierPaydays(docs, book, changes)], page: 'home', message: words.join(' ')};
         } catch (error) {
             if (error instanceof FileProblem) return mistake(error.message + ' Nothing was imported.');
             console.error(error);
@@ -194,6 +208,7 @@ export const BUTTONS = {
     'remove-payday': ({book}, {date}) => ({changes: change.removePayday(book, date), stay: true, message: `${shortDay(date)} is no longer a payday.`}),
     'paid-early': ({book}, {date}) => ({changes: change.wasPaid(book, date), message: 'Everything starts over from ' + shortDay(date) + '.'}),
     'not-pay': ({book}, {id}) => ({changes: change.notPay(book, id), message: 'All right, nothing changes.'}),
+    'erase': ({docs}) => ({changes: change.restore(docs, {}), page: 'home', message: 'Everything is deleted.'}),
     'remove-rule': ({docs, book}, {id}) => {
         const changes = change.removeRule(id);
         return {changes, message: `Rule deleted. ${plural(change.countMoved(docs, book, changes), 'payment')} moved.`};

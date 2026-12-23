@@ -171,19 +171,35 @@ const stepper = (book, pay, page, more = {}) => {
 const nothingHere = html`<p class="muted">Nothing in these days.</p>`;
 const stillWaiting = 'Your new salary is not in yet.';
 
-const welcome = () => html`<section class="empty"><h1>Start with your statement</h1>
-    <p>Download your transaction history from FNB and add it here.</p>
-    <div class="buttons"><button type="button" data-open="import">Add my statement</button>
-    <button type="button" class="quiet" data-open="backup">Put a backup back</button></div></section>`;
+const isNew = book => !book.hasStatement && !book.start;
+
+/** The first screen. Three questions are enough to begin, and a statement can come any time. */
+const welcome = ({book}) => html`<section class="empty"><h1>What do you have until payday?</h1>
+    <form class="form" data-form="start">
+        <label>On your account now (R)<input type="text" inputmode="decimal" name="amount" placeholder="0" required autocomplete="off"></label>
+        <label>Your next payday<input type="date" name="payday" min="${addDays(book.today, 1)}" required></label>
+        <label>What you get paid (R)<input type="text" inputmode="decimal" name="salary" placeholder="0" autocomplete="off">
+            <span class="line-note">You can skip this one. It is for planning your next payday.</span></label>
+        <button type="submit">Start</button></form></section>
+    <section class="ways brief">${openRow(html`data-open="import"`, 'Start with my FNB statement')}
+        ${openRow(html`data-open="backup"`, 'Put a backup back')}</section>`;
+
+/** Someone who starts without a statement still has to say what goes off, and what is for what. */
+function nextSteps(book) {
+    if (!book.start || !book.pay.cut) return [];
+    const plan = budgetsFor(book, book.pay);
+    return [!plan.some(budget => budget.fixed) && openRow(html`data-open="budget" data-kind="bill"`, 'Add your bills', '', small('rent, medical aid')),
+        !plan.some(budget => !budget.fixed) && openRow(html`data-open="budget" data-kind="everyday"`, 'Add a budget', '', small('groceries, fuel'))];
+}
 
 // ---------- Home: am I OK? ----------
 
 export function home(c) {
     const {book} = c;
-    if (!book.rows.length) return welcome();
+    if (isNew(book)) return welcome(c);
     const early = possiblePay(book);
     const toSort = unsorted(book);
-    const more = [lastTime(c), toSort.length > 0 && goRow('#/sort', 'To sort', '', plural(toSort.length, 'payment'))].filter(Boolean);
+    const more = [...nextSteps(book), lastTime(c), toSort.length > 0 && goRow('#/sort', 'To sort', '', plural(toSort.length, 'payment'))].filter(Boolean);
     return html`${standing(c)}
         ${early && html`<section class="ask"><p><strong>Were you paid early?</strong> ${rand(early.amount)} came in on ${day(early.date, book.today)}.</p>
             <div class="buttons"><button type="button" data-do="paid-early" data-date="${early.date}">Yes, start over</button>
@@ -282,7 +298,7 @@ function closing({book, now}) {
 /** The stretch that ended less than a week ago, or nothing. */
 const justDone = book => {
     const pay = book.pays.at(-2);
-    return pay && pay.start !== book.rows.at(-1)?.date && daysBetween(book.pay.start, book.today) < NEW_PAY_DAYS ? pay : null;
+    return pay && !pay.cut && daysBetween(book.pay.start, book.today) < NEW_PAY_DAYS ? pay : null;
 };
 
 /** For a week after payday: how the stretch before it went. */
@@ -339,14 +355,14 @@ function billsToShow({book, now, fresh}) {
 
 export function spending(c) {
     const {book, params} = c;
-    if (!book.rows.length) return welcome();
+    if (isNew(book)) return welcome(c);
     const pay = findPay(book, params.pay);
     const {categories, moneyIn, moneyOut, saved} = spendingIn(book, pay);
     const less = moneyIn - moneyOut;
     const calm = pay === book.pay ? 0 : noSpendDays(book, pay).length;
     return html`<h1 class="hidden">Spending</h1>${stepper(book, pay, 'spending')}
         ${headline(about(moneyOut), 'spent')}
-        ${lead(pay === book.pay && isWaitingForPay(book) ? stillWaiting : less < 0 ? html`<strong class="over">${shortBy(less)} more</strong> than came in` : whole(less) + ' less than came in')}
+        ${lead(book.start && pay.cut ? 'since ' + shortDay(pay.start) : pay === book.pay && isWaitingForPay(book) ? stillWaiting : less < 0 ? html`<strong class="over">${shortBy(less)} more</strong> than came in` : whole(less) + ' less than came in')}
         ${pay === justDone(book) && less - saved >= 10000 && html`<div class="buttons"><button type="button" class="quiet" data-open="entry" data-kind="save">Save some for ${book.goal.name}</button></div>`}
         <section>${categoryRows(categories, pay, 4)}</section>
         <section class="ways brief">${goRow(link('flow', {pay: pay.start}), 'In and out', '', withWord(about(moneyIn), 'in'))}
@@ -368,7 +384,7 @@ export function flow(c) {
     const count = book.rows.filter(row => row.amount > 0 && isIn(pay, row.date) && book.counts(row)).length;
     return html`${heading(c, 'In and out')}${stepper(book, pay, 'flow')}
         ${headline(about(moneyIn), 'came in')}
-        ${lead(pay === book.pay && isWaitingForPay(book) ? stillWaiting : more < 0 ? html`<strong class="over">${shortBy(more)} less</strong> than went out` : html`<strong class="yours">${whole(more)} more</strong> than went out`)}
+        ${lead(book.start && pay.cut ? 'since ' + shortDay(pay.start) : pay === book.pay && isWaitingForPay(book) ? stillWaiting : more < 0 ? html`<strong class="over">${shortBy(more)} less</strong> than went out` : html`<strong class="yours">${whole(more)} more</strong> than went out`)}
         ${(moneyIn > 0 || parts.length > 0) && moneyBar({total: moneyIn, parts})}
         <div class="split"><div>
             <div class="claims brief">${count > 0 && goRow(to('income'), 'Came in', '', small(plural(count, 'payment')), patch(''))}
@@ -618,7 +634,7 @@ export function budget(c) {
         ${goRow(link('bills', {pay: pay.start}), 'Bills', '', inBills)}
         ${data.unbudgeted.length > 0 && goRow(link('unplanned', {pay: pay.start}), 'Without a budget', '', withWord(about(sum(data.unbudgeted, item => item.spent)), 'spent'))}
         ${here ? goRow('#/ahead', 'Plan ahead', '', book.coming[0] ? small('from ' + shortDay(book.coming[0].start)) : '')
-            : openRow(html`data-open="working" data-pay="${pay.start}"`, 'The whole plan', '', rest < 0 ? withWord(shortBy(rest), 'too much', 'over') : withWord(whole(rest), 'not planned'))}</section>`;
+            : !(book.start && pay.cut) && openRow(html`data-open="working" data-pay="${pay.start}"`, 'The whole plan', '', rest < 0 ? withWord(shortBy(rest), 'too much', 'over') : withWord(whole(rest), 'not planned'))}</section>`;
     if (here && !data.everyday.length && !isWaitingForPay(book)) {
         return html`${stepper(book, pay, 'budget')}<h1>No budgets yet</h1>${lead('Say what something may cost until payday, and you see what is left of it.')}
             <div class="buttons"><button type="button" data-open="budget" data-kind="everyday">Add a budget</button></div>${ways}`;
@@ -750,7 +766,7 @@ export function sort(c) {
     const groups = unsorted(book);
     if (!groups.length) return html`${heading(c, 'To sort')}${lead('All sorted. Every payment has a category.')}`;
     return html`${heading(c, 'To sort')}${lead('Payments that look alike are together, so you decide once.')}
-        <section>${groups.map(({newest, count, total}) => html`<button type="button" class="line go" data-open="payment" data-id="${newest.id}">
+        <section>${groups.map(({newest, count, total}) => html`<button type="button" class="line go" data-open="${newest.typed ? 'entry' : 'payment'}" data-id="${newest.id}">
             <span class="line-main"><span class="line-name">${shortName(newest.text)}</span>
                 <span class="line-note">${count === 1 ? day(newest.date, book.today) : count + ' payments, last on ' + shortDay(newest.date)}</span></span>
             <span class="line-amount ${newest.amount > 0 ? 'money-in' : ''}">${count === 1 ? payment(newest.amount) : rand(total)}</span></button>`)}</section>`;
@@ -776,6 +792,7 @@ export function settings(c) {
         ${section('Your data', html`<p class="muted">${c.store.name ? 'Signed in as ' + c.store.name + '. The same on every device.' : 'Only in this browser, for now.'}</p><div class="ways brief">
             ${press('download', 'Save a backup', 'all in one file')}
             ${openRow(html`data-open="backup"`, 'Put a backup back', '', small('replaces everything'))}
+            ${openRow(html`data-open="erase"`, 'Delete everything', '', small('and start over'))}
             ${c.store.name && press('leave', 'Sign out', 'and clear this device')}</div>`)}`;
 }
 

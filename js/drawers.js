@@ -10,7 +10,7 @@ import {applied} from './changes.js';
 import {budgetsFor, covers, isShared, kindOf, listOf, membersOf, nameOf, plannedLater, thisTime, usualOn} from './plan.js';
 import {keptFor} from './warnings.js';
 import {finish, fold, paymentLine} from './pages.js';
-import {containsKeyword, findRule, normalise, same, SAVINGS, shortName, suggestKeyword, UNSORTED} from './rules.js';
+import {containsKeyword, findRule, normalise, same, SAVINGS, shortName, STARTER_BILLS, STARTERS, suggestKeyword, UNSORTED} from './rules.js';
 
 const QUICK_CHOICES = 6;  // the ones you see at once: about two rows on a phone
 const FIRST_TO_PICK = 7;
@@ -25,6 +25,12 @@ export const earliestEntry = book => {
     return last ? addDays(last, -DAYS_FOR_THE_BANK) : null;
 };
 
+/** Your categories. Without a statement you have few, so then there are some to start with. */
+function namesToPick(book, starters = STARTERS) {
+    const own = categoryNames(book);
+    return book.hasStatement ? own : [...own, ...starters.filter(name => !own.some(other => same(other, name)))];
+}
+
 /** Categories to tap: budgets first, then what you buy most. */
 function choices(book) {
     const weight = new Map();
@@ -34,7 +40,8 @@ function choices(book) {
         if (row.amount < 0 && (row.typed || normalise(row.text).startsWith('PURCH '))) add(row.category, 1);
     }
     budgetsFor(book, book.pay).filter(b => !b.fixed).forEach(b => membersOf(b).forEach(name => add(name, 1000)));
-    return categoryNames(book).filter(name => !same(name, SAVINGS)).sort((a, b) => (weight.get(b) ?? 0) - (weight.get(a) ?? 0));
+    if (!book.hasStatement) STARTERS.forEach(name => add(name, 0.5)); // before your bills
+    return namesToPick(book).filter(name => !same(name, SAVINGS)).sort((a, b) => (weight.get(b) ?? 0) - (weight.get(a) ?? 0));
 }
 
 /** What your plan says you get this payday, also if you are paid a few days early. */
@@ -266,7 +273,7 @@ function pickCategory(book, pay, kind) {
     const isBill = kind === 'bill';
     const bySpent = pay === book.pay && !isBill; // for a bill, or a payday to come, it says what is usual
     const cost = item => bySpent ? item.spent : item.usual;
-    const all = toBudgetFor(book).sort((a, b) => cost(b) - cost(a));
+    const all = toBudgetFor(book, isBill ? STARTER_BILLS : STARTERS).sort((a, b) => cost(b) - cost(a));
     const row = (name, note, more) => html`<button type="button" class="line go" data-open="budget" ${more}><span class="line-main"><span class="line-name">${name}</span></span><span class="line-note">${note}</span></button>`;
     const taken = all.filter(item => planned(item.name));
     const free = all.filter(item => !planned(item.name)).map(item => {
@@ -284,10 +291,10 @@ function pickCategory(book, pay, kind) {
 }
 
 /** The categories you can make a budget for, and what they cost you. The most expensive first. */
-function toBudgetFor(book) {
+function toBudgetFor(book, starters) {
     const {perMonth} = usualSpending(book);
     const isOnlyIn = category => { const rows = book.rows.filter(row => same(row.category, category)); return rows.length > 0 && rows.every(row => row.amount > 0); };
-    return categoryNames(book).filter(name => !same(name, SAVINGS) && !book.leftOut.some(other => same(other, name)) && !isOnlyIn(name))
+    return namesToPick(book, starters).filter(name => !same(name, SAVINGS) && !book.leftOut.some(other => same(other, name)) && !isOnlyIn(name))
         .map(name => ({name, spent: spentIn(book, name, book.pay), usual: perMonth(name) ?? 0})).sort((a, b) => b.usual - a.usual);
 }
 
@@ -465,13 +472,28 @@ export const backupSheet = ({book}) => html`<h1 id="sheet-title">Put a backup ba
 
 // ---------- What you have ----------
 
+/** Without a statement: say again what is on your account. */
+export const startSheet = ({now}) => html`<h1 id="sheet-title">What is on your account now?</h1>
+    <p class="muted">What you added before stays in your spending. From here it counts on from this amount.</p>
+    <form class="form" data-form="start"><label>On your account now (R)<input type="text" inputmode="decimal" name="amount" value="${forInput(now.balance + now.added)}" required autocomplete="off"></label>
+        <div class="actions"><button type="submit">Save</button></div></form>`;
+
+const eraseSheet = () => html`<h1 id="sheet-title">Delete everything</h1>
+    <p>Your payments, budgets, bills, paydays and goal go, on all your devices. Save a backup first if you may want them again.</p>
+    <div class="actions"><button type="button" class="quiet danger" data-do="erase">Delete everything</button></div>`;
+
+/** Where the sum starts: what the bank said, or what you said. */
+const atStart = ({now, book}) => book.start ? step('You had on ' + shortDay(book.start.date), now.balance, null, 'start')
+    : step('At FNB' + (now.statementDate ? ' on ' + shortDay(now.statementDate) : ''), now.balance, 'payments');
+
 /** What is at the bank, and everything you added since. */
 function have(c) {
     const {balance, added, statementDate, typed} = c.now;
     return html`<h1 id="sheet-title">You have</h1><p class="sheet-amount">${rand(balance + added)}</p>
-        <div class="working">${statementDate && step('At FNB on ' + shortDay(statementDate), balance, 'payments')}${typed.length > 0 && html`<div class="line"><span class="line-main">Added by you since</span><span class="line-amount">${rand(added)}</span></div>`}</div>
+        <div class="working">${(statementDate || c.book.start) && atStart(c)}${typed.length > 0 && html`<div class="line"><span class="line-main">Added by you since</span><span class="line-amount">${rand(added)}</span></div>`}</div>
         ${typed.map(row => paymentLine(c, row, shortDay(row.date) + ' \u00b7 ' + (row.category === UNSORTED ? 'To sort' : row.category)))}
-        <div class="actions"><button type="button" class="quiet" data-open="import">Update from FNB</button></div>`;
+        <div class="actions">${c.book.start ? html`<button type="button" class="quiet" data-open="start">My account says something else</button>`
+            : html`<button type="button" class="quiet" data-open="import">Update from FNB</button>`}</div>`;
 }
 
 // ---------- How the number on Home is worked out ----------
@@ -487,7 +509,7 @@ function working(c, {pay: start}) {
     if (coming) return workedAhead(book, coming);
     const pay = book.pays.find(other => other.start === start);
     return html`<h1 id="sheet-title">How this is worked out</h1><div class="working">${pay && pay !== book.pay ? workedBefore(book, pay) : html`
-        ${step('At FNB' + (now.statementDate ? ' on ' + shortDay(now.statementDate) : ''), now.balance, 'payments')}
+        ${atStart(c)}
         ${now.typed.length > 0 && step('Added by you since', now.added, null, 'have')}
         ${now.toPay.map(bill => step(bill.budget.category + (bill.due ? ', ' + shortDay(bill.due) : ''), -bill.left, at('category', {name: bill.budget.category})))}
         ${now.toPassOn > 0 && step('Received for someone else', -now.toPassOn, 'totals')}
@@ -535,4 +557,4 @@ function oneDay(c, {date}) {
         ${!due.length && !rows.length && html`<p class="muted">${date > book.today ? 'Nothing planned.' : 'Nothing on this day.'}</p>`}`;
 }
 
-export const DRAWERS = {have, working, day: oneDay, entry, payment: paymentSheet, budget: budgetSheet, 'pick-budget': pickBudget, incomes, paydays, goal: goalSheet, finish: finishSheet, import: importSheet, backup: backupSheet};
+export const DRAWERS = {have, working, day: oneDay, entry, payment: paymentSheet, budget: budgetSheet, 'pick-budget': pickBudget, incomes, paydays, goal: goalSheet, finish: finishSheet, import: importSheet, backup: backupSheet, start: startSheet, erase: eraseSheet};

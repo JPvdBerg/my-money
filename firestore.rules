@@ -1,13 +1,16 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Only you, signed in with Google, and only your own folder. Put your own address here
-    // in the Firebase console. Don't put it in this file, because this file is public.
+    // Everyone who signs in with Google gets a folder of their own, and nobody else's.
+    // Only for yourself? Add  && request.auth.token.email == 'YOUR-ADDRESS'  to isMine, but do
+    // that in the Firebase console and not in this file, because this file is public.
     match /users/{uid}/data/{document} {
-      allow read, write: if request.auth != null
-        && request.auth.uid == uid
-        && request.auth.token.email == 'YOUR-ADDRESS@gmail.com'
-        && request.auth.token.email_verified == true;
+      function isMine() {
+        return request.auth != null && request.auth.uid == uid && request.auth.token.email_verified == true;
+      }
+      allow read: if isMine();
+      // Only what the app itself saves: a month such as 2026-12, or one of these four.
+      allow write: if isMine() && document.matches('^([0-9]{4}-[0-9]{2}|settings|rules|budgets|income)$');
     }
     // Everything else is closed, because nothing here opens it.
   }

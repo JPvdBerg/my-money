@@ -5,8 +5,8 @@
 // It does not save anything itself. Because a change is just a piece of data, undo is the
 // same list backwards (see reversed), and it works for everything.
 
-import {daysBetween, monthOf} from './dates.js';
-import {existingSpelling, isMonth, lastSalary, nextOrder, makeBook} from './book.js';
+import {addDays, daysBetween, monthOf} from './dates.js';
+import {detectPaydays, existingSpelling, isMonth, lastSalary, nextOrder, makeBook} from './book.js';
 import {categorise, normalise, same, UNSORTED} from './rules.js';
 import {activeIn, covers, isPlannedFor, kindOf, makesWay, membersOf, plannedLater, sameMembers, thisTime, withAmountFrom, withEarlierStart, withPaydayMoved, withThisTime} from './plan.js';
 
@@ -100,6 +100,26 @@ export const salaryCategory = book => lastSalary(book)?.category ?? 'Income';
 
 /** "That was not my salary": don't ask about this payment again. */
 export const notPay = (book, id) => [{doc: 'settings', id: 'notPay', value: {...book.notPay, [id]: true}}];
+
+// ---------- Starting without a statement ----------
+
+/** "This is on my account now." Say it again whenever the app and your account don't agree. */
+export const saveStart = (book, amount) => [{doc: 'settings', id: 'start',
+    value: {amount, date: book.today, order: nextOrder(book.rows), since: book.start?.since ?? book.today}}];
+
+/** What you get every payday, until the app has seen a real one. */
+export const saveSalary = amount => [{doc: 'income', id: 'salary', value: {category: 'Salary', amount, order: 0}}];
+
+/**
+ * Your first statement also knows the paydays from before you began. The app only looks for them
+ * itself as long as your own list has none that has been.
+ */
+export function earlierPaydays(docs, book, changes) {
+    const first = book.paydays.find(date => date <= book.today);
+    if (book.hasStatement || !first) return [];
+    const found = detectPaydays(makeBook(applied(docs, changes), book.today)).filter(date => date < addDays(first, -20));
+    return found.length ? [savePaydays([...found, ...book.paydays])] : [];
+}
 
 // ---------- The plan: budgets, bills, income and savings ----------
 

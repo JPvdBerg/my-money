@@ -31,6 +31,10 @@ export const KNOWN_SHOPS = {
     [SAVINGS]: ['SAVINGS', 'SAVING'],
 };
 
+/** To choose from as long as you have few categories of your own. */
+export const STARTERS = ['Groceries', 'Fuel', 'Food', 'Airtime', 'Entertainment', 'Shopping', 'Transport', 'Health', 'Home'];
+export const STARTER_BILLS = ['Rent', 'Medical aid', 'Car', 'Insurance', 'Wifi', 'Phone', 'Subscriptions'];
+
 const KNOWN_RULES = Object.entries(KNOWN_SHOPS)
     .flatMap(([category, keywords]) => keywords.map(keyword => ({keyword, category, amount: null, margin: null})));
 

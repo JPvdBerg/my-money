@@ -30,8 +30,12 @@ export function makeBook(docs, today) {
     }
     rows.sort((a, b) => a.date !== b.date ? (a.date < b.date ? 1 : -1) : b.order - a.order || (a.id < b.id ? 1 : -1));
 
+    const hasStatement = rows.some(row => !row.typed);
     const book = {
-        today, rules, rows, leftOut,
+        today, rules, rows, leftOut, hasStatement,
+        // What you said you had when you began without a statement: {date, amount, order, since}.
+        // As soon as there is a statement, that knows better.
+        start: hasStatement ? null : docs.settings?.start ?? null,
         budgets: inOrder('budgets'),
         // Whether a payment counts as income or spending. Money that is not yours does not,
         // and neither does moving your own money to savings. Both do change your balance.
@@ -112,22 +116,23 @@ function knownPaydays(book, saved) {
  *
  * Each one is {start, end, known}. The end is the next payday, and is not part of it. known
  * is false if your list has no next payday: then we count on a month. The first one can be cut:
- * then your statement starts somewhere in the middle of it.
+ * then your statement, or you, started somewhere in the middle of it.
  */
 function payPeriods(book) {
     const {today, paydays} = book;
     const begun = paydays.filter(date => date <= today);
     const next = paydays.find(date => date > today);
 
-    const oldest = book.rows.at(-1)?.date;
+    const oldest = [book.rows.at(-1)?.date, book.start?.since].filter(Boolean).sort()[0];
     const cut = !begun.length || (oldest && oldest < begun[0]);
     if (cut) {
         // What came before the first payday we know of. Not a whole stretch, but not nothing.
-        begun.unshift(oldest && oldest < today ? oldest : monthOf(today) + '-01');
+        begun.unshift(oldest && (oldest < today || book.start) ? oldest : monthOf(today) + '-01');
     }
     return begun.map((start, i) => {
-        if (i < begun.length - 1) return {start, end: begun[i + 1], known: true, ...(cut && i === 0 ? {cut} : {})};
-        return next ? {start, end: next, known: true} : {start, end: aMonthLater(start, today), known: false};
+        const part = cut && i === 0 ? {cut} : {};
+        if (i < begun.length - 1) return {start, end: begun[i + 1], known: true, ...part};
+        return next ? {start, end: next, known: true, ...part} : {start, end: aMonthLater(start, today), known: false, ...part};
     });
 }
 
@@ -148,12 +153,12 @@ export function dayIn(month, day) {
     return month + '-' + String(Math.min(day, lengthOfMonth(month))).padStart(2, '0');
 }
 
-/** The biggest amount in of every month is taken to be the salary. Oldest first. */
+/** The biggest amount in of every month on the statement is taken to be the salary. Oldest first. */
 export function detectPaydays(book) {
     const biggest = {};
     for (const row of book.rows) {
         const month = monthOf(row.date);
-        if (row.amount > 0 && book.counts(row) && !(biggest[month]?.amount > row.amount)) biggest[month] = row;
+        if (!row.typed && row.amount > 0 && book.counts(row) && !(biggest[month]?.amount > row.amount)) biggest[month] = row;
     }
     return Object.values(biggest).map(row => row.date).sort();
 }
@@ -174,8 +179,9 @@ function salaryIn(book, pay) {
 
 /** True from payday until the salary shows up, from the bank or typed in by you. */
 export function isWaitingForPay(book) {
-    const usual = lastSalary(book);
-    return Boolean(usual) && !book.rows.some(row => row.amount >= usual.amount * GUESS_FROM && book.counts(row)
+    // Before your first salary in the app we go by what you said you get.
+    const usual = lastSalary(book)?.amount ?? (book.pay.cut ? 0 : book.incomes.find(income => income.id === 'salary')?.amount);
+    return Boolean(usual) && !book.rows.some(row => row.amount >= usual * GUESS_FROM && book.counts(row)
         && row.date >= addDays(book.pay.start, -3));
 }
 

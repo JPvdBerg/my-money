@@ -519,15 +519,16 @@ function use(newStore) {
     }, error => {
         console.error(error);
         show(html`<section class="empty"><h1>This account can't open it</h1><p>${error.code === 'permission-denied'
-            ? 'The database only lets its owner in. Sign in with that account.' : 'The database did not answer. Try again in a moment.'}</p>
+            ? 'This account has no access. Ask whoever runs the app, or sign in with another one.' : 'The database did not answer. Try again in a moment.'}</p>
             <button type="button" data-do="leave">Sign out</button></section>`);
     });
 }
 
 function askToSignIn(cloud) {
     document.body.classList.add('signed-out');
-    show(html`<section class="empty">${logo}<h1>Vasbyt</h1><p>Sign in to see the same numbers on every device.</p>
-        <button type="button" id="sign-in">Sign in with Google</button><p class="mistake" role="alert" hidden></p></section>`);
+    show(html`<section class="empty">${logo}<h1>Vasbyt</h1><p>What you have left until payday, the same on every device.</p>
+        <button type="button" id="sign-in">Sign in with Google</button><p class="mistake" role="alert" hidden></p>
+        <p class="muted">Other people who use the app can't see your numbers. Whoever runs it can, in the database.</p></section>`);
     document.getElementById('sign-in').onclick = () => cloud.signIn().catch(error => {
         if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(error.code)) return;
         const box = main.querySelector('.mistake');
