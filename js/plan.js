@@ -91,10 +91,33 @@ export const isPlannedFor = (record, day) => day in (record.once ?? {}) || day i
 const exists = (record, pay) => record.only ? isIn(pay, record.only)
     : (!record.begins || record.begins < pay.end) && (!record.ends || record.ends > pay.start);
 
-/** The records that count in one stretch. A budget made only for it goes before the usual one. */
+/**
+ * The records that count in one stretch: never two with the same name, or your money would be
+ * promised twice. One made only for this stretch goes first, and then the one that started
+ * last. So a budget you planned for a payday takes over by itself when that day comes.
+ */
 export function activeIn(records, pay) {
     const active = records.filter(record => exists(record, pay));
-    return active.filter(record => record.only || !active.some(other => other.only && same(other.category, record.category)));
+    return active.filter(record => !active.some(other => other !== record && same(other.category, record.category) && goesBefore(other, record)));
+}
+function goesBefore(a, b) {
+    if (Boolean(a.only) !== Boolean(b.only)) return Boolean(a.only);
+    const [from, other] = [a.begins ?? '', b.begins ?? ''];
+    return from !== other ? from > other : a.order !== b.order ? a.order > b.order : a.id > b.id;
+}
+
+/** The one of this name that you planned for a later payday, if there is none yet in this stretch. */
+export function plannedLater(records, category, pay) {
+    if (activeIn(records, pay).some(record => !record.only && same(record.category, category))) return null;
+    return records.filter(record => !record.only && same(record.category, category) && record.begins >= pay.end)
+        .sort((a, b) => a.begins < b.begins ? -1 : 1)[0] ?? null;
+}
+
+/** That one, but from this payday on. What you planned for later stays as you planned it. */
+export function withEarlierStart(record, pay, amount) {
+    const planned = usualOn(record, record.begins);
+    return {...record, begins: pay.start, amount, perDay: record.perDay ? amount : null,
+        later: {...record.later, ...(planned === amount ? {} : {[record.begins]: planned})}};
 }
 export const budgetsFor = (book, pay) => activeIn(book.budgets, pay);
 export const incomesFor = (book, pay) => activeIn(book.incomes, pay);

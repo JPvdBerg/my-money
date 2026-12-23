@@ -247,7 +247,7 @@ export function spending(c) {
     const pay = findPay(book, params.pay);
     const data = spendingIn(book, pay);
     const left = data.moneyIn - data.moneyOut - data.saved;
-    const bills = sum(data.categories.filter(item => isBill(book, item.category)), item => item.spent);
+    const bills = sum(data.categories.filter(item => isBill(book, item.category, pay)), item => item.spent);
     const to = page => link(page, {pay: pay.start});
     const count = book.rows.filter(row => isIn(pay, row.date)).length;
     return html`${stepper(book, pay, 'spending')}<h1 class="hidden">Spending</h1>
@@ -268,7 +268,7 @@ export function spending(c) {
         </div></div>`;
 }
 
-const isBill = (book, category) => book.budgets.some(b => b.fixed && same(b.category, category));
+const isBill = (book, category, pay) => budgetsFor(book, pay).some(b => b.fixed && same(b.category, category));
 
 /** Categories with a bar behind each, so you see at once which one is big. */
 const categoryRows = (categories, pay, count) => categories.length ? html`<div class="brief">${fold(categories.map(item => html`<a class="line stacked" href="${toCategory(item.category, pay)}">
@@ -295,7 +295,7 @@ export const others = c => spentOn(c, 'others', 'The rest', 'spent', false);
 
 function spentOn({book, params}, page, name, word, wanted) {
     const pay = findPay(book, params.pay);
-    const of = one => spendingIn(book, one).categories.filter(item => isBill(book, item.category) === wanted);
+    const of = one => spendingIn(book, one).categories.filter(item => isBill(book, item.category, one) === wanted);
     const categories = of(pay);
     return part({pay, book, page, name, word, total: sum(categories, item => item.spent), list: section('Where it went', categoryRows(categories, pay, 8)),
         history: spendingIn(book, pay).history.map(h => ({pay: h.pay, values: [sum(of(h.pay), item => item.spent)]}))});
@@ -421,6 +421,8 @@ export function budget(c) {
     return html`${stepper(book, pay, 'budget')}<h1 class="hidden">Budget</h1>
         ${current ? html`${freeOrShort(c)}
             <p class="until">${standingAt(c).note ? standingAt(c).note : now.free < 0 ? 'Lower a budget, or leave one out' : 'after your bills and budgets'}</p>${claims(now)}`
+        : pay === book.pay ? html`${headline(whole(now.balance + now.added), 'on hand')}
+            <p class="until">Without your new salary. That is not in yet.</p><div class="buttons"><button type="button" data-open="entry" data-kind="payday">I was paid</button></div>`
         : html`${headline(rest < 0 ? shortBy(rest) : whole(rest), rest < 0 ? 'over' : 'not planned', rest < 0 ? 'over' : 'yours')}
             <p class="until">${rest < 0 ? 'planned and spent more than came in' : 'left after the plan'}</p>
             ${moneyBar({open: html`data-open="working" data-pay="${pay.start}"`, total: {name: 'Came in', amount: data.moneyIn}, parts: [

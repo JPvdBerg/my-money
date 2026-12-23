@@ -8,7 +8,7 @@
 import {daysBetween, monthOf} from './dates.js';
 import {existingSpelling, isMonth, lastSalary, nextOrder, makeBook} from './book.js';
 import {categorise, normalise, same, UNSORTED} from './rules.js';
-import {activeIn, isPlannedFor, kindOf, thisTime, withAmountFrom, withPaydayMoved, withThisTime} from './plan.js';
+import {activeIn, isPlannedFor, kindOf, plannedLater, thisTime, withAmountFrom, withEarlierStart, withPaydayMoved, withThisTime} from './plan.js';
 
 const CLOSE_BY = 10; // days
 
@@ -138,6 +138,9 @@ export function saveBudget(book, filledIn, pay = book.pay) {
         begins: old ? old.begins ?? null : filledIn.only ? null : pay.start, ends: null, only: filledIn.only ? old?.only ?? pay.start : null,
         order: old?.order ?? nextOrder(records),
     };
+    // You planned the same one for later: then it starts now, and stays one.
+    const ahead = !old && !filledIn.only ? plannedLater(records, category, pay) : null;
+    if (ahead && kindOf(ahead) === filledIn.kind) return saveRecord(book, type, {...withEarlierStart(ahead, pay, filledIn.amount), ...about});
     // R500 per payday means something else per day, so another kind starts from scratch.
     const {from, skip} = old ? thisTime(old, pay, filledIn.due) : {};
     const record = old && kindOf(old) === filledIn.kind ? withAmountFrom({...withThisTime(old, pay, filledIn.due ?? null, {from, skip}), ...about, only: fresh.only}, pay, filledIn.amount) : {...fresh, ...about};

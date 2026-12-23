@@ -175,7 +175,7 @@ export const recordsOf = (book, type) => type === 'income' ? book.incomes : type
  */
 export function timesOf(book, type, record) {
     if (record.only) return [];
-    const pays = [book.pay, ...book.coming.slice(0, PLAN_AHEAD - 1)].filter(pay => activeIn([record], pay).length
+    const pays = [book.pay, ...book.coming.slice(0, PLAN_AHEAD - 1)].filter(pay => activeIn(recordsOf(book, type), pay).some(other => other.id === record.id)
         && (type !== 'income' || pay !== book.pay || !book.coming.length));
     if (!(record.fixed && record.dueDay)) return pays.map(pay => ({type, record, pay, due: null, key: pay.start, label: untilOf(book, pay)}));
     const open = billsIn(book, book.pay).filter(bill => bill.budget.id === record.id && !bill.paid).map(bill => ({pay: book.pay, due: bill.due}));
@@ -392,7 +392,7 @@ export function noSpendDays(book, pay = book.pay) {
     // about the days before it.
     const news = book.rows.find(row => !row.typed)?.date ?? '';
     const bought = new Set(book.rows.filter(row => isOut(row) && book.counts(row) && row.category !== 'Bank fees'
-        && !book.budgets.some(b => b.fixed && same(b.category, row.category))).map(row => row.date));
+        && !budgetsFor(book, pay).some(b => b.fixed && same(b.category, row.category))).map(row => row.date));
     const days = [];
     // Today is not over.
     for (let date = pay.start; date < pay.end && date < book.today && date <= news; date = addDays(date, 1)) {

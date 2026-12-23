@@ -62,3 +62,11 @@ test('every page and drawer can be drawn, with and without data', () => {
         }
     }
 });
+
+test('on payday, before the salary is in, nothing says that you are over', () => {
+    const {docs} = example();
+    const page = today => { const book = makeBook(docs, today); return String(budget({docs, book, now: forecast(book), params: {}, view: 0, store: {name: null}})); };
+    assert.match(page('2030-06-25'), /not in yet[^]*I was paid/);
+    assert.doesNotMatch(page('2030-06-25'), /more than came in/);
+    assert.doesNotMatch(page('2030-06-03'), /not in yet/);
+});

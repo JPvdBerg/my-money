@@ -184,3 +184,71 @@ test('adding a budget starts with your categories, and what you spent before cou
     app.do(book => saveBudget(book, {category: 'fun', kind: 'everyday', amount: R(2000)}));
     assert.deepEqual([app.line('Fun').spent, app.line('Fun').limit], [R(250), R(2000)]);
 });
+
+// ---------- One budget, never two ----------
+
+const FUN = {category: 'Fun', kind: 'everyday', amount: R(2000)};
+const now = book => book.pay, next = book => book.coming[0];
+const add = (app, pay, more = {}) => app.do(book => saveBudget(book, {...FUN, ...more}, pay(book)));
+/** What Fun is in this stretch and the two after it. */
+const funs = app => [undefined, NEXT, LAST].map(day => { const book = app.on(day); const found = budgetsIn(book, book.pay).everyday.filter(line => line.budget.category.toLowerCase() === 'fun');
+    assert.ok(found.length < 2, 'twice on ' + book.today); return found[0] ? found[0].limit / 100 : null; });
+
+test('a budget planned for later is not there yet, and becomes the current one on payday', () => {
+    const app = start(), {free} = forecast(app.on());
+    add(app, next);
+    assert.deepEqual(funs(app), [null, 2000, 2000]);
+    assert.equal(forecast(app.on()).free, free); // it takes nothing from you today
+    const rolled = app.on('2030-06-25');
+    assert.ok(budgetsIn(rolled, rolled.pay).everyday.some(line => line.budget.category === 'Fun'));
+    assert.deepEqual(changesIn(rolled), []); // nothing left to announce
+});
+
+test('the same one again for now: it starts now, and it stays one', () => {
+    const app = start();
+    add(app, next);
+    const undo = add(app, now, {category: 'fun'});
+    assert.deepEqual(funs(app), [2000, 2000, 2000]);
+    assert.equal(app.on().budgets.filter(b => b.category === 'Fun').length, 1);
+    assert.deepEqual(changesIn(app.on()), []); // the same amount, so nothing changes
+    undo();
+    assert.deepEqual(funs(app), [null, 2000, 2000]);
+    add(app, now, {amount: R(500)}); // another amount: what you planned stays
+    assert.deepEqual(funs(app), [500, 2000, 2000]);
+    assert.equal(app.on().budgets.filter(b => b.category === 'Fun').length, 1);
+});
+
+test('only for now, or another kind, next to one that was planned', () => {
+    const app = start();
+    add(app, next);
+    const undo = add(app, now, {amount: R(300), only: true});
+    assert.deepEqual(funs(app), [300, 2000, 2000]);
+    undo();
+    add(app, now, {kind: 'daily', amount: R(10)});
+    assert.deepEqual(funs(app), [320, 2000, 2000]); // R10 a day for 32 days
+    app.do(book => undoFrom(book, 'budget', book.budgets.find(b => b.begins === '2030-06-25'), next(book)));
+    assert.deepEqual(funs(app), [320, 300, 310]); // the plan is off, so it stays R10 a day
+});
+
+test('the other way around, and two phones at once', () => {
+    const app = start();
+    add(app, now);
+    add(app, next, {amount: R(1000)});
+    assert.deepEqual(funs(app), [2000, 1000, 1000]);
+    assert.equal(app.on().budgets.filter(b => b.category === 'Fun').length, 1);
+    const twice = start({budgets: [everyday('Fun', 2000), everyday('Fun', 1500), {...everyday('fun', 900), begins: '2030-06-25'}]});
+    assert.deepEqual(funs(twice), [1500, 900, 900]); // saved twice somehow: still counted once
+});
+
+test('stopping it, bringing it back and moving the payday never makes two', () => {
+    const app = start();
+    add(app, now);
+    app.do(book => stopFrom(book, 'budget', app.find('Fun'), next(book)));
+    assert.deepEqual(funs(app), [2000, null, null]);
+    add(app, next, {amount: R(700)});
+    assert.deepEqual(funs(app), [2000, 700, 700]);
+    app.do(book => undoFrom(book, 'budget', book.budgets.find(b => b.ends), next(book)));
+    assert.deepEqual(funs(app), [2000, 700, 700]);
+    app.do(book => savePayday(book, '2030-06-24', '2030-06-25'));
+    assert.deepEqual(funs(app), [2000, 700, 700]);
+});

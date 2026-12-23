@@ -7,7 +7,7 @@ import {addDays, day, daysBetween, shortDay, when} from './dates.js';
 import {billsIn, budgetsIn, DAYS_FOR_THE_BANK, dailyPlan, everydayLine, forecast, planFor, recordsOf, timesOf, usualSpending} from './engine.js';
 import {categoryNames, isWaitingForPay, lastSalary, makeBook, nextOrder} from './book.js';
 import {applied} from './changes.js';
-import {budgetsFor, kindOf, thisTime, usualOn} from './plan.js';
+import {budgetsFor, kindOf, plannedLater, thisTime, usualOn} from './plan.js';
 import {keptFor} from './warnings.js';
 import {paymentLine} from './pages.js';
 import {containsKeyword, findRule, normalise, same, SAVINGS, shortName, suggestKeyword, UNSORTED} from './rules.js';
@@ -191,7 +191,12 @@ export function budgetSheet({book}, {type = 'budget', id, category, kind = 'ever
     if (!record && type === 'budget' && category === undefined) return pickCategory(book, wanted, kind);
     const heading = record?.category ?? (category || null) ?? (type === 'income' ? 'Add income' : kind === 'bill' ? 'Add a bill' : 'Add a budget');
     const title = html`<h1 id="sheet-title">${heading}</h1>`;
-    if (!record) return html`${title}${category && html`<p class="muted">${kind === 'bill' ? 'New bill' : 'New budget'}. Everything in this category counts.</p>`}${fromThenOn(book, {type, pay: wanted, due: null}, kind, category)}`;
+    if (!record) {
+        const ahead = type === 'budget' && category && plannedLater(book.budgets, category, wanted);
+        return html`${title}${ahead ? html`<p class="muted">You planned ${whole(usualOn(ahead, ahead.begins))}${ahead.perDay && ' a day'} from ${shortDay(ahead.begins)}. Save it here and it starts ${wanted === book.pay ? 'now' : 'on ' + shortDay(wanted.start)}. It stays one budget.</p>`
+            : category && html`<p class="muted">${kind === 'bill' ? 'New bill' : 'New budget'}. Everything in this category counts.</p>`}${
+            fromThenOn(book, {type, pay: wanted, due: null, ahead}, ahead ? kindOf(ahead) : kind, category)}`;
+    }
     if (record.ends === from && from) return html`${title}<p>Stops from ${shortDay(from)}.</p><div class="actions"><button type="button" data-do="undo-from" data-type="${type}" data-id="${id}" data-pay="${from}">Keep it</button></div>`;
 
     const times = timesOf(book, type, record);
@@ -225,7 +230,7 @@ function pickCategory(book, pay, kind) {
     const taken = all.filter(item => planned(item.name));
     return html`<h1 id="sheet-title">${kind === 'bill' ? 'Which bill?' : 'A budget for what?'}</h1>
         ${all.some(item => item.usual) && html`<p class="muted">With what you lately spend on it.</p>`}
-        ${all.filter(item => !planned(item.name)).map(({name, usual}) => row(name, usual ? whole(usual) + ' a month' : '', html`data-category="${name}" data-kind="${kind}" data-pay="${pay.start}"`))}
+        ${all.filter(item => !planned(item.name)).map(({name, usual}) => row(name, plannedLater(book.budgets, name, pay) ? 'From ' + shortDay(plannedLater(book.budgets, name, pay).begins) : usual ? whole(usual) + ' a month' : '', html`data-category="${name}" data-kind="${kind}" data-pay="${pay.start}"`))}
         <button type="button" class="line add-row" data-open="budget" data-category="" data-kind="${kind}" data-pay="${pay.start}">Something else</button>
         ${taken.length > 0 && html`<details><summary>Already in your plan (${taken.length})</summary>${taken.map(({name}) => {
             const budget = planned(name);
@@ -251,11 +256,12 @@ function justOnce({type, record, pay, due, key}) {
                 ${any && html`<button type="button" class="quiet" data-do="as-usual" data-type="${type}" data-id="${record.id}" data-key="${key}">Back to usual</button>`}</div></form>`;
 }
 
-function fromThenOn(book, {type, record, pay, due}, kind, category = '') {
+/** @param ahead a budget of this name that you planned for later: then its answers are filled in */
+function fromThenOn(book, {type, record, pay, due, ahead}, kind, category = '') {
     const now = pay === book.pay;
     const name = record?.category ?? category;
     const usual = type === 'budget' ? usualSpending(book).perMonth(name) : null;
-    const amount = record && usualOn(record, pay.start);
+    const amount = record ? usualOn(record, pay.start) : ahead ? usualOn(ahead, ahead.begins) : null;
     const before = record && !now && usualOn(record, addDays(pay.start, -1));
     const seen = [...new Set(book.rows.filter(row => row.amount < 0 && same(row.category, record?.category)).map(row => row.date))].slice(0, 4);
     const nameBox = !record && name ? html`<input type="hidden" name="category" value="${name}">`
@@ -270,9 +276,9 @@ function fromThenOn(book, {type, record, pay, due}, kind, category = '') {
             ${radio('kind', 'everyday', 'Per payday', kind === 'everyday')}
             ${radio('kind', 'daily', 'Per day', kind === 'daily')}
             ${radio('kind', 'bill', 'Bill', kind === 'bill')}</div></fieldset>
-        <label class="only-bill">Day of the month it goes off<span class="line-note">Empty means right after payday.</span><input type="number" name="dueDay" min="1" max="31" inputmode="numeric" value="${record?.dueDay ?? ''}">
+        <label class="only-bill">Day of the month it goes off<span class="line-note">Empty means right after payday.</span><input type="number" name="dueDay" min="1" max="31" inputmode="numeric" value="${(record ?? ahead)?.dueDay ?? ''}">
             ${seen.length > 0 && html`<span class="line-note">Last seen ${seen.map(shortDay).join(', ')}</span>`}</label>`;
-    const small = type === 'budget' && html`<label class="only-everyday">Don't count single buys under (R)<input type="text" inputmode="decimal" name="ignoreUnder" value="${forInput(record?.ignoreUnder)}" autocomplete="off"></label>`;
+    const small = type === 'budget' && html`<label class="only-everyday">Don't count single buys under (R)<input type="text" inputmode="decimal" name="ignoreUnder" value="${forInput((record ?? ahead)?.ignoreUnder)}" autocomplete="off"></label>`;
     const howLong = (!record || record.only) && html`<fieldset><legend>For how long?</legend><div class="chips">
         ${radio('only', 'no', now ? 'Every payday' : 'From ' + shortDay(pay.start) + ' on', !record?.only)}
         ${radio('only', 'yes', now && pay.known ? 'Only until ' + shortDay(pay.end) : now ? 'Only this payday' : 'Only ' + stretch(pay), record?.only)}</div></fieldset>`;

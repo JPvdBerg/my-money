@@ -10,7 +10,7 @@ import {earliestEntry} from './drawers.js';
 import {afterEntry} from './voice.js';
 import {isIn, makeBook} from './book.js';
 import {recordsOf, timesOf} from './engine.js';
-import {thisTime} from './plan.js';
+import {plannedLater, thisTime} from './plan.js';
 
 const mistake = text => ({mistake: text});
 const findTime = (book, type, id, key) => timesOf(book, type, recordsOf(book, type).find(record => record.id === id)).find(time => time.key === key);
@@ -88,6 +88,8 @@ export const FORMS = {
         if (form.get('ignoreUnder')?.trim() && ignoreUnder === null) return mistake('"Don\'t count" must be an amount, or empty.');
         if (dueDay !== null && !(Number.isInteger(dueDay) && dueDay >= 1 && dueDay <= 31)) return mistake('The day must be between 1 and 31.');
         const filledIn = {type, id: form.get('id'), category, kind, amount, dueDay, ignoreUnder: ignoreUnder || null, only: form.get('only') === 'yes', due: form.get('due') || null};
+        const ahead = type === 'budget' && !filledIn.id && !filledIn.only && plannedLater(book.budgets, category, pay);
+        if (ahead) return {changes: change.saveBudget(book, filledIn, pay), message: `${category}: ${whole(amount)}${kind === 'daily' ? ' a day' : ''}. You planned it from ${shortDay(ahead.begins)}, now it starts ${pay === book.pay ? 'right away' : 'on ' + shortDay(pay.start)}.`};
         return {changes: change.saveBudget(book, filledIn, pay), message: `${category}: ${whole(amount)}${kind === 'daily' ? ' a day' : ''}${filledIn.only ? ', just this time' : since}.`};
     },
 
