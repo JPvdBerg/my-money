@@ -97,7 +97,7 @@ A good order to read them: `money.js`, `dates.js`, `book.js`, `engine.js`, `page
 ## How it is designed
 
 - **One number, one sentence.** Every page starts with the answer.
-- **A tap shows, a button edits.** Rows go further in: overview, category, payment. Never deeper.
+- **A tap shows, a button edits.** Rows, bars and figures go further in: overview, category, payment. Never deeper.
 - **Easy to read.** Text has a contrast of at least 7 to 1, in light and dark. A test checks it.
 - **Small when you do it daily, bigger when it is rare.** Adding a payment gets two words. Payday
   gets a new ruler.

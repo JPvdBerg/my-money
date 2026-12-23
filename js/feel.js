@@ -54,7 +54,7 @@ export function shake(box) {
 // every mark, as data-say.
 
 const REACH = 5;           // how far around your finger the marks come up
-const STAY = 1400;         // how long the words stay after you let go, in milliseconds
+const STAY = 4000;         // how long the words stay after you let go: long enough to tap them
 let held = null;           // the ruler your finger is on
 let at = -1;               // the mark it is on
 let resting = null;
@@ -71,6 +71,7 @@ function follow(ruler, x) {
     marks.forEach((mark, i) => mark.style.setProperty('--near', Math.exp(-((i - at) ** 2) / REACH).toFixed(3)));
     const words = ruler.querySelector('.readout');
     words.textContent = marks[at].dataset.say;
+    words.dataset.date = marks[at].dataset.date; // a tap on the words opens that day
     const room = box.width - words.offsetWidth;
     words.style.left = Math.min(room, Math.max(0, at / (marks.length - 1) * box.width - words.offsetWidth / 2)) + 'px';
     if (held) buzz('tick');
@@ -87,7 +88,7 @@ function letGo(ruler, after = 0) {
 }
 
 export function listenToRuler(box) {
-    const rulerOf = event => event.target.closest?.('.ruler');
+    const rulerOf = event => event.target.closest?.('.readout') ? null : event.target.closest?.('.ruler');
     box.addEventListener('pointerdown', event => {
         held = rulerOf(event);
         if (held) follow(held, event.clientX);
@@ -97,7 +98,7 @@ export function listenToRuler(box) {
         if (ruler) follow(ruler, event.clientX);
     });
     box.addEventListener('pointerout', event => {
-        const ruler = rulerOf(event);
+        const ruler = event.target.closest?.('.ruler');
         if (ruler && event.pointerType === 'mouse' && !held && !ruler.contains(event.relatedTarget)) letGo(ruler);
     });
     window.addEventListener('pointerup', () => held && letGo(held, STAY));

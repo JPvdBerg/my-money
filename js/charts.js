@@ -13,9 +13,12 @@ import {daysUntilPay, inAndOut} from './engine.js';
  * One stacked bar and not a gauge or a pie: people compare lengths best, and in a test with
  * users of a pay app it was the picture that made overspending clearest.
  *
- * @param total {name, amount}: what there is to divide
- * @param parts a list of {name, kind, amount}. kind is its colour, see style.css
- * @param open  the drawer that a tap on it opens, if there is one
+ * A tap always leads to what it is made of: either every part has its own address, or a tap
+ * anywhere opens one drawer with all of it.
+ *
+ * @param total {name, amount, href}: what there is to divide
+ * @param parts a list of {name, kind, amount, href}. kind is its colour, see style.css
+ * @param open  attributes for the drawer that a tap anywhere opens
  */
 export function moneyBar({total, parts, open = null}) {
     const have = Math.max(0, total.amount);
@@ -23,16 +26,19 @@ export function moneyBar({total, parts, open = null}) {
     const used = sum(shown, part => part.amount);
     const all = Math.max(have, used) || 1;
     const width = amount => (amount * 100 / all).toFixed(2) + '%';
-    const content = html`<span class="money-bar">${shown.map(({kind, amount}) => html`<i class="${kind}" data-bar="money ${kind}" style="width:${width(amount)}"></i>`)}
+    const content = html`<span class="money-bar">${shown.map(({kind, amount, href}) => open ? html`<i class="${kind}" data-bar="money ${kind}" style="width:${width(amount)}"></i>`
+            : html`<a class="${kind}" href="${href}" tabindex="-1" aria-hidden="true" data-bar="money ${kind}" style="width:${width(amount)}"></a>`)}
             ${have > used && html`<i class="yours" data-bar="money yours" style="width:${width(have - used)}"></i>`}
             ${used > have && html`<b style="width:${width(used - have)}"></b>`}</span>
-        <span class="money-parts"><span><small>${total.name}</small>${whole(total.amount)}</span>
-            ${shown.map(({name, kind, amount}) => html`<span><small><i class="${kind}"></i>${name}</small>${whole(amount)}</span>`)}</span>`;
-    return open ? html`<button type="button" class="money" data-open="${open}" aria-label="How this is worked out">${content}</button>` : html`<div class="money">${content}</div>`;
+        <span class="money-parts">${[total, ...shown].map(({name, kind, amount, href}) => {
+            const text = html`<small>${kind && html`<i class="${kind}"></i>`}${name}</small>${whole(amount)}`;
+            return open ? html`<span>${text}</span>` : html`<a href="${href}">${text}</a>`;
+        })}</span>`;
+    return open ? html`<button type="button" class="money" ${open} aria-label="How this is worked out">${content}</button>` : html`<div class="money">${content}</div>`;
 }
 
 /** What you have, and everything that already has a claim on it. */
-export const claims = now => moneyBar({open: 'working', total: {name: 'You have', amount: now.balance + now.added}, parts: [
+export const claims = now => moneyBar({open: html`data-open="working"`, total: {name: 'You have', amount: now.balance + now.added}, parts: [
     {name: 'Bills', kind: 'bills', amount: now.billsTotal},
     {name: 'Not yours', kind: 'others', amount: now.toPassOn},
     {name: 'Budgets', kind: 'budgets', amount: now.setAside},
@@ -52,11 +58,11 @@ export function ruler(book, now, arriving) {
     let last = -NUMBER_EVERY;
     return html`<div class="ruler ${arriving ? 'arriving' : ''}" aria-hidden="true">
         <div class="ruler-top">${at > 16 && html`<span>${shortDay(book.pay.start)}</span>`}
-            ${at < 80 && html`<span class="now" style="left:clamp(1.3rem, ${at}%, 100% - 1.3rem)">Today</span>`}<span class="end">${shortDay(book.pay.end)}</span><span class="readout"></span></div>
+            ${at < 80 && html`<span class="now" style="left:clamp(1.3rem, ${at}%, 100% - 1.3rem)">Today</span>`}<span class="end">${shortDay(book.pay.end)}</span><button type="button" class="readout" data-open="day" tabindex="-1"></button></div>
         <div class="ticks">${days.map((day, i) => {
             const numbered = day.due && i - last >= NUMBER_EVERY && i < days.length - 1;
             if (numbered) last = i;
-            return html`<i class="${day.when} ${day.due ? 'due' : ''} ${day.payday ? 'payday' : ''}" style="--i:${i}" data-say="${say(book, now, day)}">${numbered && html`<b>${Number(day.date.slice(8))}</b>`}</i>`;
+            return html`<i class="${day.when} ${day.due ? 'due' : ''} ${day.payday ? 'payday' : ''}" style="--i:${i}" data-date="${day.date}" data-say="${say(book, now, day)}">${numbered && html`<b>${Number(day.date.slice(8))}</b>`}</i>`;
         })}</div></div>`;
 }
 
@@ -75,16 +81,22 @@ function say(book, now, {date, when: time}) {
 const short = cents => cents >= 100000 ? 'R' + (cents / 100000).toFixed(cents >= 1000000 ? 0 : 1).replace('.0', '') + 'k' : whole(cents);
 
 /**
- * One or two bars for every stretch between paydays. Tap one to open it.
+ * One or two bars for every stretch between paydays. Tap one to open it. With two bars each
+ * has its own address, and a tap anywhere above or beside a bar counts too.
  * @param history a list of {pay, values}
+ * @param linkTo  gets the payday, and which of the two bars. That is null for the date
  */
 export function bars(history, selected, linkTo, names = null) {
     const most = Math.max(1, ...history.flatMap(h => h.values));
+    if (names) return html`<div class="bars">${history.map(({pay, values}) => html`
+        <div aria-current="${pay === selected ? 'true' : 'false'}"><b>${short(values.at(-1))}</b>
+            <span class="columns two">${values.map((value, i) => html`<a href="${linkTo(pay, i)}" aria-label="${shortDay(pay.start)}, ${names[i]}: ${rand(value)}"><i style="height:${value * 100 / most}%"></i></a>`)}</span>
+            <a class="date" href="${linkTo(pay, null)}" data-replace>${shortDay(pay.start)}</a></div>`)}</div>
+        <p class="key"><i></i>${names[0]} <i></i>${names[1]}</p>`;
     return html`<div class="bars">${history.map(({pay, values}) => html`
-        <a href="${linkTo(pay)}" data-replace aria-current="${pay === selected ? 'true' : 'false'}" aria-label="${shortDay(pay.start)}: ${values.map((value, i) => (names ? names[i] + ' ' : '') + rand(value)).join(', ')}">
-            <b>${short(values.at(-1))}</b><span class="columns ${names ? 'two' : ''}">${values.map(value => html`<i style="height:${value * 100 / most}%"></i>`)}</span>
-            <span>${shortDay(pay.start)}</span></a>`)}</div>
-        ${names && html`<p class="key"><i></i>${names[0]} <i></i>${names[1]}</p>`}`;
+        <a href="${linkTo(pay)}" data-replace aria-current="${pay === selected ? 'true' : 'false'}" aria-label="${shortDay(pay.start)}: ${rand(values[0])}">
+            <b>${short(values[0])}</b><span class="columns"><i style="height:${values[0] * 100 / most}%"></i></span>
+            <span>${shortDay(pay.start)}</span></a>`)}</div>`;
 }
 
 /** What you spent so far next to the daily plan. */

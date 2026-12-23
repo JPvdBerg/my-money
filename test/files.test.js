@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readdir, readFile} from 'node:fs/promises';
 import {html} from '../js/html.js';
-import {home, budget, category, goal, payments, rules, settings, sort, spending, totals} from '../js/pages.js';
+import {home, budget, bills, category, income, others, goal, payments, rules, settings, sort, spending, totals} from '../js/pages.js';
 import {DRAWERS} from '../js/drawers.js';
 import {forecast} from '../js/engine.js';
 import {makeBook} from '../js/book.js';
@@ -39,12 +39,15 @@ test('every page and drawer can be drawn, with and without data', () => {
     const full = example({rows: [...fromBank(1000, PAID, ['2030-06-01', 'WHO KNOWS', -250]), nasty]});
     for (const {docs, today} of [full, {docs: {}, today: '2030-06-03'}, {...full, today: '2030-06-25'}]) {
         const book = makeBook(docs, today);
-        const c = {docs, book, now: forecast(book), params: {}, search: {text: '', all: false, sort: 'new'}, store: {name: null}, fresh: null};
-        const drawn = [home, spending, budget, goal, payments, sort, settings, rules, totals].map(page => String(page(c)));
+        const c = {docs, book, now: forecast(book), params: {}, view: 0, search: {text: '', all: false, sort: 'new'}, store: {name: null}, fresh: null};
+        const drawn = [home, spending, budget, goal, income, bills, others, payments, sort, settings, rules, totals].map(page => String(page(c)));
+        for (const view of [1, 2, 3]) drawn.push(String(home({...c, view})), String(budget({...c, view})));
         const names = ['Nothing at all', ...book.rows.map(r => r.category), ...book.budgets.map(b => b.category)];
         for (const name of names) for (const pay of book.pays) drawn.push(String(category({...c, params: {name, pay: pay.start}})));
         for (const data of [{}, {kind: 'payday'}, {kind: 'save'}]) drawn.push(String(DRAWERS.entry(c, data)));
         for (const name of ['working', 'budget', 'paydays', 'goal', 'import', 'backup']) drawn.push(String(DRAWERS[name](c, {})));
+        for (const pay of book.pays) drawn.push(String(DRAWERS.working(c, {pay: pay.start})));
+        for (const date of [today, '2030-06-01', '2030-06-05', '2030-06-25']) drawn.push(String(DRAWERS.day(c, {date})));
         for (const other of book.rows) drawn.push(String(DRAWERS[other.typed ? 'entry' : 'payment'](c, {id: other.id})));
         for (const b of book.budgets) drawn.push(String(DRAWERS.budget(c, {id: b.id})), String(DRAWERS.entry(c, {bill: b.id, due: ''})));
         for (const text of drawn) {

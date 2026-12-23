@@ -1,4 +1,5 @@
 // What you have, bills, budgets, savings and warnings.
+import {standings} from '../js/pages.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {makeBook} from '../js/book.js';
@@ -173,4 +174,13 @@ test('an empty app does not fall over', () => {
     assert.equal(forecast(book).balance, 0);
     assert.equal(forecast(makeBook({}, '2030-06-03')).perDay, 0);
     assert.deepEqual(warnings(book), []);
+});
+
+test('the top number goes round: to spend, on hand, after bills', () => {
+    const words = now => standings({added: 0, toPassOn: 0, ...now}).map(item => item.word + ' ' + item.amount);
+    assert.deepEqual(words({balance: 900, afterBills: 400, free: -50}), ['to spend -50', 'on hand 900', 'after bills 400']);
+    assert.deepEqual(words({balance: 900, afterBills: 400, free: 400}), ['to spend 400', 'on hand 900']); // no budgets
+    assert.deepEqual(words({balance: 900, afterBills: 900, free: 300}), ['to spend 300', 'on hand 900']);   // all bills paid
+    assert.deepEqual(words({balance: 900, afterBills: 900, free: 900}), ['to spend 900']);
+    assert.deepEqual(words({balance: 700, added: 200, afterBills: 100, free: 0}), ['to spend 0', 'on hand 900', 'after bills 100']);
 });

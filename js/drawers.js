@@ -4,10 +4,11 @@
 import {html} from './html.js';
 import {forInput, payment, rand, shortBy, whole} from './money.js';
 import {addDays, day, monthName, shortDay, when} from './dates.js';
-import {billsIn, DAYS_FOR_THE_BANK, dailyPlan, everydayLine, forecast, isSkipped, usualSpending} from './engine.js';
+import {billsIn, budgetsIn, DAYS_FOR_THE_BANK, dailyPlan, everydayLine, forecast, isSkipped, usualSpending} from './engine.js';
 import {categoryNames, lastSalary, makeBook, nextOrder} from './book.js';
 import {applied} from './changes.js';
 import {keptFor} from './warnings.js';
+import {paymentLine} from './pages.js';
 import {containsKeyword, findRule, normalise, same, SAVINGS, shortName, suggestKeyword, UNSORTED} from './rules.js';
 
 const QUICK_CHOICES = 6;
@@ -235,16 +236,48 @@ export const backupSheet = ({book}) => html`<h1 id="sheet-title">Put a backup ba
 
 // ---------- How the number on Home is worked out ----------
 
-const working = ({book, now}) => html`<h1 id="sheet-title">How this is worked out</h1>
-    <dl class="working">
-        <div><dt>At FNB${now.statementDate && ' on ' + shortDay(now.statementDate)}</dt><dd>${rand(now.balance)}</dd></div>
-        ${now.typed.length > 0 && html`<div><dt>Added by you since</dt><dd>${rand(now.added)}</dd></div>`}
-        ${now.toPay.map(bill => html`<div><dt>${bill.budget.category}${bill.due && ', ' + shortDay(bill.due)}</dt><dd>${rand(-bill.left)}</dd></div>`)}
-        ${now.toPassOn > 0 && html`<div><dt>Received for someone else</dt><dd>${rand(-now.toPassOn)}</dd></div>`}
-        ${now.setAside > 0 && html`<div class="sum"><dt>Until payday</dt><dd>${rand(now.afterBills)}</dd></div>`}
-        ${now.kept.map(item => html`<div><dt>Kept for ${item.category.toLowerCase()}</dt><dd>${rand(-item.left)}</dd></div>`)}
-        <div class="sum"><dt>${now.free < 0 ? 'Short' : 'To spend'}</dt><dd class="${now.free < 0 ? 'over' : ''}">${rand(Math.abs(now.free))}</dd></div></dl>
-    ${now.countedFrom < book.today && html`<p class="muted">Nothing is known after ${day(now.lastKnown, book.today)}, so the days count from there.</p>`}
-    ${now.free < 0 && html`<p>Lower a budget, or leave one out this time.</p><div class="actions"><button type="button" data-go="budget">Open my budgets</button></div>`}`;
+/** A row of the sum. It takes you to what that amount is made of. */
+const step = (name, amount, go) => html`<button type="button" class="line go" data-go="${go}"><span class="line-main">${name}</span><span class="line-amount">${rand(amount)}</span></button>`;
+const total = (name, amount, short = false) => html`<div class="line sum"><span class="line-main">${name}</span><span class="line-amount ${short ? 'over' : ''}">${rand(amount)}</span></div>`;
+const at = (page, params) => page + '?' + new URLSearchParams(params);
 
-export const DRAWERS = {working, entry, payment: paymentSheet, budget: budgetSheet, paydays, goal: goalSheet, import: importSheet, backup: backupSheet};
+function working(c, {pay: start}) {
+    const {book, now} = c;
+    const pay = book.pays.find(other => other.start === start);
+    return html`<h1 id="sheet-title">How this is worked out</h1><div class="working">${pay && pay !== book.pay ? workedBefore(book, pay) : html`
+        ${step('At FNB' + (now.statementDate ? ' on ' + shortDay(now.statementDate) : ''), now.balance, 'payments')}
+        ${now.typed.length > 0 && step('Added by you since', now.added, 'payments')}
+        ${now.toPay.map(bill => step(bill.budget.category + (bill.due ? ', ' + shortDay(bill.due) : ''), -bill.left, at('category', {name: bill.budget.category})))}
+        ${now.toPassOn > 0 && step('Received for someone else', -now.toPassOn, 'totals')}
+        ${now.setAside > 0 && total('Until payday', now.afterBills)}
+        ${now.kept.map(item => step('Kept for ' + item.category.toLowerCase(), -item.left, at('category', {name: item.category})))}
+        ${total(now.free < 0 ? 'Short' : 'To spend', Math.abs(now.free), now.free < 0)}`}</div>
+    ${!pay && now.countedFrom < book.today && html`<p class="muted">Nothing is known after ${day(now.lastKnown, book.today)}, so the days count from there.</p>`}
+    ${!pay && now.free < 0 && html`<p>Lower a budget, or leave one out this time.</p><div class="actions"><button type="button" data-go="budget">Open my budgets</button></div>`}`;
+}
+
+/** The plan of an earlier payday next to what came in. */
+function workedBefore(book, pay) {
+    const {moneyIn, bills, everyday, unbudgeted, saved, unplanned} = budgetsIn(book, pay);
+    const to = name => at('category', {name, pay: pay.start});
+    return html`${step('Came in', moneyIn, at('income', {pay: pay.start}))}
+        ${bills.filter(bill => !bill.skipped).map(bill => step(bill.budget.category, -Math.max(bill.expected, bill.spent), to(bill.budget.category)))}
+        ${everyday.filter(line => !line.skipped).map(line => step(line.budget.category + ', the budget', -line.limit, to(line.budget.category)))}
+        ${unbudgeted.map(item => step(item.category, -item.spent, to(item.category)))}
+        ${saved !== 0 && step(SAVINGS, -saved, 'goal')}
+        ${total(unplanned < 0 ? 'Over' : 'Not planned', Math.abs(unplanned), unplanned < 0)}`;
+}
+
+// ---------- One day on the ruler ----------
+
+function oneDay(c, {date}) {
+    const {book, now} = c;
+    const rows = book.rows.filter(row => row.date === date);
+    const due = now.toPay.filter(bill => bill.due === date || (date === book.today && bill.due && bill.due < date));
+    return html`<h1 id="sheet-title">${date === book.pay.end ? 'Payday, ' : ''}${day(date, book.today)}</h1><div class="working">
+        ${due.map(bill => step(bill.budget.category + (bill.due < book.today ? ', late' : ' goes off'), bill.left, at('category', {name: bill.budget.category})))}</div>
+        ${rows.map(row => paymentLine(c, row, row.category === UNSORTED ? 'To sort' : row.category))}
+        ${!due.length && !rows.length && html`<p class="muted">${date > book.today ? 'Nothing planned.' : 'Nothing on this day.'}</p>`}`;
+}
+
+export const DRAWERS = {working, day: oneDay, entry, payment: paymentSheet, budget: budgetSheet, paydays, goal: goalSheet, import: importSheet, backup: backupSheet};

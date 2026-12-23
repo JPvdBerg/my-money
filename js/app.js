@@ -18,12 +18,12 @@ import {BUTTONS, FORMS, readEntry} from './forms.js';
 import {buzz, changeText, listenToRuler, shake, slideIn, watchBars} from './feel.js';
 import * as pages from './pages.js';
 
-const {home, spending, budget, goal, category, payments, sort, settings, rules, totals} = pages;
-const PAGES = {home, spending, budget, goal, category, payments, sort, settings, rules, totals};
-const TITLES = {home: 'Home', spending: 'Spending', budget: 'Budget', goal: 'Goal', category: 'Category', payments: 'Payments',
+const {home, spending, budget, goal, income, bills, others, category, payments, sort, settings, rules, totals} = pages;
+const PAGES = {home, spending, budget, goal, income, bills, others, category, payments, sort, settings, rules, totals};
+const TITLES = {home: 'Home', spending: 'Spending', budget: 'Budget', goal: 'Goal', income: 'Came in', bills: 'Bills', others: 'The rest', category: 'Category', payments: 'Payments',
     sort: 'To sort', settings: 'Settings', rules: 'Rules', totals: 'What counts'};
 // The pages further in, and where they belong if you open one straight from its address.
-const PARENTS = {category: 'spending', payments: 'spending', sort: 'home', settings: 'home', rules: 'settings', totals: 'settings'};
+const PARENTS = {income: 'spending', bills: 'spending', others: 'spending', category: 'spending', payments: 'spending', sort: 'home', settings: 'home', rules: 'settings', totals: 'settings'};
 
 const main = document.querySelector('main');
 const drawer = document.getElementById('drawer');
@@ -35,6 +35,7 @@ let docs = null;
 let context = null;           // what every page and drawer gets, see refresh()
 let open = null;              // the drawer that is open: {name, data}
 let fresh = null;             // the payment you just added, to light it up
+let view = 0;                 // which of the three numbers the top shows, see standings() in pages.js
 let arriving = true;          // the ruler on Home only fills in once
 const search = {text: '', all: false, sort: 'new'};
 
@@ -42,7 +43,7 @@ const search = {text: '', all: false, sort: 'new'};
 
 function refresh() {
     const book = makeBook(docs, today());
-    context = {docs, book, now: forecast(book), params: context?.params ?? {}, search, store, fresh, arriving, theme: window.theme.choice()};
+    context = {docs, book, now: forecast(book), params: context?.params ?? {}, search, store, fresh, view, arriving, theme: window.theme.choice()};
 }
 
 function route() {
@@ -104,6 +105,7 @@ function go() {
     }
     const from = here;
     here = history.state;
+    view = 0; // a page always opens with the number that counts
     draw();
     bringBack(places.get(here.id));
     slideIn(main, wayFrom(from));
@@ -397,6 +399,13 @@ document.addEventListener('click', async event => {
             redraw();
             slideIn(main, Math.sign(shownPay() > was ? 1 : shownPay() < was ? -1 : 0));
         }
+        return;
+    }
+    if (event.target.closest('[data-view]')) {
+        view++;
+        buzz('tick');
+        redraw();
+        main.querySelector('[data-view]').focus({preventScroll: true});
         return;
     }
     const button = event.target.closest('[data-open], [data-do], [data-go]');

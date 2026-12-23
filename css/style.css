@@ -79,6 +79,10 @@ svg { width: 1.4rem; height: 1.4rem; flex: none; fill: none; stroke: currentColo
 .figure em { font-size: 1.125rem; font-weight: 600; font-style: normal; letter-spacing: 0; color: var(--muted); }
 .figure .yours { color: var(--accent); }
 .figure .over { color: var(--over); }
+button.figure { display: block; width: 100%; min-height: 0; padding: 0; background: none; border: 0; color: var(--text); text-align: left; }
+.dots { display: inline-flex; gap: 0.3rem; margin-left: 0.6rem; vertical-align: 0.15em; }
+.dots i { width: 0.4rem; height: 0.4rem; border: 1.5px solid var(--edge); border-radius: 50%; }
+.dots .on { background: var(--text); border-color: var(--text); }
 .until { display: flex; flex-wrap: wrap; gap: 0 0.9rem; color: var(--muted); margin: 0; }
 .until strong { margin-right: -0.6rem; }
 .dateline { margin: 0.25rem 0 -0.35rem; color: var(--muted); }
@@ -237,7 +241,7 @@ th { color: var(--muted); font-weight: 400; font-size: 0.9375rem; }
 /* Your money, cut into what it is for */
 button.money, .money { display: block; width: 100%; min-height: 0; margin: 1.25rem 0 0; padding: 0; background: none; border-radius: 6px; color: inherit; font-weight: 400; text-align: left; }
 .money-bar { position: relative; display: flex; gap: 2px; height: 1.75rem; border-radius: 6px; overflow: hidden; }
-.money-bar i { flex: 0 1 auto; min-width: 3px; }
+.money-bar > :not(b) { flex: 0 1 auto; min-width: 3px; }
 .money-bar b { position: absolute; inset: 0 0 0 auto; border-left: 2px solid var(--page); background: repeating-linear-gradient(135deg, var(--over) 0 4px, var(--page) 4px 7px); }
 .money .bills { background: var(--text); }
 .money .others { box-shadow: inset 0 0 0 2px var(--edge); }
@@ -245,7 +249,11 @@ button.money, .money { display: block; width: 100%; min-height: 0; margin: 1.25r
 .money .budgets { background: var(--tick); }
 .money .yours { background: var(--accent); }
 .money-parts { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-top: 0.7rem; font-weight: 600; font-variant-numeric: tabular-nums; }
-.money-parts > span { display: grid; }
+.money-parts > * { display: grid; color: inherit; text-decoration: none; }
+/* A part with its own address has its own arrow, and room around it for your finger */
+.money-parts > a { position: relative; }
+.money-parts > a::before { content: ""; position: absolute; inset: -0.5rem -0.35rem; }
+.money-parts > a small::after { content: ""; width: 0.35rem; height: 0.35rem; border: solid var(--edge); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
 .money-parts small { display: flex; align-items: center; gap: 0.35rem; font-size: 0.875rem; font-weight: 400; color: var(--muted); }
 .money-parts i { width: 0.6rem; height: 0.6rem; border-radius: 2px; }
 
@@ -254,9 +262,10 @@ button.money, .money { display: block; width: 100%; min-height: 0; margin: 1.25r
 .ruler-top { position: relative; display: flex; justify-content: space-between; height: 1.65rem; font-size: 0.875rem; color: var(--muted); }
 .ruler-top .end { margin-left: auto; }
 .ruler-top .now { position: absolute; transform: translateX(-50%); color: var(--accent); font-weight: 600; }
-.readout { position: absolute; left: 0; color: var(--text); font-weight: 600; white-space: nowrap; opacity: 0; }
+button.readout { position: absolute; left: 0; top: -0.6rem; min-height: 2.5rem; padding: 0; background: none; border: 0; color: var(--text); font-size: inherit; font-weight: 600; white-space: nowrap; opacity: 0; visibility: hidden; }
+.readout::after { content: ""; width: 0.4rem; height: 0.4rem; border: solid var(--edge); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
 .held .ruler-top > :not(.readout) { opacity: 0; }
-.held .readout { opacity: 1; }
+.held button.readout { opacity: 1; visibility: visible; }
 .ticks { display: flex; justify-content: space-between; height: 3.3rem; padding-top: 0.4rem; }
 .ticks i { position: relative; width: 2.5px; height: 0.75rem; --colour: var(--tick); }
 /* The mark itself. --near goes from 0 to 1 as your finger comes closer, and it grows up from its foot. */
@@ -269,15 +278,20 @@ button.money, .money { display: block; width: 100%; min-height: 0; margin: 1.25r
 .ticks b { position: absolute; top: 1.5rem; left: 50%; transform: translateX(-50%); font: 500 0.875rem/1.2 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 
 .bars { display: flex; margin-top: 0.75rem; }
-.bars a { flex: 1; max-width: 4.5rem; min-width: 0; text-align: center; text-decoration: none; font-size: 0.875rem; color: var(--muted); white-space: nowrap; }
+.bars > * { flex: 1; max-width: 4.5rem; min-width: 0; text-align: center; text-decoration: none; font-size: 0.875rem; color: var(--muted); white-space: nowrap; }
 .bars b { font-weight: 500; }
 .columns { display: flex; align-items: flex-end; justify-content: center; gap: 3px; height: 7rem; margin: 0.25rem 0 0.4rem; border-bottom: 1px solid var(--line); }
 .columns i { width: 1.4rem; min-height: 1px; border-radius: 2px 2px 0 0; background: var(--tick); }
+.columns.two { gap: 0; }
+/* The whole half is the button, not only the thin bar in it */
+.columns.two a { flex: 1; display: flex; align-items: flex-end; justify-content: flex-end; height: 100%; padding: 0 1.5px; }
+.columns.two a + a { justify-content: flex-start; }
 .columns.two i { width: 0.8rem; }
-.columns.two i:first-child { background: none; border: 1.5px solid var(--tick); border-bottom: 0; }
-.bars a[aria-current=true] { color: var(--text); }
-.bars a[aria-current=true] i { background: var(--accent); }
-.bars a[aria-current=true] .two i:first-child { background: none; border-color: var(--accent); }
+.bars .date { display: block; padding: 0.25rem 0 0.6rem; margin-top: -0.25rem; color: inherit; text-decoration: none; }
+.columns.two a:first-child i { background: none; border: 1.5px solid var(--tick); border-bottom: 0; }
+.bars [aria-current=true] { color: var(--text); }
+.bars [aria-current=true] i { background: var(--accent); }
+.bars [aria-current=true] .two a:first-child i { background: none; border-color: var(--accent); }
 .key { font-size: 0.875rem; color: var(--muted); margin: 0.6rem 0 0; }
 .key i { display: inline-block; width: 0.65rem; height: 0.65rem; margin: 0 0.35rem 0 0; border: 1.5px solid var(--edge); border-radius: 2px; }
 .key i + i { background: var(--edge); margin-left: 0.9rem; }
@@ -291,12 +305,12 @@ button.money, .money { display: block; width: 100%; min-height: 0; margin: 1.25r
 
 /* ---------- 7. Pages ---------- */
 .working { margin: 0.75rem 0; }
-.working div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.3rem 0; }
-.working dt { color: var(--muted); }
-.working dd { margin: 0; white-space: nowrap; }
-.working .sum { border-top: 1px solid var(--line); margin-bottom: 0.4rem; }
-.working .sum dt { color: var(--text); }
-.working .sum dd { font-weight: 650; }
+.working .line { min-height: 2.75rem; padding: 0.4rem 0; border: 0; }
+.working .line-main { color: var(--muted); }
+.working .sum { border-top: 1px solid var(--line); padding-right: 1.35rem; font-weight: 650; }
+.working .sum .line-main { color: var(--text); }
+.working .over { color: var(--over); }
+.working:empty { display: none; }
 
 .warnings { list-style: none; margin: 1.25rem 0 0; padding: 0; display: grid; gap: 0.75rem; }
 .warnings li { display: flex; gap: 0.7rem; }
@@ -399,6 +413,8 @@ a, button, label, summary { -webkit-tap-highlight-color: transparent; touch-acti
     button:not(.line, .link, .tick-box, .tool):hover { filter: brightness(1.07); }
     .tick-box:enabled:hover { border-color: var(--accent); }
     .step:hover, .tool:hover { color: var(--accent); }
+    .columns.two a:hover i, .bars > a:hover i { filter: brightness(0.8); }
+    .money-parts > a:hover { color: var(--accent); }
 }
 @media (prefers-reduced-motion: reduce) { .going { display: none; } }
 @media (prefers-reduced-motion: no-preference) {
