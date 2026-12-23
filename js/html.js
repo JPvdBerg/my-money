@@ -1,0 +1,34 @@
+// html`<b>${name}</b>` makes a piece of page. Everything you put in with ${} is made safe
+// first, so a shop called "<script>" stays a name and never becomes code.
+
+class Html {
+    constructor(text) {
+        this.text = text;
+    }
+    toString() {
+        return this.text;
+    }
+}
+
+const SAFE = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'};
+
+function write(value) {
+    if (value === null || value === undefined || value === false || value === true) return '';
+    if (value instanceof Html) return value.text;
+    if (Array.isArray(value)) return value.map(write).join('');
+    return String(value).replace(/[&<>"']/g, character => SAFE[character]);
+}
+
+export function html(strings, ...values) {
+    return new Html(strings.reduce((text, string, i) => text + write(values[i - 1]) + string));
+}
+
+/** An icon: only the lines, style.css gives them their colour. */
+export const icon = path => html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
+
+export const ICONS = {
+    back: 'M14.5 5.5 8 12l6.5 6.5',
+    next: 'M9.5 5.5 16 12l-6.5 6.5',
+    tick: 'M5 12.5 10 17l9-10',
+    warning: 'M12 8v5M12 16.4v.1M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17z',
+};

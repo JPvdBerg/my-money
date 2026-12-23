@@ -1,0 +1,10 @@
+# Your own money never goes into this folder's history. The code is public, your data is not.
+*.json
+!package.json
+*.csv
+*.zip
+*.pdf
+*.db
+*.xlsx
+.env*
+node_modules/

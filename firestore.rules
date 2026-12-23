@@ -1,0 +1,14 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Only you, signed in with Google, and only your own folder. Put your own address here
+    // in the Firebase console. Don't put it in this file, because this file is public.
+    match /users/{uid}/data/{document} {
+      allow read, write: if request.auth != null
+        && request.auth.uid == uid
+        && request.auth.token.email == 'YOUR-ADDRESS@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+    // Everything else is closed, because nothing here opens it.
+  }
+}

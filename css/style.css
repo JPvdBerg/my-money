@@ -1,0 +1,419 @@
+/*
+    How the app looks. In this order:
+    1. Colours    2. Basics    3. Menu    4. Buttons and forms    5. Lists
+    6. Charts    7. Pages    8. Drawer and messages    9. Motion
+
+    A few rules keep it calm:
+    - Plain paper. Parts are kept apart by space and a heading, not by boxes.
+    - One colour, for what you can tap and for today. Red only means "too much".
+    - One big number per page. Everything else is normal text.
+
+    Written for a phone first. What is inside @media (min-width: ...) adds to it on wider
+    screens.
+*/
+
+/* ---------- 1. Colours ---------- */
+/*
+    Easy to read comes first. Text has a contrast of at least 7 to 1 with what is behind it, and
+    shapes that mean something at least 3 to 1. test/colours.test.js checks that, so a new
+    colour that is too faint makes a test fail. theme.js decides between light and dark.
+*/
+:root {
+    color-scheme: light;
+    --page: #ffffff;
+    --soft: #f1f4f4;          /* the menu, and what is selected */
+    --sheet: #ffffff;         /* a drawer lies on top of the page */
+    --text: #101414;
+    --muted: #434b4d;         /* small print, still easy to read */
+    --line: #d9dfdf;          /* only keeps rows apart */
+    --edge: #6b7577;          /* the outline of things you can tap or fill in */
+    --tick: #838d8f;          /* days still to come, and the bars of other months */
+    --accent: #085a58;
+    --on-accent: #ffffff;
+    --over: #a01912;
+    --bar: 3.75rem;           /* height of the bottom menu on a phone */
+}
+:root[data-theme=dark] {
+    color-scheme: dark;
+    --page: #121415;
+    --soft: #202425;
+    --sheet: #1b1e1f;
+    --text: #f4f6f6;
+    --muted: #c5cccd;
+    --line: #363c3d;
+    --edge: #939d9f;
+    --tick: #7a8486;
+    --accent: #7dd6cf;
+    --on-accent: #0a1413;
+    --over: #ffa69d;
+}
+
+/* ---------- 2. Basics ---------- */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+    margin: 0; background: var(--page); color: var(--text); overflow-x: clip;
+    font: 1rem/1.45 system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, sans-serif;
+    font-variant-numeric: tabular-nums; /* all digits equally wide, so amounts line up */
+    /* room for the bottom menu, and for the line at the bottom of newer phones */
+    padding-bottom: calc(var(--bar) + env(safe-area-inset-bottom) + 1.5rem);
+}
+main { max-width: 34rem; margin: 0 auto; padding: 0.25rem 1.25rem 1rem; }
+section { margin-top: 2.25rem; }
+main > section:first-child { margin-top: 0; }
+
+h1 { font-size: 1.5rem; line-height: 1.2; font-weight: 650; letter-spacing: -0.01em; margin: 0.75rem 0 0.5rem; text-wrap: balance; }
+h2 { font-size: 1.0625rem; font-weight: 650; margin: 0 0 0.25rem; display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.side { font-weight: 400; color: var(--muted); white-space: nowrap; }
+p { margin: 0 0 0.75rem; }
+a { color: var(--accent); }
+strong { font-weight: 650; }
+svg { width: 1.4rem; height: 1.4rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Keyboard users can always see where they are */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+/* The one big number, and the sentence that belongs to it */
+.figure { font-size: 2.75rem; line-height: 1.1; font-weight: 650; letter-spacing: -0.025em; margin: 0.5rem 0 0.35rem; }
+.figure .change { display: inline-block; margin-left: 0.6rem; font-size: 1.0625rem; font-weight: 600; letter-spacing: 0; color: var(--muted); visibility: hidden; }
+.dateline { margin: 0.25rem 0 -0.35rem; color: var(--muted); }
+.dateline span { font-weight: 600; color: var(--text); margin-right: 0.35rem; }
+.figure small { font-size: 0.5em; font-weight: 500; letter-spacing: 0; color: var(--muted); }
+h1 + .figure { margin-top: 0; }
+.lead { font-size: 1.125rem; max-width: 32rem; text-wrap: pretty; }
+.muted, .line-note { color: var(--muted); font-size: 0.9375rem; }
+.over, .lead .over { color: var(--over); }
+.raw { overflow-wrap: anywhere; }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* ---------- 3. Menu ---------- */
+.shell { display: flex; align-items: center; gap: 0.25rem; max-width: 34rem; margin: 0 auto; padding: 0.5rem 0.75rem 0 1.25rem; min-height: 3.25rem; }
+.brand { display: flex; align-items: center; height: 2.75rem; margin-right: auto; font-weight: 650; color: var(--text); text-decoration: none; }
+.tool { display: flex; align-items: center; justify-content: center; gap: 0.6rem; min-width: 2.75rem; height: 2.75rem; color: var(--muted); text-decoration: none; }
+.tool span { font-size: 1rem; }
+button.tool { padding: 0 0.5rem; background: none; border: 0; font-weight: 400; }
+.tool .wide { display: none; }
+.sync { font-size: 0.9375rem; color: var(--muted); }
+.shell nav {
+    position: fixed; inset: auto 0 0 0; z-index: 5; display: grid; grid-template-columns: repeat(5, 1fr);
+    background: var(--page); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom);
+}
+.shell nav a, .shell nav button {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.1rem; height: var(--bar); min-height: 0; padding: 0;
+    background: none; border: 0; border-radius: 0; font-size: 0.8125rem; font-weight: 500; color: var(--muted); text-decoration: none;
+}
+.shell nav a[aria-current] { color: var(--accent); font-weight: 600; }
+.shell nav .add span { display: grid; place-items: center; width: 2.9rem; height: 2.35rem; border-radius: 10px; background: var(--accent); color: var(--on-accent); }
+.shell nav .add b { display: none; }
+/* On a page further in, the way back takes the place of the top bar */
+.further .shell { min-height: 0; padding: 0; }
+.further .shell > :not(nav) { display: none; }
+.back { display: inline-flex; align-items: center; gap: 0.25rem; height: 3.25rem; margin-left: -0.4rem; padding-right: 1rem; text-decoration: none; }
+.signed-out .shell nav, .signed-out .tool { display: none; }
+
+@media (min-width: 60rem) {
+    body { display: grid; grid-template-columns: 13.5rem minmax(0, 1fr); padding-bottom: 0; }
+    main { width: 100%; max-width: 62rem; margin: 0; padding: 2rem 3rem 3rem; }
+    .shell, .further .shell { position: sticky; top: 0; height: 100vh; width: 100%; margin: 0; flex-direction: column; align-items: stretch; gap: 0; padding: 2rem 0.75rem 1rem; background: var(--soft); }
+    .further .shell > .brand, .further .shell > .tool { display: flex; }
+    .brand { margin: 0; padding: 0 0.75rem 1.25rem; font-size: 1.125rem; }
+    .shell nav { position: static; display: flex; flex-direction: column; background: none; border: 0; padding: 0; margin-bottom: auto; }
+    .shell nav a, .shell nav button { flex-direction: row; justify-content: flex-start; gap: 0.7rem; height: 2.6rem; padding: 0 0.75rem; font-size: 1rem; border-radius: 8px; }
+    .shell nav a[aria-current] { background: var(--page); }
+    .shell nav .add { order: -1; background: var(--accent); color: var(--on-accent); font-weight: 600; margin-bottom: 1rem; }
+    .shell nav .add span { width: auto; height: auto; background: none; }
+    .shell nav .add b { display: inline; font-weight: inherit; }
+    .tool, button.tool { justify-content: flex-start; padding: 0 0.75rem; height: 2.6rem; }
+    .tool .wide { display: inline; }
+    .back { height: auto; margin-bottom: 0.5rem; }
+    /* Two columns: the answer on the left, the details on the right */
+    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 0 4rem; align-items: start; }
+    .split > div > section:first-child { margin-top: 0; }
+    p.lead + .split, .buttons + .split { margin-top: 2.25rem; }
+}
+
+/* ---------- 4. Buttons and forms ---------- */
+button {
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 2.75rem; padding: 0 1.1rem; /* 44px: easy to hit */
+    font: inherit; font-weight: 600; line-height: 1.2; color: var(--on-accent); background: var(--accent); border: 1px solid transparent; border-radius: 10px; cursor: pointer;
+}
+button.quiet { background: none; color: var(--text); border-color: var(--edge); }
+button.link { min-height: 0; padding: 0; background: none; border: 0; border-radius: 4px; color: var(--accent); font-weight: inherit; text-decoration: underline; text-underline-offset: 0.15em; }
+.buttons { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.25rem; }
+
+input { font: inherit; color: inherit; }
+input[type=text], input[type=search], input[type=number], input[type=date], input[type=file] {
+    width: 100%; min-height: 2.75rem; padding: 0.4rem 0.75rem; background: var(--page); border: 1px solid var(--edge); border-radius: 10px;
+}
+input[type=radio], input[type=checkbox], input[type=range] { accent-color: var(--accent); }
+input[type=radio] { width: 1.2rem; height: 1.2rem; margin: 0; flex: none; }
+::file-selector-button { font: inherit; font-weight: 600; min-height: 2rem; margin-right: 0.75rem; padding: 0 0.75rem; color: var(--text); background: var(--soft); border: 1px solid var(--edge); border-radius: 8px; }
+.form { display: flex; flex-direction: column; gap: 1.25rem; margin-top: 1rem; }
+.form > label, .fine-tune label, .new-category { display: flex; flex-direction: column; gap: 0.3rem; }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+legend { font-weight: 600; padding: 0; margin-bottom: 0.5rem; }
+.choice { display: flex; gap: 0.75rem; align-items: center; min-height: 2.75rem; }
+.new-category { margin-top: 0.75rem; }
+.mistake { color: var(--over); font-weight: 600; margin: 0; }
+
+/* A radio button or checkbox that looks like a label you tap. The input is still there. */
+.chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.chip { position: relative; }
+.chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.chip span { display: flex; align-items: center; min-height: 2.5rem; padding: 0 0.85rem; border: 1px solid var(--edge); border-radius: 8px; }
+.chip input:checked + span { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); font-weight: 600; }
+.chip input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.search { display: grid; gap: 0.75rem; margin-bottom: 1.25rem; }
+.add-rule { display: grid; gap: 0.6rem; margin-top: 1rem; }
+@media (min-width: 40rem) { .add-rule { grid-template-columns: 1fr 1fr auto; } }
+
+summary { display: flex; align-items: center; gap: 0.4rem; min-height: 2.75rem; color: var(--accent); cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: ""; width: 0.45rem; height: 0.45rem; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+details[open] > summary::after { transform: translateY(1px) rotate(-135deg); }
+
+/* ---------- 5. Lists ---------- */
+.line, button.line { position: relative; display: flex; align-items: center; justify-content: flex-start; gap: 0.75rem; width: 100%; min-height: 3.5rem; padding: 0.6rem 0;
+    background: none; border: 0; border-radius: 0; color: inherit; font-weight: 400; line-height: 1.4; text-align: left; text-decoration: none; }
+.line + .line, details > .line, .day .line + .line { border-top: 1px solid var(--line); }
+.line-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.line-top { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.line-name { overflow-wrap: anywhere; }
+.line-note:empty { display: none; }
+.line-note.over { color: var(--over); }
+.line-amount { white-space: nowrap; }
+.line-amount small { font-size: 0.9375rem; color: var(--muted); }
+.money-in { color: var(--accent); }
+/* An arrow means: there is more behind this */
+a.line::after, .go::after { content: ""; flex: none; width: 0.45rem; height: 0.45rem; margin-right: 0.15rem; border: solid var(--edge); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
+
+.meter { display: block; height: 6px; margin: 0.5rem 0 0.35rem; border-radius: 3px; background: var(--line); overflow: hidden; }
+.meter span { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.meter.is-over span { background: var(--over); }
+.meter.plain { background: none; margin-bottom: 0; }
+.meter.plain span { background: var(--tick); }
+.big-meter .meter { height: 8px; border-radius: 4px; }
+
+.bill { padding: 0; }
+.bill a.line { flex: 1; min-width: 0; }
+button.tick-box { width: 1.6rem; height: 1.6rem; min-height: 0; padding: 0; flex: none; position: relative; background: none; border: 1.5px solid var(--edge); border-radius: 50%; color: var(--on-accent); }
+.tick-box::after { content: ""; position: absolute; inset: -0.9rem -0.6rem; } /* easier to hit */
+.tick-box svg { width: 0.95rem; stroke-width: 3; opacity: 0; }
+.tick-box:disabled { cursor: default; opacity: 1; }
+.done .tick-box { background: var(--accent); border-color: var(--accent); }
+.done .tick-box svg { opacity: 1; }
+
+.day { margin-top: 1.25rem; }
+.day h3 { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; margin: 0; padding: 0.4rem 0; background: var(--page); color: var(--muted); font-size: 0.9375rem; font-weight: 600; }
+
+.stepper { display: flex; align-items: center; justify-content: space-between; margin: 0 -0.75rem; }
+.stepper strong { font-weight: 500; }
+.step { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; color: var(--text); }
+@media (min-width: 60rem) { .stepper { justify-content: flex-start; } }
+
+table { width: 100%; border-collapse: collapse; font-size: 1rem; }
+th, td { text-align: left; padding: 0.4rem 0; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 400; font-size: 0.9375rem; }
+.number { text-align: right; white-space: nowrap; }
+
+/* ---------- 6. Charts ---------- */
+/* A mark for every day from payday to payday */
+.ruler { margin: 1.1rem 0 0.5rem; padding-top: 0.4rem; cursor: ew-resize; user-select: none; -webkit-user-select: none; touch-action: pan-y; }
+.ruler-top { position: relative; display: flex; justify-content: space-between; height: 1.65rem; font-size: 0.875rem; color: var(--muted); }
+.ruler-top .end { margin-left: auto; }
+.ruler-top .now { position: absolute; transform: translateX(-50%); color: var(--accent); font-weight: 600; }
+.readout { position: absolute; left: 0; color: var(--text); font-weight: 600; white-space: nowrap; opacity: 0; }
+.held .ruler-top > :not(.readout) { opacity: 0; }
+.held .readout { opacity: 1; }
+.ticks { display: flex; justify-content: space-between; height: 3.3rem; padding-top: 0.4rem; }
+.ticks i { position: relative; width: 2.5px; height: 0.75rem; --colour: var(--tick); }
+/* The mark itself. --near goes from 0 to 1 as your finger comes closer, and it grows up from its foot. */
+.ticks i::before { content: ""; position: absolute; inset: 0; border-radius: 1px; background: var(--colour); transform-origin: bottom; transform: scaleY(calc(1 + var(--near, 0) * var(--grow, 0.8))); }
+.ticks .past { --colour: var(--text); }
+.ticks .due, .ticks .today, .ticks .payday { --grow: 0.4; }
+.ticks .due { height: 1.35rem; --colour: var(--text); }
+.ticks .today { height: 1.35rem; width: 3.5px; --colour: var(--accent); }
+.ticks .payday { height: 1.35rem; }
+.ticks b { position: absolute; top: 1.5rem; left: 50%; transform: translateX(-50%); font: 500 0.875rem/1.2 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+
+.bars { display: flex; margin-top: 0.75rem; }
+.bars a { flex: 1; max-width: 4.5rem; min-width: 0; text-align: center; text-decoration: none; font-size: 0.875rem; color: var(--muted); white-space: nowrap; }
+.bars b { font-weight: 500; }
+.columns { display: flex; align-items: flex-end; justify-content: center; gap: 3px; height: 7rem; margin: 0.25rem 0 0.4rem; border-bottom: 1px solid var(--line); }
+.columns i { width: 1.4rem; min-height: 1px; border-radius: 2px 2px 0 0; background: var(--tick); }
+.columns.two i { width: 0.8rem; }
+.columns.two i:first-child { background: none; border: 1.5px solid var(--tick); border-bottom: 0; }
+.bars a[aria-current=true] { color: var(--text); }
+.bars a[aria-current=true] i { background: var(--accent); }
+.bars a[aria-current=true] .two i:first-child { background: none; border-color: var(--accent); }
+.key { font-size: 0.875rem; color: var(--muted); margin: 0.6rem 0 0; }
+.key i { display: inline-block; width: 0.65rem; height: 0.65rem; margin: 0 0.35rem 0 0; border: 1.5px solid var(--edge); border-radius: 2px; }
+.key i + i { background: var(--edge); margin-left: 0.9rem; }
+
+.pace { position: relative; margin: 0.75rem 0 0; }
+.pace svg { display: block; width: 100%; height: 9rem; border-bottom: 1px solid var(--line); overflow: visible; }
+.pace polyline { vector-effect: non-scaling-stroke; stroke: var(--accent); stroke-width: 2.5; }
+.pace .planned { stroke: var(--edge); stroke-width: 1.5; stroke-dasharray: 3 4; }
+.here { position: absolute; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: var(--accent); }
+.pace figcaption { display: flex; justify-content: space-between; padding-top: 0.35rem; font-size: 0.875rem; color: var(--muted); }
+
+/* ---------- 7. Pages ---------- */
+.working dl { margin: 0; }
+.working dl div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.3rem 0; }
+.working dt { color: var(--muted); }
+.working dd { margin: 0; white-space: nowrap; }
+.working .sum { border-top: 1px solid var(--line); margin-bottom: 0.4rem; }
+.working .sum dt { color: var(--text); }
+.working .sum dd { font-weight: 650; }
+
+.warnings { list-style: none; margin: 1.25rem 0 0; padding: 0; display: grid; gap: 0.75rem; }
+.warnings li { display: flex; gap: 0.7rem; }
+.warnings svg { width: 1.25rem; height: 1.45rem; }
+.warnings .over a { color: var(--over); }
+
+.what-if { margin-top: 0.25rem; }
+.what-if input { display: block; width: 100%; height: 2.75rem; margin: 0; }
+.what-if button { margin-bottom: 0.75rem; }
+.shops dt { font-weight: 600; }
+.shops dd { margin: 0 0 0.75rem; font-size: 0.9375rem; color: var(--muted); }
+.switch { flex: none; width: 2.75rem; height: 1.6rem; border-radius: 1rem; background: var(--tick); }
+.switch::after { content: ""; display: block; width: 1.3rem; height: 1.3rem; margin: 0.15rem; border-radius: 50%; background: #fff; }
+[aria-checked=true] .switch { background: var(--accent); }
+[aria-checked=true] .switch::after { transform: translateX(1.15rem); }
+.empty { padding: 2rem 0; }
+
+.look { margin-top: 1rem; }
+
+/* ---------- 8. Drawer and messages ---------- */
+/* --keyboard is how much of the screen the phone's keyboard covers. app.js sets it. */
+#drawer {
+    position: fixed; inset: auto 0 var(--keyboard, 0px) 0; width: 100%; max-width: none; max-height: calc(92dvh - var(--keyboard, 0px)); margin: 0; padding: 0;
+    border: 0; border-radius: 14px 14px 0 0; --page: var(--sheet); background: var(--page); color: var(--text); overflow: hidden;
+}
+html:has(#drawer[open]) { overflow: hidden; scrollbar-gutter: stable; } /* the page behind it stays put */
+#drawer[open] { display: flex; flex-direction: column; }
+#drawer::backdrop { background: rgb(0 0 0 / 0.6); }
+.drawer-top { position: relative; display: flex; justify-content: flex-end; height: 3.25rem; margin-bottom: -2.6rem; padding: 0.4rem 0.5rem 0; touch-action: none; }
+.grip { position: absolute; top: 0.45rem; left: 50%; width: 2.25rem; height: 4px; margin-left: -1.125rem; border-radius: 2px; background: var(--tick); }
+.drawer-close { position: relative; z-index: 2; width: 2.75rem; padding: 0; background: none; color: var(--muted); }
+.drawer-body { overflow-y: auto; overscroll-behavior: contain; padding: 0.4rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom)); }
+.drawer-body h1 { font-size: 1.25rem; margin: 0.75rem 3rem 0.35rem 0; }
+.drawer-body h2 { margin-top: 1.25rem; }
+/* The main button is always in reach, however long the form is */
+.actions { position: sticky; bottom: calc(-1.25rem - env(safe-area-inset-bottom)); padding: 0.75rem 0; background: var(--page); }
+.actions button { width: 100%; min-height: 3rem; }
+.drawer-body > .link { min-height: 2.75rem; }
+.danger { color: var(--over) !important; }
+
+.entry { gap: 1rem; margin-top: 0.5rem; }
+/* Spent, Received or Saved: a mark slides under the one you choose */
+.switcher { position: relative; display: grid; grid-template-columns: 1fr 1fr 1fr; border-bottom: 1px solid var(--line); }
+.switcher label { position: relative; }
+.switcher input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.switcher span { display: grid; place-items: center; min-height: 2.75rem; color: var(--muted); }
+.switcher input:checked + span { color: var(--text); font-weight: 600; }
+.switcher:has(input:focus-visible) { outline: 2px solid var(--accent); }
+.switcher::after { content: ""; position: absolute; bottom: -1px; left: 0; width: 33.333%; height: 2px; background: var(--accent); }
+.switcher:has([value=in]:checked)::after { transform: translateX(100%); }
+.switcher:has([value=save]:checked)::after { transform: translateX(200%); }
+.form > .big-amount { flex-direction: row; align-items: baseline; gap: 0.1rem; }
+.big-amount > [aria-hidden] { font-size: 2.75rem; font-weight: 650; color: var(--muted); line-height: 1.1; }
+.big-amount input[type=text] { padding: 0; border: 0; border-radius: 0; background: none; font-size: 2.75rem; font-weight: 650; line-height: 1.1; letter-spacing: -0.025em; caret-color: var(--accent); }
+input::placeholder { color: var(--muted); opacity: 1; }
+.big-amount input:focus-visible { outline: none; }
+.effect { margin: -0.75rem 0 0; min-height: 1.3rem; }
+.effect.is-over { color: var(--over); }
+.group { display: grid; gap: 1rem; }
+.entry:not(:has([name=kind][value=out]:checked)) .only-out, .entry:not(:has([name=kind][value=in]:checked)) .only-in,
+.when:not(:has([value=other]:checked)) + .other-day,
+/* Only ask the question that fits the kind of budget */
+.form:not(:has([value=everyday]:checked)) .only-everyday, .form:not(:has([value=daily]:checked)) .only-daily, .form:not(:has([value=bill]:checked)) .only-bill { display: none; }
+.other-day { display: block; margin-top: 0.6rem; }
+
+.sheet-amount { font-size: 1.75rem; font-weight: 650; line-height: 1.2; margin: 0; }
+.steps { padding-left: 1.2rem; }
+.fine-tune label { margin: 0.25rem 0 0.75rem; }
+.preview ul { list-style: none; margin: 0; padding: 0; }
+.preview li { display: grid; grid-template-columns: 4.5rem 1fr auto; gap: 0.5rem; padding: 0.15rem 0; align-items: baseline; font-size: 0.9375rem; }
+.skip { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.75rem; }
+.inline { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.75rem 0; }
+.inline input[type=date] { flex: 1 1 9rem; width: auto; }
+.paydays { list-style: none; margin: 0; padding: 0; }
+.paydays li + li { border-top: 1px solid var(--line); }
+.paydays summary { min-height: 3.25rem; color: inherit; }
+.paydays summary .line-note { margin-left: auto; padding-right: 0.25rem; }
+@media (min-width: 60rem) {
+    #drawer { inset: 0 0 0 auto; width: 26rem; height: 100dvh; max-height: none; border-radius: 0; }
+    .drawer-body { flex: 1; padding: 1rem 2rem; }
+    .grip { display: none; }
+}
+
+.toast { position: fixed; z-index: 6; left: 1rem; right: 1rem; bottom: calc(var(--bar) + env(safe-area-inset-bottom) + 0.75rem); max-width: 30rem; margin: 0 auto;
+    display: flex; align-items: center; gap: 0.25rem; padding: 0.4rem 0.4rem 0.4rem 1rem; background: var(--text); color: var(--page); border-radius: 10px; }
+.toast > span { flex: 1; padding: 0.35rem 0; }
+.toast button { min-height: 2.5rem; background: none; color: inherit; padding: 0 0.75rem; }
+.toast-close { font-size: 1.25rem; font-weight: 400; }
+@media (min-width: 60rem) { .toast { left: 16rem; bottom: 1.5rem; margin: 0; } }
+
+/* ---------- 9. Motion ---------- */
+/*
+    You open this app a few times a day, so almost nothing moves by itself, and nothing keeps
+    moving. What moves tells you something: where a drawer came from, which number changed,
+    what you just added. Under 300 ms, quick at the start and soft at the end.
+*/
+a, button, label, summary { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+@media (hover: hover) {
+    a.line:hover, button.line:hover { background: linear-gradient(var(--soft), var(--soft)) no-repeat -0.75rem 0 / calc(100% + 1.5rem); box-shadow: -0.75rem 0 var(--soft), 0.75rem 0 var(--soft); }
+    button:not(.line, .link, .tick-box, .tool):hover { filter: brightness(1.07); }
+    .tick-box:enabled:hover { border-color: var(--accent); }
+    .step:hover, .tool:hover { color: var(--accent); }
+}
+@media (prefers-reduced-motion: reduce) { .going { display: none; } }
+@media (prefers-reduced-motion: no-preference) {
+    /* --spring goes a hair too far and comes back, like a key on a good keyboard */
+    :root { --ease: cubic-bezier(0.32, 0.72, 0, 1); --spring: linear(0, 0.32 9%, 0.78 21%, 1.02 32%, 1.07 41%, 1.05 52%, 1.01 68%, 0.997 82%, 1); interpolate-size: allow-keywords; }
+    /* Down at once, up with a spring */
+    button, .chip span { transition: transform 320ms var(--spring), border-color 120ms, color 120ms, background-color 120ms; }
+    button:not(.line, .link):active, .chip:active span { transform: scale(0.96); transition-duration: 60ms; }
+    .shell nav a[aria-current] svg { animation: pop 320ms var(--spring); }
+    a.line:active, button.line:active { background-color: var(--soft); }
+    .switcher::after, .switch, .switch::after, summary::after { transition: transform 300ms var(--spring), background-color 200ms; }
+
+    /* Opening the app, or a new payday: the marks stand up one after the other, once */
+    .arriving i::before { animation: stand 260ms var(--ease) calc(var(--i) * 6ms) backwards; }
+    .ticks i::before { transition: transform 420ms var(--spring); }
+    .held i::before { transition: transform 90ms ease-out; }
+
+    .change { animation: change 1.9s var(--ease) 160ms; }
+
+    /* A bill you paid: the circle fills, the tick is drawn, and then the row makes room */
+    .going { overflow: hidden; animation: make-room 320ms var(--ease) 1.5s forwards; }
+    h2 + .going + .line { border-top-color: transparent; }
+    .going .tick-box { animation: pop 380ms var(--spring) 200ms backwards; }
+    .going .tick-box path { stroke-dasharray: 24; animation: draw 260ms ease-out 330ms backwards; }
+    .fresh { animation: fresh 1.8s ease-out; } /* the payment you just added */
+
+    details::details-content { height: 0; overflow: clip; transition: height 200ms var(--ease), content-visibility 200ms allow-discrete; }
+    details[open]::details-content { height: auto; }
+
+    .toast { animation: rise 200ms var(--ease); }
+    .toast.leaving { opacity: 0; transition: opacity 140ms; }
+    #drawer { animation: from-below 260ms var(--ease); }
+    #drawer::backdrop { animation: fade 200ms ease-out; }
+    #drawer.leaving { transform: translateY(100%); transition: transform 170ms ease-in; }
+    #drawer.leaving::backdrop { opacity: 0; transition: opacity 170ms; }
+    @media (min-width: 60rem) {
+        #drawer { animation-name: from-right; }
+        #drawer.leaving { transform: translateX(100%); }
+    }
+}
+@keyframes stand { from { transform: scaleY(0.15); } }
+@keyframes pop { from { transform: scale(0.8); } }
+@keyframes draw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+@keyframes make-room { to { height: 0; min-height: 0; opacity: 0; visibility: hidden; } }
+@keyframes change { 0% { visibility: visible; opacity: 0; transform: translateY(0.4rem); } 12%, 65% { visibility: visible; opacity: 1; transform: none; } 100% { visibility: visible; opacity: 0; } }
+@keyframes fresh { 0%, 40% { background: var(--soft); } }
+@keyframes rise { from { transform: translateY(0.75rem); opacity: 0; } }
+@keyframes from-below { from { transform: translateY(100%); } }
+@keyframes from-right { from { transform: translateX(100%); } }
+@keyframes fade { from { opacity: 0; } }

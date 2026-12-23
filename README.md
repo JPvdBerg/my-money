@@ -1,0 +1,105 @@
+# My money
+
+A small app that says what you have left until payday, and what that is per day. You add what you
+spend as it happens. When you import the statement from FNB, the bank's version takes over.
+
+It runs in the browser, on your phone and your PC. Plain HTML, CSS and JavaScript: no framework,
+no build step, and no chart library.
+
+**The code is public. Your money is not.** It lives in your own Firebase database, or only in your
+browser if you have not connected one.
+
+## Run it on your computer
+
+You need [Node](https://nodejs.org) 22 or newer.
+
+```
+npm start        opens the app on http://localhost:8090
+npm test         checks the sums, the colours and what the app says
+npm run stamp    run this after every change, before you publish
+```
+
+## Put it on the internet
+
+1. Push this folder to GitHub. In the repository: **Settings > Pages > Deploy from a branch**, `main`.
+2. Open the address on your phone and choose **Add to Home screen**.
+
+## The same numbers on your phone and PC
+
+1. In the [Firebase console](https://console.firebase.google.com), make a project. The free plan is enough.
+2. **Authentication**: switch on Google. Under **Settings > Authorised domains**, add your
+   `github.io` address, without `https://` and without the folder.
+3. **Firestore**: create a database in production mode.
+4. Under **Rules**, paste `firestore.rules` and put your own address in. Do that there and not in this
+   file, because this file is public.
+5. **Project settings > Your apps**: add a web app, and copy its `firebaseConfig` into
+   `js/firebase-config.js`. It is not a secret. The rules decide who gets in.
+6. Run `npm run stamp`, publish, and sign in on both devices.
+7. Test it. Sign in with a *different* Google account: it must be refused.
+
+## How it works
+
+```
+your data (docs)  ->  makeBook()  ->  a page  ->  the screen
+       ^                                             |
+       └──────────  a list of changes  <─────────────┘   you press something
+```
+
+There is no other way for a number to reach the screen. That is why one payment changes your
+balance, its budget, the warnings and the goal at the same time. Only what you or the bank said is
+saved. Everything else is worked out again each time, so it can't disagree with itself.
+
+**Undo** is the same list of changes, the other way around.
+
+## The files
+
+| File | What it does |
+|---|---|
+| `index.html` | The frame: menu, an empty page, an empty drawer. Also says which code may run |
+| `css/style.css` | How it looks, in nine parts. The colours are at the top |
+| `js/app.js` | Ties everything together: draws pages, opens the drawer, saves, goes back |
+| **The sums** | |
+| `js/money.js` | Amounts, in whole cents. Reading and writing them |
+| `js/dates.js` | Days and months, as text like `2026-06-12` |
+| `js/book.js` | Turns the saved documents into one "book": payments, paydays, budgets, goal |
+| `js/rules.js` | Which words put a payment in which category |
+| `js/engine.js` | What is left, bills, budgets, the daily plan, looking back |
+| `js/warnings.js` | When you spend too much or too fast |
+| `js/bank.js` | Reads FNB's CSV or zip, and replaces what you typed with the bank's version |
+| `js/changes.js` | Everything that can change your data, as lists of changes |
+| **The screen** | |
+| `js/html.js` | Makes safe HTML, so a name can never become code |
+| `js/pages.js` | The pages |
+| `js/drawers.js` | What slides in when you add or edit something |
+| `js/forms.js` | What happens when you save a form or press a button |
+| `js/charts.js` | The ruler, the bars and the daily pace |
+| `js/voice.js` | What the app says, and when it keeps quiet |
+| `js/feel.js` | How it moves and buzzes, and the ruler you can drag along |
+| `js/theme.js` | Light or dark |
+| **Keeping it** | |
+| `js/store.js` | Keeps your data in this browser |
+| `js/cloud.js` | Keeps it in Firestore, the same on every device |
+| `js/firebase-config.js` | Which Firebase project to use. Empty: this browser only |
+| `firestore.rules` | Who may read and write: only you |
+| `sw.js`, `stamp.mjs` | Open at once and without a signal, and know when there is a new version |
+| `manifest.webmanifest`, `icons/` | Make it an app on your phone's home screen |
+| `serve.mjs` | Shows the app on your own computer |
+| `test/` | The tests. All the money in there is made up |
+
+A good order to read them: `money.js`, `dates.js`, `book.js`, `engine.js`, `pages.js`, `app.js`.
+
+## How it is designed
+
+- **One number, one sentence.** Every page starts with the answer.
+- **A tap shows, a button edits.** Rows go further in: overview, category, payment. Never deeper.
+- **Easy to read.** Text has a contrast of at least 7 to 1, in light and dark. A test checks it.
+- **Small when you do it daily, bigger when it is rare.** Adding a payment gets two words. Payday
+  gets a new ruler.
+- **Honest.** It does not call a day "without spending" unless your statement covers it, and bad
+  news is always plain.
+
+Ideas came from [progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/),
+[Family Values](https://benji.org/family-values),
+[Invisible Details of Interaction Design](https://rauno.me/craft/interaction-design),
+[You Don't Need Animations](https://emilkowal.ski/ui/you-dont-need-animations) and
+[Monzo's writing principles](https://monzo.com/tone-of-voice/).

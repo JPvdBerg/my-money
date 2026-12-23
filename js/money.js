@@ -1,0 +1,50 @@
+// Amounts are whole cents: R12.50 is 1250. Computers can't store 0.1 exactly, so adding up
+// rands goes wrong by a cent sooner or later. Whole numbers never do.
+// Negative is money out, positive is money in.
+
+const sign = cents => cents < 0 ? '-' : '';
+const thousands = number => String(number).replace(/\B(?=(\d{3})+$)/g, ',');
+
+/** R1,234.50 */
+export function rand(cents) {
+    return whole(cents) + centsPart(cents);
+}
+
+/** R1,234. Always rounded down, so it never promises too much. */
+export function whole(cents) {
+    return sign(cents) + 'R' + thousands(Math.floor(Math.abs(cents) / 100));
+}
+
+/** Only the cents, ".50". Home prints them smaller than the rands. */
+export const centsPart = cents => '.' + String(Math.abs(cents) % 100).padStart(2, '0');
+
+/** Rounded to the nearest rand, for a sentence. */
+export const about = cents => whole(roundRand(cents));
+
+/** For a payment: money in gets a plus. Money out is written plainly, because most is. */
+export const payment = cents => cents > 0 ? '+' + rand(cents) : rand(Math.abs(cents));
+
+/** The nearest whole number. Halves go away from zero, like on paper. */
+export const round = number => Math.sign(number) * Math.floor(Math.abs(number) + 0.5);
+export const roundRand = cents => round(cents / 100) * 100;
+export const floorRand = cents => Math.floor(cents / 100) * 100;
+
+/** Divides an amount over some days, rounded down to whole rands. */
+export const perDay = (cents, days) => floorRand(cents / days);
+
+export const sum = (list, amount = item => item) => list.reduce((total, item) => total + amount(item), 0);
+
+/**
+ * Reads what you typed: 24.99, 24,99, R24.99, 1 250 and 1,250.00 all work. Returns cents, or
+ * null for anything else.
+ */
+export function readAmount(text) {
+    let clean = String(text ?? '').replace(/[\sR]/gi, '');
+    clean = /^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(clean)
+        ? clean.replace(/,/g, '')      // commas between thousands
+        : clean.replace(',', '.');     // a comma before the cents
+    return /^\d{1,9}(\.\d{1,2})?$/.test(clean) ? Math.round(Number(clean) * 100) : null;
+}
+
+/** For in a text box: 1250 becomes "12.50", and nothing stays empty. */
+export const forInput = cents => cents == null ? '' : cents % 100 ? (cents / 100).toFixed(2) : String(cents / 100);

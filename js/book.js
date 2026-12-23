@@ -1,0 +1,162 @@
+// Turns the saved documents into one tidy object, "the book", that all calculations use.
+//
+// What is saved (see store.js) is only what you or the bank said. Everything that can be
+// worked out, such as which category a rule gives, is worked out here every time. So it can
+// never be out of date.
+
+import {categorise, same, SAVINGS, UNSORTED} from './rules.js';
+import {addDays, addMonths, daysBetween, lengthOfMonth, monthOf} from './dates.js';
+
+const GUESS_FROM = 0.6; // an amount of at least 60% of your usual salary looks like a salary
+
+export function makeBook(docs, today) {
+    const inOrder = name => Object.entries(docs[name] ?? {})
+        .map(([id, record]) => ({id, ...record})).sort((a, b) => a.order - b.order);
+    const rules = inOrder('rules');
+    const leftOut = Object.values(docs.settings?.leftOut?.names ?? {});
+
+    const rows = [];
+    for (const [name, records] of Object.entries(docs)) {
+        if (!isMonth(name)) continue;
+        for (const [id, row] of Object.entries(records)) {
+            rows.push({
+                ...row, id,
+                typed: row.balance === null,           // by you, not by the bank
+                byHand: Boolean(row.chosen),           // you chose the category yourself
+                category: row.chosen || categorise(row.text, row.amount, rules),
+            });
+        }
+    }
+    rows.sort((a, b) => a.date !== b.date ? (a.date < b.date ? 1 : -1) : b.order - a.order || (a.id < b.id ? 1 : -1));
+
+    const book = {
+        today, rules, rows, leftOut,
+        budgets: inOrder('budgets'),
+        // Whether a payment counts as income or spending. Money that is not yours does not,
+        // and neither does moving your own money to savings. Both do change your balance.
+        counts: row => !same(row.category, SAVINGS) && !leftOut.some(name => same(name, row.category)),
+        notPay: docs.settings?.notPay ?? {},
+    };
+    book.goal = savingsGoal(book, docs.settings?.goal);
+    book.paydays = knownPaydays(book, docs.settings?.paydays?.dates ?? []);
+    book.pays = payPeriods(book);
+    book.pay = book.pays.at(-1);
+    return book;
+}
+
+/**
+ * The goal follows your payments. What you had saved when you set it up, plus everything that
+ * went to savings since, minus what you took back. So a payment you type in, and the same one
+ * in the file from FNB, both move it without you doing anything.
+ */
+function savingsGoal(book, {name = 'Beach house', target = 0, monthly = 0, before = 0, from = book.today} = {}) {
+    const moves = book.rows.filter(row => same(row.category, SAVINGS) && row.date >= from);
+    const moved = moves.reduce((total, row) => total - row.amount, 0); // out of your account is into savings
+    return {name, target, monthly, before, from, moved, saved: Math.max(0, before + moved)};
+}
+
+/** Documents named "2026-12" hold the payments of that month. */
+export const isMonth = name => /^\d{4}-\d\d$/.test(name);
+
+/** Every category name in use, in alphabetical order. */
+export function categoryNames(book) {
+    const names = new Map();
+    for (const item of [...book.rules, ...book.rows, ...book.budgets]) {
+        if (item.category !== UNSORTED && !names.has(item.category.toLowerCase())) {
+            names.set(item.category.toLowerCase(), item.category);
+        }
+    }
+    return [...names.keys()].sort().map(key => names.get(key));
+}
+
+/** So that typing "food" uses your existing "Food" instead of making a second one. */
+export function existingSpelling(book, category) {
+    return categoryNames(book).find(name => same(name, category.trim())) ?? category.trim();
+}
+
+// ---------- From payday to payday ----------
+
+/**
+ * Every payday you told us about, past and future, oldest first. As long as you have not
+ * filled in a past one, the statement tells us when your salary landed.
+ */
+function knownPaydays(book, saved) {
+    const past = saved.some(date => date <= book.today) ? [] : detectPaydays(book);
+    return [...new Set([...past, ...saved])].sort();
+}
+
+/**
+ * Your money starts over when you are paid, so everything is counted from one payday to the
+ * next and not by calendar month. When a payday on your list arrives, the next stretch
+ * begins by itself. Nothing has to be saved or pressed for that.
+ *
+ * Each one is {start, end, known}. The end is the next payday, and is not part of it. known
+ * is false if your list has no next payday: then we count on a month.
+ */
+function payPeriods(book) {
+    const {today, paydays} = book;
+    const begun = paydays.filter(date => date <= today);
+    const next = paydays.find(date => date > today);
+
+    const oldest = book.rows.at(-1)?.date;
+    if (!begun.length || (oldest && oldest < begun[0])) {
+        // What came before the first payday we know of. Not a whole stretch, but not nothing.
+        begun.unshift(oldest && oldest < today ? oldest : monthOf(today) + '-01');
+    }
+    return begun.map((start, i) => {
+        if (i < begun.length - 1) return {start, end: begun[i + 1], known: true};
+        return next ? {start, end: next, known: true} : {start, end: aMonthLater(start, today), known: false};
+    });
+}
+
+function aMonthLater(start, today) {
+    let end = start;
+    for (let month = 1; end <= today; month++) end = dayIn(addMonths(monthOf(start), month), Number(start.slice(8)));
+    return end;
+}
+
+/** Day 31 becomes the last day in shorter months. */
+export function dayIn(month, day) {
+    return month + '-' + String(Math.min(day, lengthOfMonth(month))).padStart(2, '0');
+}
+
+/** The biggest amount in of every month is taken to be the salary. Oldest first. */
+export function detectPaydays(book) {
+    const biggest = {};
+    for (const row of book.rows) {
+        const month = monthOf(row.date);
+        if (row.amount > 0 && book.counts(row) && !(biggest[month]?.amount > row.amount)) biggest[month] = row;
+    }
+    return Object.values(biggest).map(row => row.date).sort();
+}
+
+export const isIn = (pay, date) => date >= pay.start && date < pay.end;
+export const daysIn = pay => daysBetween(pay.start, pay.end);
+
+/** Your usual salary: the row that arrived at the most recent payday that has one, or null. */
+export function lastSalary(book) {
+    for (const pay of book.pays.toReversed()) {
+        // Salaries can land a day or two before or after the date you gave.
+        const near = book.rows.filter(row => row.amount > 0 && book.counts(row)
+            && Math.abs(daysBetween(pay.start, row.date)) <= 3);
+        if (near.length) return near.reduce((a, b) => b.amount > a.amount ? b : a);
+    }
+    return null;
+}
+
+/** True from payday until the salary shows up, from the bank or typed in by you. */
+export function isWaitingForPay(book) {
+    const usual = lastSalary(book);
+    return Boolean(usual) && !book.rows.some(row => row.amount >= usual.amount * GUESS_FROM && book.counts(row)
+        && row.date >= addDays(book.pay.start, -3));
+}
+
+/** A salary-sized amount in the middle of a stretch: perhaps you were paid early. Or null. */
+export function possiblePay(book) {
+    const usual = lastSalary(book);
+    return usual && book.rows.find(row => row.amount >= usual.amount * GUESS_FROM && book.counts(row)
+        && !book.notPay[row.id] && row.date > addDays(book.pay.start, 7) && isIn(book.pay, row.date)) || null;
+}
+
+/** The next free number for sorting records in the order you made them. */
+export const nextOrder = list => list.reduce((most, item) => Math.max(most, item.order), 0) + 1;

@@ -1,0 +1,10 @@
+{
+  "name": "my-money",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node serve.mjs",
+    "test": "node --test",
+    "stamp": "node stamp.mjs"
+  }
+}
