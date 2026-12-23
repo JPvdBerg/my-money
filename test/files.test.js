@@ -3,13 +3,15 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readdir, readFile} from 'node:fs/promises';
 import {html} from '../js/html.js';
-import {ahead, home, budget, bills, category, flow, income, others, goal, payments, planning, rules, settings, sort, spending, totals, unplanned} from '../js/pages.js';
+import * as pages from '../js/pages.js';
 import {DRAWERS} from '../js/drawers.js';
 import {forecast} from '../js/engine.js';
 import {makeBook} from '../js/book.js';
 import {keptFiles, stamped} from '../stamp.mjs';
-import {example, fromBank, PAID, row} from './made-up.js';
+import {bill, daily, everyday, example, fromBank, PAID, row} from './made-up.js';
 
+const {ahead, home, budget, bills, category, flow, income, others, goal, payments, planning, rules, settings, sort, spending, totals, unplanned} = pages;
+const PAYDAYS = ['2030-05-24', '2030-06-25', '2030-07-25'];
 const read = name => readFile(new URL('../' + name, import.meta.url), 'utf8');
 
 test('sw.js keeps every file the app needs', async () => {
@@ -39,8 +41,9 @@ test('every page and drawer can be drawn, with and without data', () => {
     const full = example({rows: [...fromBank(1000, PAID, ['2030-06-01', 'WHO KNOWS', -250]), nasty]});
     for (const {docs, today} of [full, {docs: {}, today: '2030-06-03'}, {...full, today: '2030-06-25'}]) {
         const book = makeBook(docs, today);
-        const c = {docs, book, now: forecast(book), params: {}, view: 0, search: {text: '', all: false, sort: 'new'}, store: {name: null}, fresh: null};
+        const c = {docs, book, now: forecast(book), params: {}, view: 0, search: {text: '', all: false, big: false}, back: {href: '#/home', title: 'Home'}, store: {name: null}, fresh: null};
         const drawn = [home, spending, budget, goal, bills, flow, income, others, unplanned, payments, ahead, planning, sort, settings, rules, totals].map(page => String(page(c)));
+        for (const search of [{text: 'spar', all: true, big: true}, {text: 'not there', all: true, big: false}]) drawn.push(String(payments({...c, search})));
         for (const view of [1, 2, 3]) drawn.push(String(home({...c, view})));
         for (const pay of book.pays) for (const page of [spending, budget, bills, flow, income, others, unplanned]) drawn.push(String(page({...c, params: {pay: pay.start}})));
         const names = ['Nothing at all', ...book.rows.map(r => r.category), ...book.budgets.map(b => b.category)];
@@ -70,4 +73,44 @@ test('on payday, before the salary is in, nothing says that you are over', () =>
     assert.match(page('2030-06-25'), /not in yet[^]*I was paid/);
     assert.doesNotMatch(page('2030-06-25'), /more than came in/);
     assert.doesNotMatch(page('2030-06-03'), /not in yet/);
+});
+
+/** Every row on a page that goes to another page, with the amount in it: [page, params, amount]. */
+const taps = drawn => [...drawn.matchAll(/<a class="line[^"]*" href="#\/([^"]*)">(.*?)<\/a>/gs)].map(([, address, inside]) => {
+    const [page, query] = address.replaceAll('&amp;', '&').split('?');
+    return [page, Object.fromEntries(new URLSearchParams(query)), inside.match(/class="line-amount[^>]*>.*?(R[\d,]+)/s)?.[1]];
+}).filter(([, , amount]) => amount);
+
+test('the number you tap is the big number on the page it opens', () => {
+    const {docs} = example({
+        rows: fromBank(1000, ['2030-04-20', 'KIOSK', -40.4], ['2030-04-25', 'ACME SALARY', 20000], ['2030-04-26', 'FLAT RENT', -8100], ['2030-05-02', 'ENGEN', -1700.6], ['2030-05-04', 'TOY', -80], PAID,
+            ['2030-05-25', 'FLAT RENT', -8000.45], ['2030-05-26', 'ENGEN', -1600.55], ['2030-05-27', 'PURCH CORNER SPAR', -250.49], ['2030-05-28', 'TOY', -300.6], ['2030-05-29', 'KIOSK', -120.7],
+            ['2030-05-30', 'AUNT', 900.4], ['2030-05-31', 'AUNT', -500.6], ['2030-06-01', 'POT', -750.5], ['2030-06-02', 'HAT', -99.99]),
+        rules: [['FLAT RENT', 'Rent'], ['ENGEN', 'Fuel'], ['KIOSK', 'Snacks'], ['TOY', 'Games'], ['AUNT', 'Aunt'], ['POT', 'Savings'], ['HAT', 'Clothes']],
+        budgets: [bill('Rent', 8000), bill('Wifi', 700.5, 5), everyday('Fuel', 1500), daily('Groceries', 100), {...everyday('Games', 1000), shared: ['Snacks']}],
+        leftOut: ['Aunt'], paydays: ['2030-04-25', ...PAYDAYS],
+    });
+    let followed = 0;
+    for (const today of ['2030-06-03', '2030-06-25']) { // halfway, and on payday before the salary is in
+        const book = makeBook(docs, today);
+        const c = {docs, book, now: forecast(book), view: 0, search: {text: '', all: false, big: false}, store: {name: null}, fresh: null};
+        const drawn = [home, goal, ahead, totals].map(page => String(page({...c, params: {}})));
+        for (const pay of book.pays) for (const page of [spending, budget, bills, flow, income, others, unplanned]) drawn.push(String(page({...c, params: {pay: pay.start}})));
+        drawn.push(String(category({...c, params: {name: 'Games', together: 'yes'}})));
+        for (const [page, params, amount] of drawn.flatMap(taps)) {
+            if (page === 'spending') continue; // Last time on Home is about what was left
+            assert.equal(String(pages[page]({...c, params})).match(/class="figure"[^>]*><span>([^<]*)/)?.[1], amount, today + ' ' + page + ' ' + JSON.stringify(params));
+            followed++;
+        }
+    }
+    assert.ok(followed > 100);
+});
+
+test('a stretch that is only half on the statement is not in the charts, unless you look at it', () => {
+    const {docs, book} = example({rules: [['KIOSK', 'Snacks']], paydays: ['2030-04-25', ...PAYDAYS],
+        rows: fromBank(1000, ['2030-04-20', 'KIOSK', -40], ['2030-04-25', 'ACME SALARY', 20000], ['2030-05-02', 'KIOSK', -90], PAID, ['2030-06-01', 'KIOSK', -70])});
+    assert.equal(book.pays[0].start, '2030-04-20'); // the statement starts five days before a payday
+    const columns = pay => [...String(category({docs, book, now: forecast(book), params: {name: 'Snacks', pay}})).matchAll(/aria-label="([^":]*): R/g)].map(found => found[1]);
+    assert.deepEqual(columns('2030-05-24'), ['25 Apr', '24 May']);
+    assert.deepEqual(columns('2030-04-20'), ['20 Apr', '25 Apr', '24 May']);
 });

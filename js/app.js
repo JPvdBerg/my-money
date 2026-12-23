@@ -9,7 +9,7 @@ import {makeBook} from './book.js';
 import {forecast} from './engine.js';
 import {reversed, suggestCategory} from './changes.js';
 import {today} from './dates.js';
-import {html, icon, ICONS, logo} from './html.js';
+import {html, logo} from './html.js';
 import {centsPart, readAmount, whole} from './money.js';
 import {localStore} from './store.js';
 import {connect, isCloudReady} from './cloud.js';
@@ -20,8 +20,8 @@ import * as pages from './pages.js';
 
 const {home, spending, budget, goal, bills, flow, income, others, unplanned, category, payments, ahead, planning, sort, settings, rules, totals} = pages;
 const PAGES = {home, spending, budget, goal, bills, flow, income, others, unplanned, category, payments, ahead, planning, sort, settings, rules, totals};
-const TITLES = {home: 'Home', spending: 'Spending', budget: 'Budget', goal: 'Goal', bills: 'Bills', flow: 'In and out', income: 'Came in', others: 'The rest', unplanned: 'Without a budget',
-    category: 'Category', payments: 'Payments', ahead: 'Plan ahead', planning: 'Plan', sort: 'To sort', settings: 'Settings', rules: 'Rules', totals: 'What counts'};
+const TITLES = {home: 'Home', spending: 'Spending', budget: 'Budget', goal: 'Goal', bills: 'Bills', flow: 'In and out', income: 'Came in', others: 'Besides bills', unplanned: 'Without a budget',
+    category: 'Category', payments: 'Payments', ahead: 'Plan ahead', planning: 'Plan', sort: 'To sort', settings: 'Settings', rules: 'Sorting rules', totals: 'What counts'};
 // The pages further in, and where they belong if you open one straight from its address.
 const PARENTS = {bills: 'home', flow: 'spending', income: 'flow', others: 'flow', unplanned: 'budget', category: 'spending', payments: 'spending', ahead: 'budget', planning: 'ahead',
     sort: 'home', settings: 'home', rules: 'settings', totals: 'settings'};
@@ -39,7 +39,7 @@ let open = null;              // the drawer that is open: {name, data}
 let fresh = null;             // the payment you just added, to light it up
 let view = 0;                 // which of the three numbers the top shows, see standings() in pages.js
 let arriving = true;          // the ruler of the bills only fills in once
-const search = {text: '', all: false, sort: 'new'};
+const search = {text: '', all: false, big: false};
 
 // ---------- Drawing ----------
 
@@ -65,11 +65,12 @@ function draw() {
     refresh();
     const page = route();
     const {from = PARENTS[page], tab = tabOf(page)} = history.state ?? {};
-    const back = page in PARENTS && html`<a class="back" href="#/${from}" data-back>${icon(ICONS.back)}${TITLES[from]}</a>`;
+    context.back = page in PARENTS ? {href: '#/' + from, title: TITLES[from]} : null;
     const moves = [watchBars(main), watchSwitches(main)];
-    show(html`${back}${PAGES[page](context)}`);
+    show(PAGES[page](context));
     moves.forEach(move => move());
     document.body.classList.toggle('further', page in PARENTS);
+    document.body.dataset.page = page;
     document.title = (context.params.name ?? TITLES[page]) + ' - Vasbyt';
     markTab(tab);
     countUp();
@@ -97,13 +98,14 @@ function markTab(tab) {
 history.scrollRestoration = 'manual';
 const places = new Map(); // id -> {scroll, open}
 
-/** What you had folded open. By its words without the numbers, because "2 done" can become "3 done". */
-const nameOf = fold => fold.querySelector('summary').textContent.replace(/\d+/g, '');
+/** What you had folded open. By its name without numbers, because "2 done" can become "3 done". */
+const nameOf = fold => (fold.querySelector('summary .line-name') ?? fold.querySelector('summary')).textContent.replace(/\d+/g, '');
 const unfolded = () => [...main.querySelectorAll('details[open]')].map(nameOf);
 
-function bringBack({scroll = 0, open = []} = {}) {
-    for (const fold of main.querySelectorAll('details')) fold.open = open.includes(nameOf(fold));
-    window.scrollTo(0, scroll);
+/** Without a place you were there for the first time: then everything is as the page made it. */
+function bringBack(place) {
+    if (place) for (const fold of main.querySelectorAll('details')) fold.open = place.open.includes(nameOf(fold));
+    window.scrollTo(0, place?.scroll ?? 0);
 }
 
 /** The tab a page belongs to. */
@@ -170,7 +172,6 @@ function countUp() {
     shown = {number: to, page: here.page, part};
     if (from === to || calmly.matches) return;
     const rands = box.children[0];
-    const cents = box.querySelector('small'); // Home shows whole rands
     if (samePart) { // after a payday the difference means nothing
         box.append(Object.assign(document.createElement('span'), {className: 'change', ariaHidden: 'true', textContent: (to > from ? '+' : '\u2212') + whole(Math.abs(to - from))}));
     }
@@ -179,7 +180,6 @@ function countUp() {
         const done = Math.min(1, Math.max(0, time - started) / 450);
         const now = Math.abs(Math.round(from + (to - from) * (1 - (1 - done) ** 3))); // fast, then settling
         rands.textContent = whole(now);
-        if (cents) cents.textContent = centsPart(now);
         if (done < 1 && box.isConnected) requestAnimationFrame(step);
     });
 }
@@ -345,6 +345,8 @@ function live(form, changed) {
         if (changed === 'newCategory' && boxes.newCategory.value) unpick(form);
         if (changed === 'category') boxes.newCategory.value = '';
         const row = context.book.rows.find(other => other.id === boxes.id.value);
+        // As long as it stays where it is, there is nothing to ask and nothing to save.
+        form.querySelector('[data-then]').hidden = !boxes.newCategory.value.trim() && (boxes.category.value || row.category) === row.category;
         form.querySelector('[data-preview]').innerHTML = preview(context,
             {row, keyword: boxes.keyword.value, scope: boxes.scope.value, margin: Number(boxes.margin.value)});
     }
@@ -415,8 +417,8 @@ document.addEventListener('input', event => {
     }
     const looking = event.target.closest('.search');
     if (looking) {
-        const {text, all, sort} = looking.elements;
-        Object.assign(search, {text: text.value, all: all.checked, sort: sort.value});
+        const {text, all, big} = looking.elements;
+        Object.assign(search, {text: text.value, all: all.checked, big: big.checked});
         document.getElementById('found').innerHTML = pages.foundPayments(context);
     }
 });

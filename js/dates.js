@@ -27,7 +27,6 @@ export function today() {
 export const addDays = (date, days) => toText(toNumber(date) + days * DAY);
 export const daysBetween = (from, to) => Math.round((toNumber(to) - toNumber(from)) / DAY);
 export const monthOf = date => date.slice(0, 7);
-export const dayOfMonth = date => Number(date.slice(8));
 
 export function addMonths(month, count) {
     const [year, number] = month.split('-').map(Number);
@@ -71,8 +70,6 @@ export function day(date, from = today()) {
 export const shortDay = date => write(date, {day: 'numeric', month: 'short'});
 /** June 2026 */
 export const monthLong = month => write(month + '-01', {month: 'long', year: 'numeric'});
-/** June */
-export const monthName = month => write(month + '-01', {month: 'long'});
 
 /** today, tomorrow, in 5 days, 3 days ago */
 export function when(date, from = today()) {

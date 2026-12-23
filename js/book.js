@@ -111,7 +111,8 @@ function knownPaydays(book, saved) {
  * begins by itself. Nothing has to be saved or pressed for that.
  *
  * Each one is {start, end, known}. The end is the next payday, and is not part of it. known
- * is false if your list has no next payday: then we count on a month.
+ * is false if your list has no next payday: then we count on a month. The first one can be cut:
+ * then your statement starts somewhere in the middle of it.
  */
 function payPeriods(book) {
     const {today, paydays} = book;
@@ -119,12 +120,13 @@ function payPeriods(book) {
     const next = paydays.find(date => date > today);
 
     const oldest = book.rows.at(-1)?.date;
-    if (!begun.length || (oldest && oldest < begun[0])) {
+    const cut = !begun.length || (oldest && oldest < begun[0]);
+    if (cut) {
         // What came before the first payday we know of. Not a whole stretch, but not nothing.
         begun.unshift(oldest && oldest < today ? oldest : monthOf(today) + '-01');
     }
     return begun.map((start, i) => {
-        if (i < begun.length - 1) return {start, end: begun[i + 1], known: true};
+        if (i < begun.length - 1) return {start, end: begun[i + 1], known: true, ...(cut && i === 0 ? {cut} : {})};
         return next ? {start, end: next, known: true} : {start, end: aMonthLater(start, today), known: false};
     });
 }

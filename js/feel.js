@@ -23,7 +23,7 @@ let oldPage = null; // the page that is on its way out
  *
  *   aside   another tab: a short step to the left or the right
  *   deeper  something inside this page: on a phone it slides over it, and Back slides it off
- *   step    the same page for another payday: everything moves except the arrows you tap
+ *   step    the same page for another payday: everything moves except its name and the arrows
  *
  * The old page moves in a layer of its own, and <main> cuts off what sticks out. Without that
  * a phone zooms out for a moment to show what is past the edge, and everything jumps.
@@ -64,9 +64,10 @@ export function turnPage(main, {kind, direction}, drawNew) {
         }
     } else {
         const comes = [{opacity: 0, transform: `translateX(${direction * 28}px)`}, {opacity: 1, transform: 'none'}];
-        const parts = kind === 'step' ? [...page.children].filter(part => !part.matches('.stepper')) : [page];
+        const stays = '.heading, .stepper';
+        const parts = kind === 'step' ? [...page.children].filter(part => !part.matches(stays)) : [page];
         for (const part of parts) part.animate(comes, timing);
-        if (kind === 'step') old.querySelector('.stepper').style.visibility = 'hidden';
+        if (kind === 'step') old.querySelectorAll(stays).forEach(part => part.style.visibility = 'hidden');
         if (box.top < 0) for (const part of top) part.animate([{opacity: 0}, {opacity: 1}], timing); // it was scrolled away
         gone = layer.animate([{opacity: 1, transform: 'none'}, {opacity: 0, transform: `translateX(${direction * -18}px)`}], {duration: 90, easing: 'ease-out', fill: 'forwards'});
     }

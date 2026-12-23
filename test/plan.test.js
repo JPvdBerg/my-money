@@ -265,6 +265,14 @@ test('stored twice by an older version: one to see, and deleting it really delet
     assert.deepEqual(funs(app), [2000, null, null]);
 });
 
+test('the drawer opens with one of its times chosen', () => {
+    const {docs, book} = example();
+    const chosen = data => [...String(DRAWERS.budget({docs, book, now: forecast(book)}, data)).matchAll(/name="time" value="([^"]*)" checked/g)].map(found => found[1]);
+    assert.deepEqual(chosen({id: 'g1'}), ['2030-06']);                 // the wifi, on its next day
+    assert.deepEqual(chosen({id: 'g1', key: '2030-07'}), ['2030-07']);
+    assert.deepEqual(chosen({id: 'g1', pay: '2030-05-24'}), []);       // you came from this payday: nothing to ask
+});
+
 test('before you save a budget you see what it does: only what is not spent yet is set aside', () => {
     const rows = fromBank(5000, PAID, ['2030-06-01', 'CITY CINEMA', -600]);
     const app = start({rows, rules: [['CITY CINEMA', 'Fun']]});

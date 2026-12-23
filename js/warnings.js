@@ -37,7 +37,7 @@ export function warnings(book, now = forecast(book)) {
     const usual = usualSpending(book).perDay;
     const date = runsOutOn(book, now, usual);
     if (date) {
-        list.unshift({over: false, title: `At your usual ${about(usual)} a day, this is gone on ${day(date, book.today)}.`, text: ''});
+        list.unshift({over: false, title: `At your usual ${about(usual)} a day, this is gone ${date === book.today ? 'today' : 'on ' + day(date, book.today)}.`, text: ''});
     }
     return list;
 }

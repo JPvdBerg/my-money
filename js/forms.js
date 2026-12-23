@@ -9,8 +9,8 @@ import {containsKeyword, normalise, same, SAVINGS, UNSORTED} from './rules.js';
 import {earliestEntry} from './drawers.js';
 import {afterEntry} from './voice.js';
 import {isIn, makeBook} from './book.js';
-import {recordsOf, timesOf} from './engine.js';
-import {budgetsFor, covers, isShared, kindOf, nameOf, plannedLater, sameMembers, thisTime} from './plan.js';
+import {countsOn, recordsOf, timesOf} from './engine.js';
+import {budgetsFor, covers, isShared, kindOf, nameOf, plannedLater, sameMembers} from './plan.js';
 
 const mistake = text => ({mistake: text});
 const findTime = (book, type, id, key) => timesOf(book, type, recordsOf(book, type).find(record => record.id === id)).find(time => time.key === key);
@@ -116,7 +116,7 @@ export const FORMS = {
         if (!typed) return mistake('Type an amount above zero, or choose Leave it out.');
         const from = form.get('from') || null;
         if (from && !(isRealDate(from) && isIn(pay, from))) return mistake(`Choose a day from ${shortDay(pay.start)} up to ${shortDay(addDays(pay.end, -1))}.`);
-        const once = typed === thisTime(record, pay, time.due).usual ? null : typed;
+        const once = typed === countsOn(book, time) ? null : typed; // nothing to remember
         const later = from && from > pay.start ? from : null;
         const words = [once && `${whole(typed)}${record.perDay ? ' a day' : ''}`, later && 'from ' + shortDay(later)].filter(Boolean).join(', ');
         return {plan, changes: change.saveThisTime(book, time, {once, from: later}), message: words ? `${category}: ${words}, ${timeIn(time)}.` : `${category} is as usual ${timeIn(time)}.`};

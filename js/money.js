@@ -1,6 +1,13 @@
 // Amounts are whole cents: R12.50 is 1250. Computers can't store 0.1 exactly, so adding up
 // rands goes wrong by a cent sooner or later. Whole numbers never do.
 // Negative is money out, positive is money in.
+//
+// On the screen you mostly see whole rands. Two places must never disagree by a rand, so there
+// is one way to round for each kind of amount:
+//
+//     about     what happened, or will be asked: spent, paid, to pay, came in, over a budget
+//     whole     what you still have: left, on hand, saved. Down, so it never promises too much
+//     shortBy   what you don't have. Up, for the same reason
 
 const sign = cents => cents < 0 ? '-' : '';
 const thousands = number => String(number).replace(/\B(?=(\d{3})+$)/g, ',');
@@ -10,18 +17,18 @@ export function rand(cents) {
     return whole(cents) + centsPart(cents);
 }
 
-/** R1,234. Always rounded down, so it never promises too much. */
+/** R1,234, rounded down. */
 export function whole(cents) {
     return sign(cents) + 'R' + thousands(Math.floor(Math.abs(cents) / 100));
 }
 
-/** Only the cents, ".50". Home prints them smaller than the rands. */
+/** Only the cents, ".50". */
 export const centsPart = cents => '.' + String(Math.abs(cents) % 100).padStart(2, '0');
 
-/** How much you are short. Rounded up, for the same reason. */
+/** How much you are short, rounded up. */
 export const shortBy = cents => whole(Math.ceil(Math.abs(cents) / 100) * 100);
 
-/** Rounded to the nearest rand, for a sentence. */
+/** Rounded to the nearest rand. */
 export const about = cents => whole(roundRand(cents));
 
 /** For a payment: money in gets a plus. Money out is written plainly, because most is. */

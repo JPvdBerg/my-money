@@ -30,8 +30,9 @@ export const icon = path => html`<svg viewBox="0 0 24 24" aria-hidden="true"><pa
 export const logo = html`<svg class="logo" viewBox="0 0 958 827" aria-hidden="true"><path d="M0 0H272L436 283 300 518Z"/><path d="M686 0H958L479 827 331 572 427 408A81 81 0 0 0 559 320 80 80 0 0 0 590 164Z"/></svg>`;
 
 export const ICONS = {
-    back: 'M14.5 5.5 8 12l6.5 6.5',
-    next: 'M9.5 5.5 16 12l-6.5 6.5',
+    back: 'M19 12H5.5M11.5 5.5 5 12l6.5 6.5',
+    earlier: 'M14.5 5.5 8 12l6.5 6.5',
+    later: 'M9.5 5.5 16 12l-6.5 6.5',
     tick: 'M5 12.5 10 17l9-10',
     warning: 'M12 8v5M12 16.4v.1M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17z',
 };

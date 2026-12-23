@@ -41,9 +41,10 @@ export function billsIn(book, pay) {
             // Go by last time only if it is near the budget: a double or a half payment
             // would otherwise throw the prediction off.
             const byLastTime = Math.abs(before - usual) <= usual * CLOSE_ENOUGH;
-            const expected = once ?? (byLastTime ? before : usual);
+            const guess = byLastTime ? before : usual;
+            const expected = once ?? guess;
             bills.push({
-                budget, due, spent, expected, once, usual,
+                budget, due, spent, expected, once, usual, guess,
                 skipped: skip,
                 paid: isPaid(once ?? usual, spent),
                 paidOn: paidRows[0]?.date ?? null,
@@ -186,6 +187,19 @@ export function timesOf(book, type, record) {
     const later = pays.filter(pay => pay !== book.pay).flatMap(pay => dueDates(record, pay.start, pay.end).map(due => ({pay, due})));
     return [...open, ...later].slice(0, PLAN_AHEAD).map(time => ({type, record, ...time, key: monthOf(time.due), label: shortDay(time.due)}));
 }
+
+/** The one to show first: the first time that is not as usual, or else the next one. */
+export function firstTime(book, type, record) {
+    const times = timesOf(book, type, record);
+    return times.find(time => thisTime(record, time.pay, time.due).any) ?? times[0];
+}
+
+/**
+ * What the app counts on this one time if you say nothing about it. For a bill that can be what
+ * it was the last time, and not the amount in your plan.
+ */
+export const countsOn = (book, {record, pay, due}) => billsIn(book, pay).find(bill => bill.budget.id === record.id && bill.due === due)?.guess
+    ?? thisTime(record, pay, due).usual;
 
 const untilOf = (book, pay) => pay !== book.pay ? shortDay(pay.start) + ' to ' + shortDay(addDays(pay.end, -1))
     : pay.known ? 'until ' + shortDay(pay.end) : 'until payday';
@@ -413,7 +427,7 @@ export function noSpendDays(book, pay = book.pay) {
 
 // ---------- The days between two paydays ----------
 
-/** Every day from payday up to and including the next one, for the ruler on Home. */
+/** Every day from payday up to and including the next one, for the ruler of the bills. */
 export function daysUntilPay(book, now) {
     const {pay, today} = book;
     // A late bill sits at today, because that is when it can still go off.
@@ -444,6 +458,9 @@ export function unsorted(book) {
 
 const STRETCHES = 8; // how many paydays the charts look back
 
+/** The stretches for a chart. One that is only half on your statement would look like a good one. */
+const lookBack = (book, pay) => book.pays.filter(other => !other.cut || other === pay).slice(-STRETCHES);
+
 /** Everything the Spending page shows about one stretch, except the list of payments. */
 export function spendingIn(book, pay) {
     const own = book.rows.filter(book.counts);
@@ -456,14 +473,14 @@ export function spendingIn(book, pay) {
         saved: savedIn(book, pay),
         leftOut: book.leftOut.map(name => ({name, ...inAndOut(book.rows.filter(row => isIn(pay, row.date) && same(row.category, name)))}))
             .filter(left => left.moneyIn || left.moneyOut),
-        history: book.pays.slice(-STRETCHES).map(p => ({pay: p, ...inAndOut(own.filter(row => isIn(p, row.date)))})),
+        history: lookBack(book, pay).map(p => ({pay: p, ...inAndOut(own.filter(row => isIn(p, row.date)))})),
     };
 }
 
-/** One category through time: what it came to in every stretch. */
-export function historyOf(book, category, income) {
+/** One category through time: what it came to in every stretch. pay is the one you look at. */
+export function historyOf(book, category, income, pay = book.pay) {
     const rows = book.rows.filter(row => same(row.category, category));
-    return book.pays.slice(-STRETCHES).map(pay => {
+    return lookBack(book, pay).map(pay => {
         const {moneyIn, moneyOut} = inAndOut(rows.filter(row => isIn(pay, row.date)));
         return {pay, values: [income ? moneyIn : moneyOut]};
     });

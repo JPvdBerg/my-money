@@ -153,8 +153,8 @@ test('the pages and the payment form know it is shared', () => {
     app.save();
     const together = String(pages.category(app.c({name: 'Games', together: 'yes'})));
     assert.match(together, /<h1>Games and Snacks<\/h1>/);
-    assert.match(together, /R500 each if split evenly/);
-    assert.match(String(pages.category(app.c({name: 'Snacks'}))), /R100\.00.*Shares R1,000 with Games\. <strong>R600\.00<\/strong> left for both\./s);
+    assert.match(together, /Half is R500/);
+    assert.match(String(pages.category(app.c({name: 'Snacks'}))), /R100<.*Shares R1,000 with Games<.*Games and Snacks<.*R600<\/span> <small>left/s);
     assert.match(String(pages.budget(app.c())), /Games R300 · Snacks R100/);
     assert.match(String(pages.planning(app.c({pay: '2030-06-25'}))), /Games and Snacks/);
     assert.match(String(DRAWERS.working(app.c(), {})), /Kept for games and snacks/);
