@@ -4,9 +4,9 @@
     6. Charts    7. Pages    8. Drawer and messages    9. Motion
 
     A few rules keep it calm:
-    - Plain paper. Parts are kept apart by space and a heading, not by boxes.
-    - One colour, for what you can tap and for today. Red only means "too much".
-    - One big number per page. Everything else is normal text.
+    - One big number per page, one sentence and one picture. The rest is a few plain rows.
+    - Plain paper. Parts are kept apart by space, not by boxes.
+    - One colour, for what is yours and what you can tap. Red only means "too much".
 
     Written for a phone first. What is inside @media (min-width: ...) adds to it on wider
     screens.
@@ -77,20 +77,26 @@ svg { width: 1.4rem; height: 1.4rem; flex: none; fill: none; stroke: currentColo
 /* Keyboard users can always see where they are */
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 
-/* The one big number, and the sentence that belongs to it */
-.figure { font-size: 2.75rem; line-height: 1.1; font-weight: 650; letter-spacing: -0.025em; margin: 0.5rem 0 0.35rem; }
-.figure .change { display: inline-block; margin-left: 0.6rem; font-size: 1.0625rem; font-weight: 600; letter-spacing: 0; color: var(--muted); visibility: hidden; }
+/* The one big number, and the sentence that belongs to it. Biggest on a tab: the further in, the smaller. */
+.figure { position: relative; font-size: clamp(2.75rem, 14.5vw, 3.5rem); line-height: 1.1; font-weight: 650; letter-spacing: -0.03em; margin: 1.1rem 0 0.3rem; }
+.further .figure { font-size: 2.5rem; margin-top: 0.5rem; }
+/* How much it changed. In the free space above it, so nothing has to move for it. */
+.figure .change { position: absolute; left: 0; bottom: calc(100% - 0.35rem); font-size: 1.0625rem; font-weight: 600; letter-spacing: 0; color: var(--muted); visibility: hidden; }
 .figure em { font-size: 1.125rem; font-weight: 600; font-style: normal; letter-spacing: 0; color: var(--muted); }
 .figure .yours { color: var(--accent); }
 .figure .over { color: var(--over); }
+/* On Home the number and its sentence are one button. The dots say how many numbers there are. */
 button.figure { display: block; width: 100%; min-height: 0; padding: 0; background: none; border: 0; color: var(--text); text-align: left; }
-.dots { display: inline-flex; gap: 0.3rem; margin-left: 0.6rem; vertical-align: 0.15em; }
+.figure .note { display: block; margin-top: 0.3rem; font-size: 1.0625rem; line-height: 1.45; font-weight: 400; letter-spacing: 0; color: var(--muted); }
+.dots { position: absolute; right: 0; bottom: 0.45rem; display: flex; gap: 0.35rem; }
 .dots i { width: 0.4rem; height: 0.4rem; border: 1.5px solid var(--edge); border-radius: 50%; }
 .dots .on { background: var(--text); border-color: var(--text); }
-.until { display: flex; flex-wrap: wrap; gap: 0 0.9rem; color: var(--muted); margin: 0; }
-.until strong { margin-right: -0.6rem; }
-.dateline { margin: 0.25rem 0 -0.35rem; color: var(--muted); }
-.dateline span { font-weight: 600; color: var(--text); margin-right: 0.35rem; }
+.until { font-size: 1.0625rem; color: var(--muted); margin: 0; text-wrap: pretty; }
+.dateline { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 2.75rem; margin: 0; color: var(--muted); }
+.dateline h1 { margin: 0; font-size: 1.0625rem; letter-spacing: 0; }
+.dateline .link { min-height: 2.75rem; text-decoration: none; }
+.dateline + .figure { margin-top: 0.75rem; }
+.remark { margin: 1.75rem 0 0; color: var(--muted); text-wrap: pretty; }
 .figure small { font-size: 0.5em; font-weight: 500; letter-spacing: 0; color: var(--muted); }
 h1 + .figure { margin-top: 0; }
 .lead { font-size: 1.125rem; max-width: 32rem; text-wrap: pretty; }
@@ -208,6 +214,8 @@ details[open] > summary::after { transform: translateY(1px) rotate(-135deg); }
 .line-amount { white-space: nowrap; }
 .line-amount small { font-size: 0.9375rem; color: var(--muted); }
 .money-in { color: var(--accent); }
+/* The colour of a part of the bar, next to its name */
+.patch { flex: none; width: 0.65rem; height: 0.65rem; margin-right: -0.1rem; border-radius: 2px; }
 /* An arrow means: there is more behind this */
 a.line::after, .go::after, button .money-parts::after { content: ""; flex: none; width: 0.45rem; height: 0.45rem; margin-right: 0.15rem; border: solid var(--edge); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
 
@@ -224,11 +232,14 @@ a.line::after, .go::after, button .money-parts::after { content: ""; flex: none;
 .brief .line { min-height: 3rem; }
 h2 + .ruler { margin-top: 0; }
 .brief .stacked { min-height: 3.5rem; }
+.brief .stacked + .stacked { border-top: 0; }
 .brief .line-top { align-items: baseline; }
 .brief .bill .line-note { white-space: nowrap; }
 button.add-row { color: var(--accent); }
 .brief > * + .add-row, .brief > details + .add-row { border-top: 1px solid var(--line); }
-.over-figure { font-size: 1rem; letter-spacing: 0; margin: 0.25rem 0 0.15rem; }
+.claims { margin-top: 1rem; }
+.claims .line { min-height: 3.5rem; }
+.ways .line { min-height: 3.25rem; }
 .brief .bill .line-amount { min-width: 4rem; text-align: right; }
 
 .bill { padding: 0; }
@@ -258,12 +269,15 @@ th { color: var(--muted); font-weight: 400; font-size: 0.9375rem; }
 button.money, .money { display: block; width: 100%; min-height: 0; margin: 1.25rem 0 0; padding: 0; background: none; border-radius: 6px; color: inherit; font-weight: 400; text-align: left; }
 .money-bar { position: relative; display: flex; gap: 2px; height: 1.75rem; border-radius: 6px; overflow: hidden; }
 .money-bar > :not(b) { flex: 0 1 auto; min-width: 3px; }
-.money-bar b { position: absolute; inset: 0 0 0 auto; border-left: 2px solid var(--page); background: repeating-linear-gradient(135deg, var(--over) 0 4px, var(--page) 4px 7px); }
-.money .bills { background: var(--text); }
-.money .others { box-shadow: inset 0 0 0 2px var(--edge); }
+.money-bar b { position: absolute; inset: 0 0 0 auto; min-width: 9px; border-left: 2px solid var(--page); background: repeating-linear-gradient(135deg, var(--over) 0 4px, var(--page) 4px 7px); }
+button.money.go { display: flex; align-items: center; gap: 0.75rem; margin-top: 1.6rem; }
+.go > .money-bar { flex: 1; }
 .goal .money-bar { background: var(--line); }
-.money .budgets { background: var(--tick); }
-.money .yours { background: var(--accent); }
+.goal .money-bar i { min-width: 0; } /* nothing saved is nothing to see */
+.money .bills, .patch.bills { background: var(--text); }
+.money .others, .patch.others { box-shadow: inset 0 0 0 2px var(--edge); }
+.money .budgets, .patch.budgets { background: var(--tick); }
+.money .yours, .patch.yours { background: var(--accent); }
 .money-parts { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-top: 0.7rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .money-parts > * { display: grid; color: inherit; text-decoration: none; }
 /* A part with its own address has its own arrow, and room around it for your finger */

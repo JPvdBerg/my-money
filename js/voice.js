@@ -22,18 +22,24 @@ const SPECIAL = {
 /** R25, or R24.99 if there are cents */
 const exact = cents => whole(cents) + (cents % 100 ? centsPart(cents) : '');
 
-/** One thing worth knowing today, for the top of Home. Most days there is nothing to say. */
+/** "Your statement is 14 days old.", or nothing while it is new enough. */
+export function oldStatement({today}, {statementDate}) {
+    const age = statementDate ? daysBetween(statementDate, today) : 0;
+    return age >= OLD_STATEMENT ? `Your statement is ${age} days old.` : '';
+}
+
+/** One thing worth knowing today, for the last line of Home. Most days there is nothing to say. */
 export function remark(book, now) {
     const {pay, today} = book;
     const tomorrow = addDays(today, 1);
     // What you may have to do something about goes first, also on Christmas Day.
-    const age = now.statementDate ? daysBetween(now.statementDate, today) : 0;
-    if (age >= OLD_STATEMENT && pay.start === today) return old(age);
+    const old = oldStatement(book, now);
+    if (old && pay.start === today) return old;
     for (const [date, word] of [[today, 'today'], [tomorrow, 'tomorrow']]) {
         const bill = now.toPay.find(other => other.due === date);
         if (bill) return `${bill.budget.category} goes off ${word}.`;
     }
-    if (age >= OLD_STATEMENT) return old(age);
+    if (old) return old;
     if (SPECIAL[today.slice(5)]) return SPECIAL[today.slice(5)];
     if (isWaitingForPay(book)) return '';
     if (pay.start === today) return 'A fresh start.';
@@ -44,8 +50,6 @@ export function remark(book, now) {
     if (daysBetween(pay.start, today) === Math.floor(daysIn(pay) / 2)) return 'Halfway to payday.';
     return '';
 }
-
-const old = age => `Your statement is ${age} days old.`;
 
 /** How many days in a row, up to yesterday, you spent nothing. */
 function calmDays(book, now) {

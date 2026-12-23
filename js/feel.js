@@ -128,10 +128,10 @@ export function answer(button) {
     answering.set(button, setTimeout(() => button.classList.remove('picked'), 700));
 }
 
-/** The next number comes up: its word, the line below it and its dot come with it. */
+/** The next number comes up: its word, the sentence below it and its dot come with it. */
 export function nextNumber(box) {
     if (still.matches) return;
-    box.querySelectorAll('.figure em, .until > span').forEach(part => part.animate([{opacity: 0, transform: 'translateY(0.35rem)'}, {opacity: 1, transform: 'none'}], {duration: 240, easing: SOFT}));
+    box.querySelectorAll('.figure em, .figure .note').forEach(part => part.animate([{opacity: 0, transform: 'translateY(0.35rem)'}, {opacity: 1, transform: 'none'}], {duration: 240, easing: SOFT}));
     box.querySelector('.dots .on')?.animate([{transform: 'scale(0.4)'}, {transform: 'scale(1.35)', offset: 0.5}, {transform: 'none'}], {duration: 300, easing: 'ease-out'});
 }
 
@@ -167,15 +167,18 @@ export function glideHeight(drawer) {
     };
 }
 
-/** Remembers how full every bar is. Call what you get back when the page is drawn again. */
+/** Remembers how full every bar is, and its colour. Call what you get back when the page is drawn again. */
 export function watchBars(box) {
     const bars = () => [...box.querySelectorAll('[data-bar]')];
-    const before = new Map(bars().map(bar => [bar.dataset.bar, bar.style.width]));
+    const look = bar => ({width: bar.style.width, backgroundColor: getComputedStyle(bar).backgroundColor});
+    const before = new Map(bars().map(bar => [bar.dataset.bar, look(bar)]));
     return () => {
         if (still.matches) return;
         for (const bar of bars()) {
-            const was = before.get(bar.dataset.bar);
-            if (was && was !== bar.style.width) bar.animate([{width: was}, {width: bar.style.width}], {duration: 500, easing: SOFT, delay: 100, fill: 'backwards'});
+            const [was, is] = [before.get(bar.dataset.bar), look(bar)];
+            if (!was) continue;
+            if (was.width !== is.width) bar.animate([{width: was.width}, {width: is.width}], {duration: 500, easing: SOFT, delay: 100, fill: 'backwards'});
+            if (was.backgroundColor !== is.backgroundColor) bar.animate([{backgroundColor: was.backgroundColor}, {backgroundColor: is.backgroundColor}], {duration: 260, easing: 'ease-out'});
         }
     };
 }

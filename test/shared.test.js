@@ -155,8 +155,8 @@ test('the pages and the payment form know it is shared', () => {
     assert.match(together, /<h1>Games and Snacks<\/h1>/);
     assert.match(together, /R500 each if split evenly/);
     assert.match(String(pages.category(app.c({name: 'Snacks'}))), /R100\.00.*Shares R1,000 with Games\. <strong>R600\.00<\/strong> left for both\./s);
-    for (const page of ['home', 'budget']) assert.match(String(pages[page](app.c())), /Games R300 · Snacks R100/);
-    assert.match(String(pages.budget(app.c({pay: '2030-06-25'}))), /Games and Snacks/);
+    assert.match(String(pages.budget(app.c())), /Games R300 · Snacks R100/);
+    assert.match(String(pages.planning(app.c({pay: '2030-06-25'}))), /Games and Snacks/);
     assert.match(String(DRAWERS.working(app.c(), {})), /Kept for games and snacks/);
     const bought = [{doc: '2030-06', id: 'x', value: {...row('2030-06-03', 'Crisps', -40), chosen: 'Snacks', order: 90}}];
     assert.match(effectOf(app.c(), bought, {category: 'Snacks', amount: -4000, date: '2030-06-03'}).text, /^Games and Snacks: R560 of R1,000 left\./);

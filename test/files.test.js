@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readdir, readFile} from 'node:fs/promises';
 import {html} from '../js/html.js';
-import {home, budget, bills, category, income, others, goal, payments, rules, settings, sort, spending, totals} from '../js/pages.js';
+import {ahead, home, budget, bills, category, flow, income, others, goal, payments, planning, rules, settings, sort, spending, totals, unplanned} from '../js/pages.js';
 import {DRAWERS} from '../js/drawers.js';
 import {forecast} from '../js/engine.js';
 import {makeBook} from '../js/book.js';
@@ -40,18 +40,19 @@ test('every page and drawer can be drawn, with and without data', () => {
     for (const {docs, today} of [full, {docs: {}, today: '2030-06-03'}, {...full, today: '2030-06-25'}]) {
         const book = makeBook(docs, today);
         const c = {docs, book, now: forecast(book), params: {}, view: 0, search: {text: '', all: false, sort: 'new'}, store: {name: null}, fresh: null};
-        const drawn = [home, spending, budget, goal, income, bills, others, payments, sort, settings, rules, totals].map(page => String(page(c)));
-        for (const view of [1, 2, 3]) drawn.push(String(home({...c, view})), String(budget({...c, view})));
+        const drawn = [home, spending, budget, goal, bills, flow, income, others, unplanned, payments, ahead, planning, sort, settings, rules, totals].map(page => String(page(c)));
+        for (const view of [1, 2, 3]) drawn.push(String(home({...c, view})));
+        for (const pay of book.pays) for (const page of [spending, budget, bills, flow, income, others, unplanned]) drawn.push(String(page({...c, params: {pay: pay.start}})));
         const names = ['Nothing at all', ...book.rows.map(r => r.category), ...book.budgets.map(b => b.category)];
         for (const name of names) for (const pay of book.pays) drawn.push(String(category({...c, params: {name, pay: pay.start}})));
         for (const data of [{}, {kind: 'payday'}, {kind: 'save'}]) drawn.push(String(DRAWERS.entry(c, data)));
         for (const pay of book.coming) {
-            drawn.push(String(budget({...c, params: {pay: pay.start}})), String(DRAWERS.working(c, {pay: pay.start})));
+            drawn.push(String(planning({...c, params: {pay: pay.start}})), String(DRAWERS.working(c, {pay: pay.start})));
             for (const [type, records] of [['budget', book.budgets], ['income', book.incomes], ['saving', [book.saving]]]) {
                 for (const id of [undefined, ...records.map(record => record.id)]) for (const scope of ['once', 'on']) drawn.push(String(DRAWERS.budget(c, {type, id, scope, pay: pay.start})));
             }
         }
-        for (const name of ['pick-budget', 'incomes', 'working', 'budget', 'paydays', 'goal', 'import', 'backup']) drawn.push(String(DRAWERS[name](c, {})));
+        for (const name of ['have', 'pick-budget', 'incomes', 'working', 'budget', 'paydays', 'goal', 'finish', 'import', 'backup']) drawn.push(String(DRAWERS[name](c, {})));
         for (const category of ['', 'Food']) for (const kind of ['everyday', 'bill']) drawn.push(String(DRAWERS.budget(c, {category, kind})));
         for (const pay of book.pays) drawn.push(String(DRAWERS.working(c, {pay: pay.start})));
         for (const date of [today, '2030-06-01', '2030-06-05', '2030-06-25']) drawn.push(String(DRAWERS.day(c, {date})));

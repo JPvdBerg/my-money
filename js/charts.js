@@ -16,29 +16,32 @@ import {daysUntilPay, inAndOut} from './engine.js';
  * A tap always leads to what it is made of: either every part has its own address, or a tap
  * anywhere opens one drawer with all of it.
  *
- * @param total {name, amount, href}: what there is to divide
- * @param parts a list of {name, kind, amount, href}. kind is its colour, see style.css
- * @param open  attributes for the drawer that a tap anywhere opens
+ * @param total  {name, amount, href}: what there is to divide
+ * @param parts  a list of {name, kind, amount, href}. kind is its colour, see style.css
+ * @param open   attributes for the drawer that a tap anywhere opens
+ * @param yours  kinds that get the colour of what is yours, because the number above is about them
+ * @param legend false if the rows under it already say what the colours are
  */
-export function moneyBar({total, parts, open = null}) {
+export function moneyBar({total, parts, open = null, yours = [], legend = true}) {
     const have = Math.max(0, total.amount);
     const shown = parts.filter(part => part.amount > 0);
     const used = sum(shown, part => part.amount);
     const all = Math.max(have, used) || 1;
     const width = amount => (amount * 100 / all).toFixed(2) + '%';
-    const content = html`<span class="money-bar">${shown.map(({kind, amount, href}) => open ? html`<i class="${kind}" data-bar="money ${kind}" style="width:${width(amount)}"></i>`
+    const colour = kind => yours.includes(kind) ? 'yours' : kind;
+    const bar = html`<span class="money-bar">${shown.map(({kind, amount, href}) => open ? html`<i class="${colour(kind)}" data-bar="money ${kind}" style="width:${width(amount)}"></i>`
             : html`<a class="${kind}" href="${href}" tabindex="-1" aria-hidden="true" data-bar="money ${kind}" style="width:${width(amount)}"></a>`)}
             ${have > used && html`<i class="yours" data-bar="money yours" style="width:${width(have - used)}"></i>`}
-            ${used > have && html`<b style="width:${width(used - have)}"></b>`}</span>
-        <span class="money-parts">${[total, ...shown].map(({name, kind, amount, href}) => {
+            ${used > have && html`<b style="width:${width(used - have)}"></b>`}</span>`;
+    const names = legend && html`<span class="money-parts">${[total, ...shown].map(({name, kind, amount, href}) => {
             const text = html`<small>${kind && html`<i class="${kind}"></i>`}${name}</small>${whole(amount)}`;
             return open ? html`<span>${text}</span>` : html`<a href="${href}">${text}</a>`;
         })}</span>`;
-    return open ? html`<button type="button" class="money" ${open} aria-label="How this is worked out">${content}</button>` : html`<div class="money">${content}</div>`;
+    return open ? html`<button type="button" class="money ${!legend && 'go'}" ${open} aria-label="How this is worked out">${bar}${names}</button>` : html`<div class="money">${bar}${names}</div>`;
 }
 
-/** What you have, and everything that already has a claim on it. */
-export const claims = now => moneyBar({open: html`data-open="working"`, total: {name: 'You have', amount: now.balance + now.added}, parts: [
+/** What you have, and everything that already has a claim on it. Home has its names in rows. */
+export const claims = (now, yours) => moneyBar({open: html`data-open="working"`, legend: false, yours, total: {name: 'You have', amount: now.balance + now.added}, parts: [
     {name: 'Bills', kind: 'bills', amount: now.billsTotal},
     {name: 'Not yours', kind: 'others', amount: now.toPassOn},
     {name: 'Budgets', kind: 'budgets', amount: now.setAside},

@@ -4,12 +4,12 @@
 import {html} from './html.js';
 import {about, forInput, payment, rand, readAmount, shortBy, sum, whole} from './money.js';
 import {addDays, day, daysBetween, shortDay, when} from './dates.js';
-import {billsIn, budgetsIn, DAYS_FOR_THE_BANK, dailyPlan, everydayLine, forecast, planFor, recordsOf, timesOf, usualSpending} from './engine.js';
+import {billsIn, budgetsIn, DAYS_FOR_THE_BANK, dailyPlan, everydayLine, forecast, goalProgress, planFor, recordsOf, timesOf, usualSpending} from './engine.js';
 import {categoryNames, isIn, isWaitingForPay, lastSalary, makeBook, nextOrder} from './book.js';
 import {applied} from './changes.js';
 import {budgetsFor, covers, isShared, kindOf, listOf, membersOf, nameOf, plannedLater, thisTime, usualOn} from './plan.js';
 import {keptFor} from './warnings.js';
-import {paymentLine} from './pages.js';
+import {finish, paymentLine} from './pages.js';
 import {containsKeyword, findRule, normalise, same, SAVINGS, shortName, suggestKeyword, UNSORTED} from './rules.js';
 
 const QUICK_CHOICES = 6;
@@ -415,6 +415,18 @@ export function goalSheet({book}) {
         <div class="actions"><button type="submit">Save</button></div></form>`;
 }
 
+/** When you get there, and a slider to see what more or less would do. */
+export function finishSheet({book}) {
+    const {goal} = book;
+    const {remaining} = goalProgress(goal);
+    const {leftOver} = usualSpending(book);
+    return html`<h1 id="sheet-title">When you get there</h1>
+        <form class="what-if" data-form="what-if" data-remaining="${remaining}"><p id="finish">${finish(goal.usually, remaining, book.today)}</p>
+            <input type="range" name="monthly" min="250" step="250" max="${Math.max(10000, goal.usually / 50)}" value="${goal.usually / 100 || 1000}" aria-label="What if I saved this much every payday">
+            <button type="submit" hidden>Make this my plan</button></form>
+        <p class="muted">${whole(remaining)} to go.${leftOver !== null && leftOver < goal.usually && (leftOver > 0 ? ` Lately only about ${whole(leftOver)} was left at payday.` : ' Lately nothing was left at payday.')}</p>`;
+}
+
 export const importSheet = () => html`<h1 id="sheet-title">Update from FNB</h1>
     <ol class="steps"><li>In FNB online banking, download your transaction history as CSV.</li><li>Choose the file here. The zip is fine as it is.</li></ol>
     <form class="form" data-form="import"><label>Your file (.zip or .csv)<input type="file" name="file" accept=".csv,.zip" required></label>
@@ -426,10 +438,21 @@ export const backupSheet = ({book}) => html`<h1 id="sheet-title">Put a backup ba
     <form class="form" data-form="backup"><label>Backup (.json)<input type="file" name="file" accept=".json,application/json" required></label>
         <div class="actions"><button type="submit">Put it back</button></div></form>`;
 
+// ---------- What you have ----------
+
+/** What is at the bank, and everything you added since. */
+function have(c) {
+    const {balance, added, statementDate, typed} = c.now;
+    return html`<h1 id="sheet-title">You have</h1><p class="sheet-amount">${rand(balance + added)}</p>
+        <div class="working">${statementDate && step('At FNB on ' + shortDay(statementDate), balance, 'payments')}${typed.length > 0 && html`<div class="line"><span class="line-main">Added by you since</span><span class="line-amount">${rand(added)}</span></div>`}</div>
+        ${typed.map(row => paymentLine(c, row, shortDay(row.date) + ' \u00b7 ' + (row.category === UNSORTED ? 'To sort' : row.category)))}
+        <div class="actions"><button type="button" class="quiet" data-open="import">Update from FNB</button></div>`;
+}
+
 // ---------- How the number on Home is worked out ----------
 
-/** A row of the sum. It takes you to what that amount is made of. */
-const step = (name, amount, go) => html`<button type="button" class="line go" data-go="${go}"><span class="line-main">${name}</span><span class="line-amount">${rand(amount)}</span></button>`;
+/** A row of the sum. It takes you to what that amount is made of: a page, or another drawer. */
+const step = (name, amount, go, open) => html`<button type="button" class="line go" ${open ? html`data-open="${open}"` : html`data-go="${go}"`}><span class="line-main">${name}</span><span class="line-amount">${rand(amount)}</span></button>`;
 const total = (name, amount, short = false) => html`<div class="line sum"><span class="line-main">${name}</span><span class="line-amount ${short ? 'over' : ''}">${rand(amount)}</span></div>`;
 const at = (page, params) => page + '?' + new URLSearchParams(params);
 
@@ -440,7 +463,7 @@ function working(c, {pay: start}) {
     const pay = book.pays.find(other => other.start === start);
     return html`<h1 id="sheet-title">How this is worked out</h1><div class="working">${pay && pay !== book.pay ? workedBefore(book, pay) : html`
         ${step('At FNB' + (now.statementDate ? ' on ' + shortDay(now.statementDate) : ''), now.balance, 'payments')}
-        ${now.typed.length > 0 && step('Added by you since', now.added, 'payments')}
+        ${now.typed.length > 0 && step('Added by you since', now.added, null, 'have')}
         ${now.toPay.map(bill => step(bill.budget.category + (bill.due ? ', ' + shortDay(bill.due) : ''), -bill.left, at('category', {name: bill.budget.category})))}
         ${now.toPassOn > 0 && step('Received for someone else', -now.toPassOn, 'totals')}
         ${now.setAside > 0 && total('Until payday', now.afterBills)}
@@ -487,4 +510,4 @@ function oneDay(c, {date}) {
         ${!due.length && !rows.length && html`<p class="muted">${date > book.today ? 'Nothing planned.' : 'Nothing on this day.'}</p>`}`;
 }
 
-export const DRAWERS = {working, day: oneDay, entry, payment: paymentSheet, budget: budgetSheet, 'pick-budget': pickBudget, incomes, paydays, goal: goalSheet, import: importSheet, backup: backupSheet};
+export const DRAWERS = {have, working, day: oneDay, entry, payment: paymentSheet, budget: budgetSheet, 'pick-budget': pickBudget, incomes, paydays, goal: goalSheet, finish: finishSheet, import: importSheet, backup: backupSheet};

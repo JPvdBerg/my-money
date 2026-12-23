@@ -18,12 +18,13 @@ import {BUTTONS, FORMS, readEntry} from './forms.js';
 import {answer, buzz, changeText, glideHeight, listenToRuler, nextNumber, pick, shake, turnPage, watchBars, watchSwitches} from './feel.js';
 import * as pages from './pages.js';
 
-const {home, spending, budget, goal, income, bills, others, category, payments, sort, settings, rules, totals} = pages;
-const PAGES = {home, spending, budget, goal, income, bills, others, category, payments, sort, settings, rules, totals};
-const TITLES = {home: 'Home', spending: 'Spending', budget: 'Budget', goal: 'Goal', income: 'Came in', bills: 'Bills', others: 'The rest', category: 'Category', payments: 'Payments',
-    sort: 'To sort', settings: 'Settings', rules: 'Rules', totals: 'What counts'};
+const {home, spending, budget, goal, bills, flow, income, others, unplanned, category, payments, ahead, planning, sort, settings, rules, totals} = pages;
+const PAGES = {home, spending, budget, goal, bills, flow, income, others, unplanned, category, payments, ahead, planning, sort, settings, rules, totals};
+const TITLES = {home: 'Home', spending: 'Spending', budget: 'Budget', goal: 'Goal', bills: 'Bills', flow: 'In and out', income: 'Came in', others: 'The rest', unplanned: 'Without a budget',
+    category: 'Category', payments: 'Payments', ahead: 'Plan ahead', planning: 'Plan', sort: 'To sort', settings: 'Settings', rules: 'Rules', totals: 'What counts'};
 // The pages further in, and where they belong if you open one straight from its address.
-const PARENTS = {income: 'spending', bills: 'spending', others: 'spending', category: 'spending', payments: 'spending', sort: 'home', settings: 'home', rules: 'settings', totals: 'settings'};
+const PARENTS = {bills: 'home', flow: 'spending', income: 'flow', others: 'flow', unplanned: 'budget', category: 'spending', payments: 'spending', ahead: 'budget', planning: 'ahead',
+    sort: 'home', settings: 'home', rules: 'settings', totals: 'settings'};
 
 const main = document.querySelector('main');
 const drawer = document.getElementById('drawer');
@@ -37,7 +38,7 @@ let context = null;           // what every page and drawer gets, see refresh()
 let open = null;              // the drawer that is open: {name, data}
 let fresh = null;             // the payment you just added, to light it up
 let view = 0;                 // which of the three numbers the top shows, see standings() in pages.js
-let arriving = true;          // the ruler on Home only fills in once
+let arriving = true;          // the ruler of the bills only fills in once
 const search = {text: '', all: false, sort: 'new'};
 
 // ---------- Drawing ----------
@@ -72,7 +73,7 @@ function draw() {
     document.title = (context.params.name ?? TITLES[page]) + ' - Vasbyt';
     markTab(tab);
     countUp();
-    if (page === 'home') arriving = false;
+    if (page === 'bills') arriving = false;
 }
 
 /** Everything on a page sits in one box, so it can move as a whole. */
@@ -94,12 +95,14 @@ function markTab(tab) {
 // had folded open, so Back really brings you back to where you were.
 
 history.scrollRestoration = 'manual';
-const places = new Map(); // id -> {scroll, unfolded}
-const folds = () => [...main.querySelectorAll('details')];
+const places = new Map(); // id -> {scroll, open}
 
-function bringBack({scroll = 0, unfolded = []} = {}) {
-    const all = folds();
-    if (all.length === unfolded.length) all.forEach((fold, i) => fold.open = unfolded[i]);
+/** What you had folded open. By its words without the numbers, because "2 done" can become "3 done". */
+const nameOf = fold => fold.querySelector('summary').textContent.replace(/\d+/g, '');
+const unfolded = () => [...main.querySelectorAll('details[open]')].map(nameOf);
+
+function bringBack({scroll = 0, open = []} = {}) {
+    for (const fold of main.querySelectorAll('details')) fold.open = open.includes(nameOf(fold));
     window.scrollTo(0, scroll);
 }
 
@@ -113,7 +116,7 @@ if (!here.id) history.replaceState(here = {id: crypto.randomUUID(), depth: 0, pa
 function go() {
     if (!docs) return;
     const was = shownPay();
-    places.set(here.id, {scroll: window.scrollY, unfolded: folds().map(fold => fold.open)});
+    places.set(here.id, {scroll: window.scrollY, open: unfolded()});
     const page = route();
     if (!history.state?.id) { // a new place, and not one we go back to
         const sideways = page === here.page && page in PARENTS; // another payday on the same page
@@ -150,21 +153,21 @@ window.addEventListener('hashchange', go);
 /** Draws the same page again, because your data changed. */
 function redraw() {
     if (!docs) return draw();
-    const place = {scroll: window.scrollY, unfolded: folds().map(fold => fold.open)};
+    const place = {scroll: window.scrollY, open: unfolded()};
     draw();
     bringBack(place);
 }
 
 /** When the big number changes, it counts to the new one, and says how much it changed. */
-let shown = null; // the number you saw last, and what it was about
+let shown = null; // the number you saw last, on which page, and what it was about
 function countUp() {
-    const box = document.querySelector('[data-count]');
+    const box = main.querySelector('[data-count]');
     if (!box) return;
     const to = Number(box.dataset.count);
-    const part = box.dataset.part ?? context.book.pay.start;
-    const from = shown?.number ?? to;
+    const {part} = box.dataset;
+    const from = shown?.page === here.page ? shown.number : to; // another page is about something else
     const samePart = shown?.part === part;
-    shown = {number: to, part};
+    shown = {number: to, page: here.page, part};
     if (from === to || calmly.matches) return;
     const rands = box.children[0];
     const cents = box.querySelector('small'); // Home shows whole rands
