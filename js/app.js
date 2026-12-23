@@ -62,7 +62,7 @@ function draw() {
     main.innerHTML = html`${back}${PAGES[page](context)}`;
     moveBars();
     document.body.classList.toggle('further', page in PARENTS);
-    document.title = (context.params.name ?? TITLES[page]) + ' - My money';
+    document.title = (context.params.name ?? TITLES[page]) + ' - Vasbyt';
     document.querySelectorAll('.shell nav a').forEach(link => {
         if (link.dataset.page === tab) link.setAttribute('aria-current', 'page');
         else link.removeAttribute('aria-current');
@@ -470,7 +470,7 @@ function use(newStore) {
 
 function askToSignIn(cloud) {
     document.body.classList.add('signed-out');
-    main.innerHTML = html`<section class="empty"><h1>My money</h1><p>Sign in to see the same numbers on every device.</p>
+    main.innerHTML = html`<section class="empty"><h1>Vasbyt</h1><p>Sign in to see the same numbers on every device.</p>
         <button type="button" id="sign-in">Sign in with Google</button><p class="mistake" role="alert" hidden></p></section>`;
     document.getElementById('sign-in').onclick = () => cloud.signIn().catch(error => {
         if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(error.code)) return;

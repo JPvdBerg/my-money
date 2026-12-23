@@ -1,4 +1,4 @@
-# My money
+# Vasbyt
 
 A small app that says what you have left until payday, and what that is per day. You add what you
 spend as it happens. When you import the statement from FNB, the bank's version takes over.

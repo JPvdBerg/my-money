@@ -1,6 +1,6 @@
 {
-  "name": "My money",
-  "short_name": "My money",
+  "name": "Vasbyt",
+  "short_name": "Vasbyt",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
