@@ -76,9 +76,11 @@ svg { width: 1.4rem; height: 1.4rem; flex: none; fill: none; stroke: currentColo
 /* The one big number, and the sentence that belongs to it */
 .figure { font-size: 2.75rem; line-height: 1.1; font-weight: 650; letter-spacing: -0.025em; margin: 0.5rem 0 0.35rem; }
 .figure .change { display: inline-block; margin-left: 0.6rem; font-size: 1.0625rem; font-weight: 600; letter-spacing: 0; color: var(--muted); visibility: hidden; }
-.figure em { font-size: 1.125rem; font-weight: 600; font-style: normal; letter-spacing: 0; color: var(--accent); }
+.figure em { font-size: 1.125rem; font-weight: 600; font-style: normal; letter-spacing: 0; color: var(--muted); }
+.figure .yours { color: var(--accent); }
 .figure .over { color: var(--over); }
-.until { color: var(--muted); margin: 0; }
+.until { display: flex; flex-wrap: wrap; gap: 0 0.9rem; color: var(--muted); margin: 0; }
+.until strong { margin-right: -0.6rem; }
 .dateline { margin: 0.25rem 0 -0.35rem; color: var(--muted); }
 .dateline span { font-weight: 600; color: var(--text); margin-right: 0.35rem; }
 .figure small { font-size: 0.5em; font-weight: 500; letter-spacing: 0; color: var(--muted); }
@@ -132,7 +134,7 @@ button.tool { padding: 0 0.5rem; background: none; border: 0; font-weight: 400; 
     /* Two columns: the answer on the left, the details on the right */
     .split { display: grid; grid-template-columns: 1fr 1fr; gap: 0 4rem; align-items: start; }
     .split > div > section:first-child { margin-top: 0; }
-    p.lead + .split, .buttons + .split { margin-top: 2.25rem; }
+    p.lead + .split, .buttons + .split, .money + .split { margin-top: 2.25rem; }
 }
 
 /* ---------- 4. Buttons and forms ---------- */
@@ -188,7 +190,7 @@ details[open] > summary::after { transform: translateY(1px) rotate(-135deg); }
 .line-amount small { font-size: 0.9375rem; color: var(--muted); }
 .money-in { color: var(--accent); }
 /* An arrow means: there is more behind this */
-a.line::after, .go::after, .money-parts::after { content: ""; flex: none; width: 0.45rem; height: 0.45rem; margin-right: 0.15rem; border: solid var(--edge); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
+a.line::after, .go::after, button .money-parts::after { content: ""; flex: none; width: 0.45rem; height: 0.45rem; margin-right: 0.15rem; border: solid var(--edge); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
 
 .meter { position: relative; display: block; height: 6px; margin: 0.5rem 0 0.35rem; border-radius: 3px; background: var(--line); }
 .meter i { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--text); box-shadow: 0 0 0 1.5px var(--page); }
@@ -198,12 +200,15 @@ a.line::after, .go::after, .money-parts::after { content: ""; flex: none; width:
 .meter.plain span { background: var(--tick); }
 .big-meter .meter { height: 8px; border-radius: 4px; }
 
-/* On Home a row is one line */
+/* A row in a short list is one line. */
 .brief .line { min-height: 3rem; }
 h2 + .ruler { margin-top: 0; }
 .brief .stacked { min-height: 3.5rem; }
 .brief .line-top { align-items: baseline; }
 .brief .bill .line-note { white-space: nowrap; }
+button.add-row { color: var(--accent); }
+.brief > * + .add-row, .brief > details + .add-row { border-top: 1px solid var(--line); }
+.over-figure { font-size: 1rem; letter-spacing: 0; margin: 0.25rem 0 0.15rem; }
 .brief .bill .line-amount { min-width: 4rem; text-align: right; }
 
 .bill { padding: 0; }
@@ -230,12 +235,13 @@ th { color: var(--muted); font-weight: 400; font-size: 0.9375rem; }
 
 /* ---------- 6. Charts ---------- */
 /* Your money, cut into what it is for */
-button.money { display: block; width: 100%; min-height: 0; margin: 1.25rem 0 0; padding: 0; background: none; border-radius: 6px; color: inherit; font-weight: 400; text-align: left; }
+button.money, .money { display: block; width: 100%; min-height: 0; margin: 1.25rem 0 0; padding: 0; background: none; border-radius: 6px; color: inherit; font-weight: 400; text-align: left; }
 .money-bar { position: relative; display: flex; gap: 2px; height: 1.75rem; border-radius: 6px; overflow: hidden; }
 .money-bar i { flex: 0 1 auto; min-width: 3px; }
 .money-bar b { position: absolute; inset: 0 0 0 auto; border-left: 2px solid var(--page); background: repeating-linear-gradient(135deg, var(--over) 0 4px, var(--page) 4px 7px); }
 .money .bills { background: var(--text); }
-.money .others { background: var(--accent); opacity: 0.55; }
+.money .others { box-shadow: inset 0 0 0 2px var(--edge); }
+.goal .money-bar { background: var(--line); }
 .money .budgets { background: var(--tick); }
 .money .yours { background: var(--accent); }
 .money-parts { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-top: 0.7rem; font-weight: 600; font-variant-numeric: tabular-nums; }

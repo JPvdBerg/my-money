@@ -166,15 +166,15 @@ export function preview({book}, {row, keyword, scope, margin}) {
 
 // ---------- Budgets ----------
 
-export function budgetSheet({book}, {id, category = '', month}) {
+export function budgetSheet({book}, {id, category = '', month, kind: wanted = 'everyday'}) {
     const old = book.budgets.find(b => b.id === id);
-    const kind = old ? old.fixed ? 'bill' : old.perDay ? 'daily' : 'everyday' : 'everyday';
+    const kind = old ? old.fixed ? 'bill' : old.perDay ? 'daily' : 'everyday' : wanted;
     const usual = usualSpending(book).perMonth(old?.category ?? category);
     const bill = month ? month + '-01' : book.pay.start;
     const skipped = old && isSkipped(old, bill);
     const seen = [...new Set(book.rows.filter(row => row.amount < 0 && same(row.category, old?.category)).map(row => row.date))].slice(0, 4);
     const which = old?.fixed && old.dueDay ? 'in ' + monthName(bill.slice(0, 7)) : 'this time';
-    return html`<h1 id="sheet-title">${old?.category ?? 'Add a budget'}</h1>
+    return html`<h1 id="sheet-title">${old?.category ?? (wanted === 'bill' ? 'Add a bill' : 'Add a budget')}</h1>
         ${old && html`<div class="skip"><span>${skipped ? 'Left out ' + which : 'Not needed ' + which + '?'}</span>
             <button type="button" class="link" data-do="skip-budget" data-id="${old.id}" data-month="${bill.slice(0, 7)}" data-skip="${skipped ? '' : 'yes'}">${skipped ? 'Count it again' : 'Leave it out'}</button></div>`}
         <form class="form" data-form="budget">${old && html`<input type="hidden" name="id" value="${old.id}">`}

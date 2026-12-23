@@ -40,6 +40,9 @@ npm run stamp    run this after every change, before you publish
    your phone.
 8. Test it. Sign in with a *different* Google account: it must be refused.
 
+With Firebase filled in, `npm start` also asks you to sign in. That only works on your own computer if
+you add `localhost` to the authorised domains too.
+
 ## How it works
 
 ```

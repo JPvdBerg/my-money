@@ -7,29 +7,36 @@ import {addDays, day, shortDay, when} from './dates.js';
 import {daysUntilPay, inAndOut} from './engine.js';
 
 /**
- * Your money as one bar, cut into what it is for. What nothing has a claim on is in colour at
- * the end. If more was promised than there is, the part you don't have is striped red.
+ * Money as one bar, cut into what it went to or is for. What is left over is in colour at the
+ * end. If the parts come to more than there is, the part you don't have is striped red.
  *
  * One stacked bar and not a gauge or a pie: people compare lengths best, and in a test with
  * users of a pay app it was the picture that made overspending clearest.
+ *
+ * @param total {name, amount}: what there is to divide
+ * @param parts a list of {name, kind, amount}. kind is its colour, see style.css
+ * @param open  the drawer that a tap on it opens, if there is one
  */
-export function moneyBar(now) {
-    const have = Math.max(0, now.balance + now.added);
-    const parts = [
-        {name: 'Bills', kind: 'bills', amount: now.billsTotal},
-        {name: 'Not yours', kind: 'others', amount: now.toPassOn},
-        {name: 'Budgets', kind: 'budgets', amount: now.setAside},
-    ].filter(part => part.amount > 0);
-    const promised = sum(parts, part => part.amount);
-    const all = Math.max(have, promised) || 1;
+export function moneyBar({total, parts, open = null}) {
+    const have = Math.max(0, total.amount);
+    const shown = parts.filter(part => part.amount > 0);
+    const used = sum(shown, part => part.amount);
+    const all = Math.max(have, used) || 1;
     const width = amount => (amount * 100 / all).toFixed(2) + '%';
-    return html`<button type="button" class="money" data-open="working" aria-label="How this is worked out">
-        <span class="money-bar">${parts.map(({kind, amount}) => html`<i class="${kind}" data-bar="money ${kind}" style="width:${width(amount)}"></i>`)}
-            ${have > promised && html`<i class="yours" data-bar="money yours" style="width:${width(have - promised)}"></i>`}
-            ${promised > have && html`<b style="width:${width(promised - have)}"></b>`}</span>
-        <span class="money-parts"><span><small>You have</small>${whole(now.balance + now.added)}</span>
-            ${parts.map(({name, kind, amount}) => html`<span><small><i class="${kind}"></i>${name}</small>${whole(amount)}</span>`)}</span></button>`;
+    const content = html`<span class="money-bar">${shown.map(({kind, amount}) => html`<i class="${kind}" data-bar="money ${kind}" style="width:${width(amount)}"></i>`)}
+            ${have > used && html`<i class="yours" data-bar="money yours" style="width:${width(have - used)}"></i>`}
+            ${used > have && html`<b style="width:${width(used - have)}"></b>`}</span>
+        <span class="money-parts"><span><small>${total.name}</small>${whole(total.amount)}</span>
+            ${shown.map(({name, kind, amount}) => html`<span><small><i class="${kind}"></i>${name}</small>${whole(amount)}</span>`)}</span>`;
+    return open ? html`<button type="button" class="money" data-open="${open}" aria-label="How this is worked out">${content}</button>` : html`<div class="money">${content}</div>`;
 }
+
+/** What you have, and everything that already has a claim on it. */
+export const claims = now => moneyBar({open: 'working', total: {name: 'You have', amount: now.balance + now.added}, parts: [
+    {name: 'Bills', kind: 'bills', amount: now.billsTotal},
+    {name: 'Not yours', kind: 'others', amount: now.toPassOn},
+    {name: 'Budgets', kind: 'budgets', amount: now.setAside},
+]});
 
 const NUMBER_EVERY = 3; // days between two numbers, or they would touch on a small phone
 
