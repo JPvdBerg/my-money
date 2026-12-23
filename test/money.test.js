@@ -1,10 +1,11 @@
 // What you have, bills, budgets, savings and warnings.
-import {standings} from '../js/pages.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {makeBook} from '../js/book.js';
-import {billsIn, budgetsIn, closingBalance, dailyPlan, daysUntilPay, forecast, goalProgress, historyOf, isTooFast, noSpendDays, spendingIn, usualSpending} from '../js/engine.js';
+import {applied, saveBudget} from '../js/changes.js';
+import {billsIn, budgetsIn, closingBalance, dailyPlan, daysUntilPay, everydayLine, forecast, goalProgress, historyOf, isTooFast, noSpendDays, spendingIn, usualSpending} from '../js/engine.js';
 import {readAmount} from '../js/money.js';
+import {standings} from '../js/pages.js';
 import {categorise, shortName, suggestKeyword} from '../js/rules.js';
 import {warnings} from '../js/warnings.js';
 import {bill, daily, example, everyday, fromBank, makeDocs, PAID, R, row} from './made-up.js';
@@ -183,4 +184,27 @@ test('the top number goes round: to spend, on hand, after bills', () => {
     assert.deepEqual(words({balance: 900, afterBills: 900, free: 300}), ['to spend 300', 'on hand 900']);   // all bills paid
     assert.deepEqual(words({balance: 900, afterBills: 900, free: 900}), ['to spend 900']);
     assert.deepEqual(words({balance: 700, added: 200, afterBills: 100, free: 0}), ['to spend 0', 'on hand 900', 'after bills 100']);
+});
+
+test('a payment you add changes the top numbers right away', () => {
+    const at = (text, amount) => {
+        const {docs, today, book} = example();
+        const rows = [...book.rows, row(today, text, amount)];
+        const now = forecast(example({rows}).book), was = forecast(book);
+        return standings(now).map((item, i) => (item.amount - standings(was)[i].amount) / 100);
+    };
+    assert.deepEqual(at('CHOCOLATE', -25), [-25, -25, -25]); // no budget: it comes off everything
+    assert.deepEqual(at('ENGEN', -300), [0, -300, -300]);    // that money was already kept for fuel
+    assert.deepEqual(at('ENGEN', -1600), [-100, -1600, -1600]); // only what goes over the budget
+});
+
+test('a budget can have another amount until payday, and then it is the old one again', () => {
+    const {docs, today, book} = example();
+    const fuel = book.budgets.find(b => b.category === 'Fuel');
+    const saved = once => applied(docs, saveBudget(book, {id: fuel.id, category: 'Fuel', kind: 'everyday', amount: R(1500), ignoreUnder: null, once}));
+    const limit = (docs, day) => { const b = makeBook(docs, day); return everydayLine(b, b.budgets.find(x => x.category === 'Fuel'), b.pay).limit; };
+    assert.equal(limit(saved(R(500)), today), R(500));
+    assert.equal(limit(saved(R(500)), '2030-06-26'), R(1500));
+    assert.equal(limit(saved(null), today), R(1500));
+    assert.equal(forecast(makeBook(saved(R(500)), today)).free, forecast(book).free + R(1000));
 });

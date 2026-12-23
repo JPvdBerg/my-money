@@ -94,6 +94,9 @@ function lastTime(book, budget, payments, due, pay) {
 
 // ---------- Everyday budgets ----------
 
+/** The amount you gave a budget for one stretch only, or null. It is kept by its first day. */
+export const onceIn = (budget, pay) => Object.entries(budget.once ?? {}).find(([date]) => isIn(pay, date))?.[1] ?? null;
+
 /**
  * One everyday budget in one stretch. A budget with a daily amount is that amount times the
  * days. It normally starts on payday, but you can let it start later once (startsOn).
@@ -103,7 +106,7 @@ export function everydayLine(book, budget, pay) {
     const later = byDay && budget.startsOn && isIn(pay, budget.startsOn);
     const from = later ? budget.startsOn : pay.start;
     const days = daysBetween(from, pay.end);
-    const limit = byDay ? budget.perDay * days : budget.amount;
+    const limit = byDay ? budget.perDay * days : onceIn(budget, pay) ?? budget.amount;
 
     const all = book.rows.filter(row => isOut(row) && book.counts(row) && isIn(pay, row.date) && same(row.category, budget.category));
     const rows = all.filter(row => row.date >= from);

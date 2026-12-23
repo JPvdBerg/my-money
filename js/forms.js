@@ -68,13 +68,15 @@ export const FORMS = {
         const kind = form.get('kind');
         const amount = readAmount(form.get('amount'));
         const ignoreUnder = form.get('ignoreUnder').trim() ? readAmount(form.get('ignoreUnder')) : null;
+        const once = form.get('once')?.trim() ? readAmount(form.get('once')) : null;
         const dueDay = form.get('dueDay') ? Number(form.get('dueDay')) : null;
         const category = form.get('category').trim();
         if (!category || same(category, UNSORTED) || !amount) return mistake('Choose a category and an amount above zero.');
         if (same(category, SAVINGS)) return mistake('Saving has its own page: Goal.');
         if (form.get('ignoreUnder').trim() && ignoreUnder === null) return mistake('"Ignore under" must be an amount, or empty.');
+        if (form.get('once')?.trim() && !once) return mistake('The amount for this time must be above zero, or empty.');
         if (dueDay !== null && !(Number.isInteger(dueDay) && dueDay >= 1 && dueDay <= 31)) return mistake('The day must be between 1 and 31.');
-        return {changes: change.saveBudget(book, {id: form.get('id'), category, kind, amount, dueDay, ignoreUnder: ignoreUnder || null, startsOn: form.get('startsOn') || null}),
+        return {changes: change.saveBudget(book, {id: form.get('id'), category, kind, amount, dueDay, ignoreUnder: ignoreUnder || null, once, startsOn: form.get('startsOn') || null}),
             message: `Budget saved for ${category}.`};
     },
 

@@ -7,7 +7,7 @@
 import {html, icon, ICONS} from './html.js';
 import {about, centsPart, floorRand, payment, rand, shortBy, sum, whole} from './money.js';
 import {addDays, day, daysBetween, monthLong, shortDay, when} from './dates.js';
-import {billsIn, budgetsIn, DAYS_FOR_THE_BANK, dailyPlan, everydayLine, goalProgress, historyOf, inAndOut, noSpendDays, savedIn, spendingIn, unsorted, usualSpending} from './engine.js';
+import {billsIn, budgetsIn, DAYS_FOR_THE_BANK, dailyPlan, everydayLine, goalProgress, historyOf, inAndOut, noSpendDays, onceIn, savedIn, spendingIn, unsorted, usualSpending} from './engine.js';
 import {categoryNames, isIn, isWaitingForPay, possiblePay} from './book.js';
 import {KNOWN_SHOPS, normalise, SAVINGS, same, shortName, UNSORTED} from './rules.js';
 import {warnings} from './warnings.js';
@@ -318,7 +318,7 @@ export function category(c) {
     return html`${stepper(book, pay, 'category', {name})}
         <h1>${name}</h1>${headline(rand(income ? moneyIn : line ? line.spent : moneyOut), income ? 'came in' : bills.length ? 'paid' : 'spent')}
         <p class="lead">${income ? '' : line ? standingOf(book, line, current) : bills.length ? billsOf(c, bills, current) : isOut(book, name) ? 'It does not count in your totals.' : usual !== null ? `Lately about ${whole(usual)} a month.` : ''}</p>
-        ${line && !line.byDay && !line.skipped && html`<div class="big-meter">${meter(line, name, current)}${current && !line.over && html`<p class="muted">The mark is how much of the time is gone.</p>`}</div>`}
+        ${line && !line.byDay && !line.skipped && html`<div class="big-meter">${meter(line, name, current)}${current && !line.over && html`<p class="muted">The mark is how much of the time is gone.${onceIn(budget, pay) !== null && html` From ${shortDay(pay.end)} this budget is ${whole(budget.amount)} again.`}</p>`}</div>`}
         <div class="buttons">${current && bills.filter(isOpen).slice(0, 1).map(bill => html`<button type="button" data-open="entry" data-bill="${budget.id}" data-due="${bill.due ?? ''}">I paid this</button>`)}
             ${!income && html`<button type="button" class="quiet" data-open="budget" ${budget ? html`data-id="${budget.id}" data-month="${bills[0]?.key ?? ''}"` : html`data-category="${name}"`}>${
             budget?.fixed ? 'Edit this bill' : budget ? 'Edit this budget' : 'Set a budget'}</button>`}</div>

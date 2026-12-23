@@ -4,7 +4,7 @@
 import {html} from './html.js';
 import {forInput, payment, rand, shortBy, whole} from './money.js';
 import {addDays, day, monthName, shortDay, when} from './dates.js';
-import {billsIn, budgetsIn, DAYS_FOR_THE_BANK, dailyPlan, everydayLine, forecast, isSkipped, usualSpending} from './engine.js';
+import {billsIn, budgetsIn, DAYS_FOR_THE_BANK, dailyPlan, everydayLine, forecast, isSkipped, onceIn, usualSpending} from './engine.js';
 import {categoryNames, lastSalary, makeBook, nextOrder} from './book.js';
 import {applied} from './changes.js';
 import {keptFor} from './warnings.js';
@@ -190,6 +190,7 @@ export function budgetSheet({book}, {id, category = '', month, kind: wanted = 'e
             <label class="only-bill">Day of the month it goes off<span class="line-note">Empty means right after payday.</span><input type="number" name="dueDay" min="1" max="31" inputmode="numeric" value="${old?.dueDay ?? ''}">
                 ${seen.length > 0 && html`<span class="line-note">Last seen ${seen.map(shortDay).join(', ')}</span>`}</label>
             <label class="only-daily">Start later, only this once<input type="date" name="startsOn" min="${book.pay.start}" value="${old?.startsOn >= book.pay.start ? old.startsOn : ''}"></label>
+            <label class="only-everyday">Another amount, only until ${shortDay(book.pay.end)} (R)<input type="text" inputmode="decimal" name="once" value="${forInput(old && onceIn(old, book.pay))}" autocomplete="off"></label>
             <label class="only-everyday">Don't count single buys under (R)<input type="text" inputmode="decimal" name="ignoreUnder" value="${forInput(old?.ignoreUnder)}" autocomplete="off"></label>
             <div class="actions"><button type="submit">Save</button></div></form>
         ${old && html`<button type="button" class="link danger" data-do="remove-budget" data-id="${old.id}">Delete</button>`}`;

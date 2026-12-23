@@ -6,7 +6,7 @@
 // same list backwards (see reversed), and it works for everything.
 
 import {daysBetween, monthOf} from './dates.js';
-import {existingSpelling, isMonth, lastSalary, nextOrder, makeBook} from './book.js';
+import {existingSpelling, isIn, isMonth, lastSalary, nextOrder, makeBook} from './book.js';
 import {categorise, normalise, same, UNSORTED} from './rules.js';
 
 const CLOSE_BY = 10; // days
@@ -106,12 +106,19 @@ export function saveBudget(book, filledIn) {
         perDay: filledIn.kind === 'daily' ? filledIn.amount : null,
         startsOn: filledIn.kind === 'daily' ? filledIn.startsOn : null,
         ignoreUnder: filledIn.kind === 'everyday' ? filledIn.ignoreUnder : null,
+        once: filledIn.kind === 'everyday' ? onceFor(book, old, filledIn.once) : {},
         skipped: old?.skipped ?? [], order: old?.order ?? nextOrder(book.budgets),
     };
     const changes = [{doc: 'budgets', id: old?.id ?? newId('g'), value}];
     if (twin && filledIn.id) changes.push({doc: 'budgets', id: filledIn.id, value: null}); // renamed onto another
     return changes;
 }
+
+/** Another amount for this stretch only. What you had in earlier ones stays as it was. */
+const onceFor = (book, old, amount) => ({
+    ...Object.fromEntries(Object.entries(old?.once ?? {}).filter(([date]) => !isIn(book.pay, date))),
+    ...(amount ? {[book.pay.start]: amount} : {}),
+});
 
 /** Leaves a budget out for one month, or counts it again. The budget itself stays. */
 export function skipBudget(budget, month, skip) {
