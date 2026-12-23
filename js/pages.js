@@ -180,7 +180,7 @@ function standing(c) {
     const short = now.free < 0;
     const {note} = standingAt(c);
     return html`${dateline(c)}${freeOrShort(c)}
-        <p class="until">${note ? html`<span>${note}</span>` : short ? html`<span>${now.afterBills >= 0 ? 'if you use every budget' : now.setAside > 0 ? 'for your bills and budgets' : 'for your bills'}</span>` : now.perDay > 0 && html`<span>${whole(now.perDay)} a day</span>`}<button type="button" class="link" data-open="paydays">${
+        <p class="until">${note ? html`<span>${note}</span>` : short ? html`<span>${now.afterBills >= 0 ? 'if you use up every budget' : now.setAside > 0 ? 'for your bills and budgets' : 'for your bills'}</span>` : now.perDay > 0 && html`<span>${whole(now.perDay)} a day</span>`}<button type="button" class="link" data-open="paydays">${
             pay.known ? '' : 'about '}${plural(days, 'day')} to payday</button></p>
         ${claims(now)}`;
 }
@@ -420,7 +420,7 @@ export function budget(c) {
     const done = sorted.slice(open.length).map(bill => billLine(c, pay, bill));
     return html`${stepper(book, pay, 'budget')}<h1 class="hidden">Budget</h1>
         ${current ? html`${freeOrShort(c)}
-            <p class="until">${standingAt(c).note ? standingAt(c).note : now.free < 0 ? 'Lower a budget, or leave one out' : 'after your bills and budgets'}</p>${claims(now)}`
+            <p class="until">${standingAt(c).note ? standingAt(c).note : now.free < 0 ? now.afterBills >= 0 ? 'if you use up every budget' : 'Lower a budget, or leave one out' : 'after your bills and budgets'}</p>${claims(now)}`
         : pay === book.pay ? html`${headline(whole(now.balance + now.added), 'on hand')}
             <p class="until">Without your new salary. That is not in yet.</p><div class="buttons"><button type="button" data-open="entry" data-kind="payday">I was paid</button></div>`
         : html`${headline(rest < 0 ? shortBy(rest) : whole(rest), rest < 0 ? 'over' : 'not planned', rest < 0 ? 'over' : 'yours')}

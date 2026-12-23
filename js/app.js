@@ -13,7 +13,7 @@ import {html, icon, ICONS} from './html.js';
 import {centsPart, readAmount, whole} from './money.js';
 import {localStore} from './store.js';
 import {connect, isCloudReady} from './cloud.js';
-import {DRAWERS, effectOf, preview} from './drawers.js';
+import {DRAWERS, effectOf, effectOfPlan, preview} from './drawers.js';
 import {BUTTONS, FORMS, readEntry} from './forms.js';
 import {buzz, changeText, listenToRuler, shake, slideIn, watchBars} from './feel.js';
 import * as pages from './pages.js';
@@ -310,6 +310,10 @@ function live(form, changed) {
         form.querySelector('[data-preview]').innerHTML = preview(context,
             {row, keyword: boxes.keyword.value, scope: boxes.scope.value, margin: Number(boxes.margin.value)});
     }
+    if (['budget', 'once'].includes(form.dataset.form)) {
+        const result = FORMS[form.dataset.form](context, new FormData(form));
+        showEffect(form, result.mistake ? {text: ''} : effectOfPlan(context, result.changes, result.plan));
+    }
     if (form.dataset.form === 'what-if' && changed) {
         document.getElementById('finish').innerHTML = pages.finish(Number(boxes.monthly.value) * 100, Number(form.dataset.remaining), today());
         form.querySelector('button').hidden = false;
@@ -341,7 +345,11 @@ function liveEntry(form, boxes, changed) {
         form.querySelector('[data-add]').textContent = words.join(' ');
     }
     const result = readEntry(context.book, new FormData(form));
-    const effect = result.mistake ? {text: ''} : effectOf(context, result.changes, result.row);
+    showEffect(form, result.mistake ? {text: ''} : effectOf(context, result.changes, result.row));
+}
+
+/** What saving this would do, just above the button. */
+function showEffect(form, effect) {
     const box = form.querySelector('[data-effect]');
     box.hidden = !effect.text;
     changeText(box, effect.text);

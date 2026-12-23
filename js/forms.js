@@ -77,7 +77,7 @@ export const FORMS = {
         const since = pay === book.pay ? '' : ', from ' + shortDay(pay.start);
         if (type === 'saving') {
             if (amount === null) return mistake('Type an amount, or 0 to put nothing away.');
-            return {changes: change.saveFromNowOn(book, {type, record: book.saving, pay, due: null}, amount), message: `Savings: ${whole(amount)} every payday${since}.`};
+            return {plan: {pay, category: SAVINGS}, changes: change.saveFromNowOn(book, {type, record: book.saving, pay, due: null}, amount), message: `Savings: ${whole(amount)} every payday${since}.`};
         }
         const kind = form.get('kind') ?? 'everyday';
         const category = form.get('category').trim();
@@ -89,8 +89,9 @@ export const FORMS = {
         if (dueDay !== null && !(Number.isInteger(dueDay) && dueDay >= 1 && dueDay <= 31)) return mistake('The day must be between 1 and 31.');
         const filledIn = {type, id: form.get('id'), category, kind, amount, dueDay, ignoreUnder: ignoreUnder || null, only: form.get('only') === 'yes', due: form.get('due') || null};
         const ahead = type === 'budget' && !filledIn.id && !filledIn.only && plannedLater(book.budgets, category, pay);
-        if (ahead) return {changes: change.saveBudget(book, filledIn, pay), message: `${category}: ${whole(amount)}${kind === 'daily' ? ' a day' : ''}. You planned it from ${shortDay(ahead.begins)}, now it starts ${pay === book.pay ? 'right away' : 'on ' + shortDay(pay.start)}.`};
-        return {changes: change.saveBudget(book, filledIn, pay), message: `${category}: ${whole(amount)}${kind === 'daily' ? ' a day' : ''}${filledIn.only ? ', just this time' : since}.`};
+        const plan = {pay, category};
+        if (ahead) return {plan, changes: change.saveBudget(book, filledIn, pay), message: `${category}: ${whole(amount)}${kind === 'daily' ? ' a day' : ''}. You planned it from ${shortDay(ahead.begins)}, now it starts ${pay === book.pay ? 'right away' : 'on ' + shortDay(pay.start)}.`};
+        return {plan, changes: change.saveBudget(book, filledIn, pay), message: `${category}: ${whole(amount)}${kind === 'daily' ? ' a day' : ''}${filledIn.only ? ', just this time' : since}.`};
     },
 
     /** Something else just this time. */
@@ -98,7 +99,8 @@ export const FORMS = {
         const time = findTime(book, form.get('type'), form.get('id'), form.get('key'));
         const {record, pay} = time;
         const {category} = record;
-        if (form.get('use') === 'no') return {changes: change.saveThisTime(book, time, {skip: true}), message: `${category} is left out ${timeIn(time)}.`};
+        const plan = {pay, category};
+        if (form.get('use') === 'no') return {plan, changes: change.saveThisTime(book, time, {skip: true}), message: `${category} is left out ${timeIn(time)}.`};
         const typed = readAmount(form.get('amount'));
         if (!typed) return mistake('Type an amount above zero, or choose Leave it out.');
         const from = form.get('from') || null;
@@ -106,7 +108,7 @@ export const FORMS = {
         const once = typed === thisTime(record, pay, time.due).usual ? null : typed;
         const later = from && from > pay.start ? from : null;
         const words = [once && `${whole(typed)}${record.perDay ? ' a day' : ''}`, later && 'from ' + shortDay(later)].filter(Boolean).join(', ');
-        return {changes: change.saveThisTime(book, time, {once, from: later}), message: words ? `${category}: ${words}, ${timeIn(time)}.` : `${category} is as usual ${timeIn(time)}.`};
+        return {plan, changes: change.saveThisTime(book, time, {once, from: later}), message: words ? `${category}: ${words}, ${timeIn(time)}.` : `${category} is as usual ${timeIn(time)}.`};
     },
 
     payday({book}, form) {

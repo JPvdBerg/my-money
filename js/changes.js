@@ -158,9 +158,11 @@ export const saveFromNowOn = (book, {type, record, pay, due}, amount) =>
 
 /** Stops with it from this payday on. If it never counted before that, it is really gone. */
 export function stopFrom(book, type, record, pay) {
-    const first = book.pays[0];
-    const countedBefore = !record.only && (record.begins ?? first.start) < pay.start;
-    return countedBefore ? saveRecord(book, type, {...record, ends: pay.start}) : removeRecord(type, record);
+    if (record.only) return removeRecord(type, record);
+    // Whatever has this name, or one that was planned for later would bring it back.
+    const all = (type === 'income' ? book.incomes : book.budgets).filter(other => !other.only && same(other.category, record.category) && !(other.ends <= pay.start));
+    const countedBefore = other => (other.begins ?? book.pays[0].start) < pay.start;
+    return all.flatMap(other => countedBefore(other) ? saveRecord(book, type, {...other, ends: pay.start}) : removeRecord(type, other));
 }
 
 /** "From 24 May" is off again: the amount, the start or the end that was planned for it. */

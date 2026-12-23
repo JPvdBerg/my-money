@@ -5,7 +5,7 @@ import {addDays, addMonths, daysBetween, monthOf, shortDay} from './dates.js';
 import {perDay, round, roundRand, sum} from './money.js';
 import {same, SAVINGS, suggestKeyword, UNSORTED} from './rules.js';
 import {dayIn, daysIn, isIn} from './book.js';
-import {activeIn, budgetsFor, incomesFor, thisTime, usualOn} from './plan.js';
+import {activeIn, budgetsFor, incomesFor, kindOf, thisTime, usualOn} from './plan.js';
 
 export const DAYS_FOR_THE_BANK = 3;  // how long a payment can take to reach the statement
 const DAYS_TO_PASS_ON = 45;          // money for someone else, not sent on by then, is settled
@@ -200,6 +200,10 @@ export function changesIn(book) {
             }
             for (const pay of book.coming) {
                 const starts = record.begins === pay.start, stops = record.ends === pay.start;
+                // It takes over from one that is exactly the same: that is no news.
+                const before = [book.pay, ...book.coming].filter(other => other.start < pay.start).at(-1);
+                if (starts && activeIn(recordsOf(book, type), before).some(other => !other.only && same(other.category, record.category) && kindOf(other) === kindOf(record)
+                    && usualOn(other, before.start) === usualOn(record, pay.start))) continue;
                 if (starts || stops || record.later?.[pay.start] !== undefined) {
                     list.push({type, record, pay, due: null, key: pay.start, scope: 'on', label: 'from ' + shortDay(pay.start), starts, stops,
                         amount: usualOn(record, pay.start), was: usualOn(record, addDays(pay.start, -1))});

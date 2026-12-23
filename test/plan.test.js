@@ -5,7 +5,8 @@ import {makeBook} from '../js/book.js';
 import {applied, removePayday, restore, reversed, saveBudget, saveFromNowOn, saveGoal, savePayday, saveThisTime, stopFrom, undoFrom, wasPaid} from '../js/changes.js';
 import {billsIn, budgetsIn, changesIn, forecast, planFor, recordsOf, timesOf} from '../js/engine.js';
 import {usualOn} from '../js/plan.js';
-import {DRAWERS} from '../js/drawers.js';
+import {DRAWERS, effectOfPlan} from '../js/drawers.js';
+import {whole} from '../js/money.js';
 import {bill, daily, everyday, example, fromBank, PAID, R} from './made-up.js';
 
 /** A small app without a screen: do something, and look at the book again on any day. */
@@ -13,6 +14,7 @@ function start(more = {}) {
     let {docs, today} = example(more);
     const app = {
         on: (day = today) => makeBook(docs, day),
+        look: () => ({docs, book: app.on()}),
         do(change) { const changes = change(app.on()); const undo = reversed(docs, changes); docs = applied(docs, changes); return () => docs = applied(docs, undo); },
         find: (name, type = 'budget', day = today) => recordsOf(app.on(day), type).find(record => record.category === name),
         times: (name, type = 'budget') => timesOf(app.on(), type, app.find(name, type)),
@@ -251,4 +253,28 @@ test('stopping it, bringing it back and moving the payday never makes two', () =
     assert.deepEqual(funs(app), [2000, 700, 700]);
     app.do(book => savePayday(book, '2030-06-24', '2030-06-25'));
     assert.deepEqual(funs(app), [2000, 700, 700]);
+});
+
+test('stored twice by an older version: one to see, and deleting it really deletes it', () => {
+    const app = start({budgets: [{...everyday('Fun', 2000), begins: '2030-06-25'}, {...everyday('Fun', 2000), begins: '2030-05-24'}]});
+    assert.deepEqual([funs(app), changesIn(app.on())], [[2000, 2000, 2000], []]);
+    const undo = app.do(book => stopFrom(book, 'budget', book.budgets.find(b => b.begins === '2030-05-24'), book.pay));
+    assert.deepEqual(funs(app), [null, null, null]);
+    undo();
+    app.do(book => stopFrom(book, 'budget', book.budgets.find(b => b.begins === '2030-06-25'), next(book)));
+    assert.deepEqual(funs(app), [2000, null, null]);
+});
+
+test('before you save a budget you see what it does: only what is not spent yet is set aside', () => {
+    const rows = fromBank(5000, PAID, ['2030-06-01', 'CITY CINEMA', -600]);
+    const app = start({rows, rules: [['CITY CINEMA', 'Fun']]});
+    const see = (more, pay = now) => { const {docs, book} = app.look(); return effectOfPlan({docs, book, now: forecast(book)}, saveBudget(book, {...FUN, ...more}, pay(book)), {pay: pay(book), category: 'Fun'}); };
+    const {free} = forecast(app.on());
+    assert.equal(see({}).text, `You spent R600 of it. The other R1,400 is set aside until 25 Jun. You go from ${whole(free)} to spend to ${whole(free - R(1400))} to spend.`);
+    assert.equal(see({amount: R(550)}).text, 'You already spent R600, so this is R50 over. What you have left stays the same.');
+    assert.match(see({}, next).text, /^That makes the plan from 25 Jun R[\d,]+ not planned\. It is R[\d,]+ not planned now\.$/);
+    add(app, now);
+    assert.equal(forecast(app.on()).free, free - R(1400)); // and that is what happens
+    assert.equal(see({}).text, ''); // the same again changes nothing
+    assert.match(String(DRAWERS.budget({book: app.on()}, {category: 'Fun'})), /You spent R600 since 24 May\./);
 });
