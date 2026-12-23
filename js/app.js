@@ -9,7 +9,7 @@ import {makeBook} from './book.js';
 import {forecast} from './engine.js';
 import {reversed, suggestCategory} from './changes.js';
 import {today} from './dates.js';
-import {html, icon, ICONS} from './html.js';
+import {html, icon, ICONS, logo} from './html.js';
 import {centsPart, readAmount, whole} from './money.js';
 import {localStore} from './store.js';
 import {connect, isCloudReady} from './cloud.js';
@@ -520,7 +520,7 @@ function use(newStore) {
 
 function askToSignIn(cloud) {
     document.body.classList.add('signed-out');
-    show(html`<section class="empty"><h1>Vasbyt</h1><p>Sign in to see the same numbers on every device.</p>
+    show(html`<section class="empty">${logo}<h1>Vasbyt</h1><p>Sign in to see the same numbers on every device.</p>
         <button type="button" id="sign-in">Sign in with Google</button><p class="mistake" role="alert" hidden></p></section>`);
     document.getElementById('sign-in').onclick = () => cloud.signIn().catch(error => {
         if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(error.code)) return;

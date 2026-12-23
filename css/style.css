@@ -101,7 +101,10 @@ h1 + .figure { margin-top: 0; }
 
 /* ---------- 3. Menu ---------- */
 .shell { display: flex; align-items: center; gap: 0.25rem; max-width: 34rem; margin: 0 auto; padding: 0.5rem 0.75rem 0 1.25rem; min-height: 3.25rem; }
-.brand { display: flex; align-items: center; height: 2.75rem; margin-right: auto; font-weight: 650; color: var(--text); text-decoration: none; }
+.brand { display: flex; align-items: center; gap: 0.5rem; height: 2.75rem; margin-right: auto; font-weight: 650; color: var(--text); text-decoration: none; }
+.logo { width: auto; height: 1.05rem; stroke: none; fill: var(--text); }
+.logo path:first-child { fill: var(--accent); }
+.empty .logo { height: 3.5rem; }
 .tool { display: flex; align-items: center; justify-content: center; gap: 0.6rem; min-width: 2.75rem; height: 2.75rem; color: var(--muted); text-decoration: none; }
 .tool span { font-size: 1rem; }
 button.tool { padding: 0 0.5rem; background: none; border: 0; font-weight: 400; }

@@ -26,6 +26,9 @@ export function html(strings, ...values) {
 /** An icon: only the lines, style.css gives them their colour. */
 export const icon = path => html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
 
+/** The V with a bite out of it. Its shape is also in index.html and in icons/icon.svg. */
+export const logo = html`<svg class="logo" viewBox="0 0 958 827" aria-hidden="true"><path d="M0 0H272L436 283 300 518Z"/><path d="M686 0H958L479 827 331 572 427 408A81 81 0 0 0 559 320 80 80 0 0 0 590 164Z"/></svg>`;
+
 export const ICONS = {
     back: 'M14.5 5.5 8 12l6.5 6.5',
     next: 'M9.5 5.5 16 12l-6.5 6.5',
