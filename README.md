@@ -4,8 +4,9 @@ A small app that says what you have left until payday, and what that is per day.
 spend as it happens. You can begin by typing what is on your account. When you import a statement
 from FNB, the bank's version takes over.
 
-Have a credit card? Say what you owe and what your limit is. Every repayment slices it down, your plan
-says when it is paid off, and what FNB will ask counts in the paydays to come.
+Have a credit card? Say what you owe and what your limit is. Every repayment slices it down, and your
+plan says when it is paid off. The minimum FNB asks is a bill like any other: it follows what you owe,
+and what you pay off counts towards it.
 
 It runs in the browser, on your phone and your PC. Plain HTML, CSS and JavaScript: no framework,
 no build step, and no chart library.
@@ -76,7 +77,7 @@ saved. Everything else is worked out again each time, so it can't disagree with 
 | `js/plan.js` | Budgets, income and savings: as usual, just this time, or from a payday on |
 | `js/rules.js` | Which words put a payment in which category |
 | `js/engine.js` | What is left, bills, budgets, the daily plan, looking back |
-| `js/card.js` | Your credit card: interest, the least you have to pay, and when it is paid off |
+| `js/card.js` | Your credit card: what each statement asks, the interest, and when it is paid off |
 | `js/warnings.js` | When you spend too much or too fast |
 | `js/bank.js` | Reads FNB's CSV or zip, and replaces what you typed with the bank's version |
 | `js/changes.js` | Everything that can change your data, as lists of changes |

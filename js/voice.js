@@ -37,7 +37,7 @@ export function remark(book, now) {
     if (old && pay.start === today) return old;
     for (const [date, word] of [[today, 'today'], [tomorrow, 'tomorrow']]) {
         const bill = now.toPay.find(other => other.due === date);
-        if (bill) return `${bill.budget.category} goes off ${word}.`;
+        if (bill) return `${bill.name} goes off ${word}.`;
     }
     if (old) return old;
     if (SPECIAL[today.slice(5)]) return SPECIAL[today.slice(5)];

@@ -27,6 +27,8 @@ export function today() {
 export const addDays = (date, days) => toText(toNumber(date) + days * DAY);
 export const daysBetween = (from, to) => Math.round((toNumber(to) - toNumber(from)) / DAY);
 export const monthOf = date => date.slice(0, 7);
+/** 0 is Sunday, 6 is Saturday. */
+export const weekday = date => new Date(toNumber(date)).getUTCDay();
 
 export function addMonths(month, count) {
     const [year, number] = month.split('-').map(Number);

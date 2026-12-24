@@ -101,8 +101,8 @@ export const field = (name, input, hint = '', kind = '') => html`<label class="f
 /** An amount of money, or another number with a comma in it. extra: attributes such as required. */
 export const amountInput = (name, value, extra = '') => html`<input type="text" inputmode="decimal" name="${name}" value="${value}" placeholder="0" autocomplete="off" ${extra}>`;
 
-/** A block with boxes to fill in. */
-export const fields = (content, kind = '') => html`<div class="block fields ${kind}">${content}</div>`;
+/** A block with boxes to fill in. Only if there are several does it need a title. */
+export const fields = (content, kind = '', title = '', intro = '') => html`<div class="block fields ${kind}">${title && html`<h2>${title}</h2>`}${intro && html`<p class="intro">${intro}</p>`}${content}</div>`;
 
 /** What saving would do. app.js fills it in while you type, see effectOf() in drawers.js. */
 const effect = html`<div class="effect" data-effect aria-live="polite" hidden></div>`;

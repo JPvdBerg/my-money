@@ -7,7 +7,7 @@
 import {categorise, same, SAVINGS, UNSORTED} from './rules.js';
 import {membersOf, thisTime, usualOn} from './plan.js';
 import {addDays, addMonths, daysBetween, lengthOfMonth, monthOf} from './dates.js';
-import {USUAL_RATE} from './card.js';
+import {asRepayment, creditCard, isRepayment} from './card.js';
 
 const GUESS_FROM = 0.6; // an amount of at least 60% of your usual salary looks like a salary
 
@@ -45,6 +45,7 @@ export function makeBook(docs, today) {
     };
     book.goal = savingsGoal(book, docs.settings?.goal);
     book.card = creditCard(book, docs.settings?.card);
+    book.budgets = book.budgets.map(budget => isRepayment(book, budget) ? asRepayment(budget) : budget);
     book.paydays = knownPaydays(book, docs.settings?.paydays?.dates ?? []);
     book.pays = payPeriods(book);
     book.pay = book.pays.at(-1);
@@ -66,16 +67,6 @@ function savingsGoal(book, {name = 'My goal', target = 0, monthly = 0, before = 
     const moves = book.rows.filter(row => same(row.category, SAVINGS) && row.date >= from);
     const moved = moves.reduce((total, row) => total - row.amount, 0); // out of your account is into savings
     return {name, target, monthly, before, from, moved, saved: Math.max(0, before + moved)};
-}
-
-/**
- * What you owe on your credit card follows your payments in the same way: what you said you owed,
- * minus every repayment since that day. Without a card this is null.
- */
-function creditCard(book, saved) {
-    if (!saved) return null;
-    const paid = book.rows.filter(row => same(row.category, saved.category) && row.date >= saved.from).reduce((total, row) => total - row.amount, 0);
-    return {...saved, rate: saved.rate ?? USUAL_RATE, ownRate: saved.rate, paid, owed: Math.max(0, saved.before - paid)};
 }
 
 /**

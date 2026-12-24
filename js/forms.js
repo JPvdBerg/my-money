@@ -158,7 +158,11 @@ export const FORMS = {
         if (typed && !(rate >= 0 && rate <= 100)) return mistake('The interest is a number, such as 21.25.');
         const category = form.get('category').trim() || 'Credit card';
         if ([SAVINGS, UNSORTED].some(name => same(name, category))) return mistake('Choose another category for your repayments.');
-        return {changes: change.saveCard(book, {limit, owed, rate, category}), page: 'card', message: 'Your card is saved.'};
+        const [made, due] = [form.get('made') || null, form.get('due') || null], least = form.get('least')?.trim() ? readAmount(form.get('least')) : null;
+        if (!made !== !due || (least !== null && !made)) return mistake('Fill in both days that are on your statement, or none.');
+        if (made && !(isRealDate(made) && isRealDate(due) && made <= book.today && due > made && due < addDays(made, 45))) return mistake('Those days can\u2019t be right. The minimum is due a few weeks after the statement.');
+        if (form.get('least')?.trim() && least === null) return mistake('The minimum is an amount, such as 450.');
+        return {changes: change.saveCard(book, {limit, owed, rate, category, statement: made && {made, due, least}}), page: 'card', message: 'Your card is saved.'};
     },
 
     'what-if'({book}, form) {

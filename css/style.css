@@ -140,7 +140,7 @@ button.figure { display: block; width: 100%; min-height: 0; padding: 0; backgrou
 .notice .small { background: var(--card); }
 .notice + .notice { margin-top: -0.3rem; }
 .page > .notice { margin: var(--gap) 0 0; padding: 0.85rem var(--pad); background: var(--card); border-radius: var(--round); }
-.page > .notice .small { background: var(--tint); }
+:is(.page, .form, .drawer-body) > .notice .small { background: var(--tint); }
 .top > .notice:last-child { margin-bottom: 0; }
 
 /* ---------- 3. Menu ---------- */
@@ -336,7 +336,7 @@ button.line > svg { width: 1.1rem; height: 1.1rem; color: var(--edge); stroke-wi
 .claims:not(:has(> *)) { display: none; }
 
 .line.bill { padding: 0; }
-.bill a.line { flex: 1; min-width: 0; border: 0; }
+.bill > .line { flex: 1; min-width: 0; border: 0; }
 .bill .line-note { white-space: nowrap; }
 .bill .line-amount { min-width: 4rem; text-align: right; }
 button.tick-box { width: 1.6rem; height: 1.6rem; min-height: 0; padding: 0; flex: none; position: relative; background: none; border: 1.5px solid var(--edge); border-radius: 50%; color: var(--on-accent); }
@@ -476,6 +476,8 @@ html:has(#drawer[open]) { overflow: hidden; scrollbar-gutter: stable; } /* the p
 .drawer-body .notice { font-size: 0.9375rem; }
 .drawer-body > .notice, .form > .notice { margin: 0; background: var(--card); border-radius: var(--round); padding: 0.85rem var(--pad); }
 .fields > .notice { margin: 0; }
+.fields > :is(h2, .intro) { margin: 0; }
+.fields > h2 + .intro { margin-top: -0.8rem; }
 /* The buttons are always in reach, however long the form is */
 .actions { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 0 calc(-1 * var(--gap)); padding: var(--gap) var(--gap) calc(var(--gap) + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--line); }
 .actions:not(:has(> button:not([hidden]))) { display: none; }

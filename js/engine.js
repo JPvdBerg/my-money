@@ -5,7 +5,7 @@ import {addDays, addMonths, daysBetween, monthOf, shortDay} from './dates.js';
 import {perDay, roundRand, sum} from './money.js';
 import {same, SAVINGS, suggestKeyword, UNSORTED} from './rules.js';
 import {dayIn, daysIn, isIn, isWaitingForPay} from './book.js';
-import {leastAt} from './card.js';
+import {askedIn, isRepayment} from './card.js';
 import {activeIn, budgetsFor, covers, incomesFor, isShared, kindOf, membersOf, nameOf, sameMembers, thisTime, usualOn} from './plan.js';
 
 export const DAYS_FOR_THE_BANK = 3;  // how long a payment can take to reach the statement
@@ -20,11 +20,14 @@ const cost = row => Math.max(0, -row.amount);
 
 // ---------- Bills ----------
 
+/** The bills that belong to one stretch between paydays: your own, and the minimum of your credit card. */
+export const billsIn = (book, pay) => [...ownBillsIn(book, pay), ...askedIn(book, pay)];
+
 /**
- * The bills that belong to one stretch between paydays. A bill on a fixed day can fall in it
- * twice when the stretch is long. A bill without a day is expected once, right after payday.
+ * A bill on a fixed day can fall in a stretch twice when it is long. A bill without a day is
+ * expected once, right after payday.
  */
-export function billsIn(book, pay) {
+function ownBillsIn(book, pay) {
     const bills = [];
     for (const budget of budgetsFor(book, pay).filter(b => b.fixed)) {
         const payments = book.rows.filter(row => isOut(row) && same(row.category, budget.category));
@@ -45,7 +48,7 @@ export function billsIn(book, pay) {
             const guess = byLastTime ? before : usual;
             const expected = once ?? guess;
             bills.push({
-                budget, due, spent, expected, once, usual, guess,
+                name: budget.category, budget, due, spent, expected, cost: Math.max(expected, spent), once, usual, guess,
                 skipped: skip,
                 paid: isPaid(once ?? usual, spent),
                 paidOn: paidRows[0]?.date ?? null,
@@ -98,37 +101,51 @@ function lastTime(book, budget, payments, due, pay) {
 // ---------- Everyday budgets ----------
 
 /**
- * One everyday budget in one stretch. A budget with a daily amount is that amount times the
- * days. The amount, the first day and leaving it out can all be different once (see plan.js).
- * If categories share it, everything is about all of them together. parts says who used what.
- * repays is true for what you pay off on your card: doing that early, or more of it, is not wrong.
+ * What your plan says about one everyday budget in one stretch, and what went to it. A budget
+ * with a daily amount is that amount times the days. The amount, the first day and leaving it out
+ * can all be different once (see plan.js).
  */
-export function everydayLine(book, budget, pay) {
+export function planOf(book, budget, pay) {
     const byDay = Boolean(budget.perDay);
-    const repays = Boolean(book.card) && same(budget.category, book.card.category);
     const {once, usual, from: later, skip: skipped} = thisTime(budget, pay);
     const from = later ?? pay.start;
     const days = daysBetween(from, pay.end);
     const aDay = byDay ? once ?? usual : null;
-    const limit = byDay ? aDay * days : once ?? usual;
 
     const all = book.rows.filter(row => isOut(row) && book.counts(row) && isIn(pay, row.date) && covers(budget, row.category));
     const rows = all.filter(row => row.date >= from);
     const isSmall = row => !byDay && budget.ignoreUnder && cost(row) < budget.ignoreUnder;
     const counted = rows.filter(row => !isSmall(row));
-    const spent = sum(counted, cost);
+    return {
+        byDay, aDay, once, usual, from, days, skipped, rows, counted, planned: byDay ? aDay * days : once ?? usual, spent: sum(counted, cost),
+        earlier: sum(all, cost) - sum(rows, cost), small: rows.filter(isSmall),
+    };
+}
+
+/**
+ * One everyday budget the way you see it. If categories share it, everything is about all of
+ * them together. parts says who used what.
+ *
+ * What you plan to pay off on your card is a budget too: repays is true for it. The minimum that
+ * FNB asks is a bill, so this is only what you pay on top of that, or it would count twice. asked
+ * is that minimum. Paying off early, or more than you planned, is not wrong.
+ */
+export function everydayLine(book, budget, pay) {
+    const {counted, planned, ...plan} = planOf(book, budget, pay);
+    const {byDay, from, days, skipped} = plan;
+    const repays = isRepayment(book, budget), minimum = repays ? askedIn(book, pay) : [];
+    const asked = sum(minimum, bill => bill.expected);
+    const limit = Math.max(0, planned - asked);
+    const spent = Math.max(0, plan.spent - sum(minimum, bill => bill.spent - bill.early));
     const current = pay === book.pay;
     const gone = Math.max(0, Math.min(days, daysBetween(from, book.today) + 1));
     return {
-        name: nameOf(budget),
+        ...plan, name: nameOf(budget), budget, planned, limit, spent, repays, asked,
         parts: isShared(budget) ? membersOf(budget).map(category => ({category, spent: sum(counted.filter(row => same(row.category, category)), cost)})) : [],
-        budget, byDay, aDay, once, usual, from, days, limit, rows, spent, skipped, repays,
         begun: from <= book.today,
-        earlier: sum(all, cost) - sum(rows, cost),
-        small: rows.filter(isSmall),
         left: skipped ? 0 : Math.max(0, limit - spent),
         over: skipped || repays ? 0 : Math.max(0, spent - limit),
-        percent: Math.min(100, Math.floor(spent * 100 / limit)),
+        percent: limit ? Math.min(100, Math.floor(spent * 100 / limit)) : 100,
         timePercent: Math.floor(gone * 100 / days),
         tooFast: !skipped && !repays && current && gone > 0 && isTooFast(spent, limit, gone, days),
     };
@@ -239,8 +256,7 @@ export function changesIn(book) {
 
 /**
  * The plan for a payday that still has to come: what comes in, and where it goes. was is what
- * it is in the stretch before, so that you can see what changes. card is what FNB will ask for
- * your credit card if you planned no repayment. It counts with the budgets.
+ * it is in the stretch before, so that you can see what changes.
  */
 export function planFor(book, pay) {
     const before = [book.pay, ...book.coming].filter(other => other.start < pay.start).at(-1);
@@ -256,17 +272,16 @@ export function planFor(book, pay) {
     const saving = withWas('saving', book.saving, thisTime(book.saving, pay).amount);
     const moneyIn = sum(incomes, income => income.amount);
     const inBills = sum(bills.filter(bill => !bill.skipped), bill => bill.expected);
-    const card = leastAt(book, pay);
-    const inBudgets = sum(everyday.filter(line => !line.skipped), line => line.limit) + card;
+    const inBudgets = sum(everyday.filter(line => !line.skipped), line => line.limit);
     return {
-        incomes, saving, moneyIn, inBills, inBudgets, card,
+        incomes, saving, moneyIn, inBills, inBudgets,
         bills: bills.map(bill => {
             const other = old.bills.find(o => o.budget === bill.budget);
             return {...bill, was: !other ? null : other.skipped ? 0 : other.paid ? other.spent : other.expected};
         }),
         everyday: everyday.map(line => {
             const other = old.everyday.find(o => same(o.budget.category, line.budget.category) && o.byDay === line.byDay);
-            return {...line, was: other ? other.skipped ? 0 : other.aDay ?? other.limit : null};
+            return {...line, was: other ? other.skipped ? 0 : other.aDay ?? other.planned : null};
         }),
         left: moneyIn - inBills - inBudgets - saving.amount,
     };
@@ -291,7 +306,7 @@ export function budgetsIn(book, pay) {
     }
     const unbudgeted = [...outside].map(([category, spent]) => ({category, spent})).sort((a, b) => b.spent - a.spent);
     const planned = sum(everyday.filter(line => !line.skipped), line => line.limit)
-        + sum(bills.filter(bill => !bill.skipped), bill => Math.max(bill.expected, bill.spent));
+        + sum(bills.filter(bill => !bill.skipped), bill => bill.cost);
     const saved = savedIn(book, pay);
     return {everyday, bills, unbudgeted, moneyIn, planned, saved,
         unplanned: moneyIn - planned - saved - sum(unbudgeted, u => u.spent)};

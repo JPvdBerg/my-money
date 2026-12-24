@@ -64,7 +64,7 @@ function say(book, now, {date, when: time}) {
     const tell = text => day(date, book.today) + ', ' + text;
     if (date === book.pay.end) return tell('payday');
     const bills = now.toPay.filter(bill => bill.due === date);
-    if (bills.length) return tell(bills.map(bill => bill.budget.category + ' ' + about(bill.left)).join(' and '));
+    if (bills.length) return tell(bills.map(bill => bill.name + ' ' + about(bill.left)).join(' and '));
     if (time === 'coming') return tell(when(date, book.today));
     const spent = inAndOut(book.rows.filter(row => row.date === date && book.counts(row))).moneyOut;
     if (spent) return tell(about(spent) + ' spent');

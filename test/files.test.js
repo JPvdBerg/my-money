@@ -6,6 +6,7 @@ import {html} from '../js/html.js';
 import * as pages from '../js/pages.js';
 import {DRAWERS} from '../js/drawers.js';
 import {forecast} from '../js/engine.js';
+import {askedIn} from '../js/card.js';
 import {makeBook} from '../js/book.js';
 import {keptFiles, stamped} from '../stamp.mjs';
 import {bill, daily, everyday, example, fromBank, PAID, row} from './made-up.js';
@@ -40,12 +41,14 @@ test('every page and drawer can be drawn, with and without data', () => {
     const nasty = row('2030-06-03', '<img src=x onerror=alert(1)>', -10);
     const full = example({rows: [...fromBank(1000, PAID, ['2030-06-01', 'WHO KNOWS', -250]), nasty]});
     const owed = {limit: 1500000, before: 1200000, from: '2030-06-01', rate: null, category: 'Card'};
-    const withCard = [{}, {rate: 0}, {before: 1600000}, {before: 0}, {category: 'Fuel'}, {category: 'Rent'}].map(other => example({card: {...owed, ...other}}));
+    const days = {statementDay: 28, dueDay: 22}, last = {made: '2030-05-28', due: '2030-06-22', least: 60000};
+    const withCard = [{}, {rate: 0}, {before: 1600000}, {before: 0}, {category: 'Fuel'}, {category: 'Rent'}, {...days, last}, {...days, last: null, category: 'Fuel'}, {...days, last: {...last, least: 0}}].map(other => example({card: {...owed, ...other}}));
     for (const {docs, today} of [full, {docs: {}, today: '2030-06-03'}, {...full, today: '2030-06-25'}, ...withCard]) {
         const book = makeBook(docs, today);
         const c = {docs, book, now: forecast(book), params: {}, view: 0, search: {text: '', all: false, big: false}, back: {href: '#/home', title: 'Home'}, store: {name: null}, fresh: null};
         const drawn = [home, spending, budget, goal, bills, flow, income, others, unplanned, payments, ahead, planning, card, sort, settings, rules, totals].map(page => String(page(c)));
         if (book.card) for (const [name, data] of [['paid-off', {}], ['interest', {}], ['entry', {kind: 'card'}]]) drawn.push(String(DRAWERS[name](c, data)));
+        for (const pay of [...book.pays, ...book.coming]) for (const bill of askedIn(book, pay)) drawn.push(String(DRAWERS.minimum(c, {pay: pay.start, due: bill.due ?? ''})));
         for (const search of [{text: 'spar', all: true, big: true}, {text: 'not there', all: true, big: false}]) drawn.push(String(payments({...c, search})));
         for (const view of [1, 2, 3]) drawn.push(String(home({...c, view})));
         for (const pay of book.pays) for (const page of [spending, budget, bills, flow, income, others, unplanned]) drawn.push(String(page({...c, params: {pay: pay.start}})));
@@ -117,9 +120,9 @@ test('the number you tap is the big number on the page it opens', () => {
         rules: [['FLAT RENT', 'Rent'], ['ENGEN', 'Fuel'], ['KIOSK', 'Snacks'], ['TOY', 'Games'], ['AUNT', 'Aunt'], ['POT', 'Savings'], ['HAT', 'Clothes']],
         budgets: [bill('Rent', 8000), bill('Wifi', 700.5, 5), everyday('Fuel', 1500), daily('Groceries', 100), {...everyday('Games', 1000), shared: ['Snacks']}],
         leftOut: ['Aunt'], paydays: ['2030-04-25', ...PAYDAYS],
-        card: {limit: 1500000, before: 1200050, from: '2030-05-20', rate: null, category: 'Games'},
+        card: {limit: 1500000, before: 1200050, from: '2030-05-20', rate: null, category: 'Games', statementDay: 12, dueDay: 7, last: {made: '2030-05-12', due: '2030-06-07', least: 60000}},
     });
-    let followed = 0;
+    let followed = 0, minimums = 0;
     for (const today of ['2030-06-03', '2030-06-25']) { // halfway, and on payday before the salary is in
         const book = makeBook(docs, today);
         const c = {docs, book, now: forecast(book), view: 0, search: {text: '', all: false, big: false}, store: {name: null}, fresh: null};
@@ -131,8 +134,13 @@ test('the number you tap is the big number on the page it opens', () => {
             assert.equal(String(pages[page]({...c, params})).match(/class="figure"[^>]*><span>([^<]*)/)?.[1], amount, today + ' ' + page + ' ' + JSON.stringify(params));
             followed++;
         }
+        // The minimum of your card opens a drawer, and that is about the same number.
+        for (const [, pay, due, inside] of drawn.join('').matchAll(/data-open="minimum" data-pay="([^"]*)" data-due="([^"]*)">(.*?)<\/button>/gs)) {
+            assert.equal(String(DRAWERS.minimum(c, {pay, due})).match(/class="figure"[^>]*><span>([^<]*)/)[1], inside.match(/class="line-amount[^>]*>.*?(R[\d,]+)/s)[1]);
+            minimums++;
+        }
     }
-    assert.ok(followed > 100);
+    assert.ok(followed > 100 && minimums > 5);
 });
 
 test('a stretch that is only half on the statement is not in the charts, unless you look at it', () => {

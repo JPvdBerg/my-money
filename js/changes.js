@@ -280,14 +280,22 @@ export function saveSteady(book, amount) {
 /** What went to this category from this day on. */
 const paidSince = (book, category, date) => sum(book.rows.filter(row => row.date >= date && same(row.category, category)), row => -row.amount);
 
+/** What is saved of your card. The rest is worked out from it, see card.js. */
+const cardRecord = ({limit, before, from, rate, category, statementDay, dueDay, last}) =>
+    ({doc: 'settings', id: 'card', value: {limit, before, from, rate, category, ...(statementDay && {statementDay, dueDay, last: last ?? null})}});
+
 /**
  * Your credit card. What you say you owe is how it is now, so what you already paid today is in
  * it. If you only change something else, it goes on counting from the day you said it.
+ * @param statement {made, due, least} of the last one. least is null if you did not fill it in
  */
-export function saveCard(book, {limit, owed, rate, category: name}) {
+export function saveCard(book, {limit, owed, rate, category: name, statement = null}) {
     const {card} = book, category = existingSpelling(book, name);
     const {before, from} = card && card.owed === owed && same(card.category, category) ? card : {before: owed + paidSince(book, category, book.today), from: book.today};
-    return [{doc: 'settings', id: 'card', value: {limit, before, from, rate, category}}];
+    // The bank does this a few days early when it is closed, and that does not change the usual day.
+    const usual = (date, old) => { const day = Number(date.slice(8)); return old >= day && old - day < 5 ? old : day; };
+    return [cardRecord({limit, before, from, rate, category, ...(statement && {
+        statementDay: usual(statement.made, card?.statementDay), dueDay: usual(statement.due, card?.dueDay), last: statement.least === null ? null : statement})})];
 }
 export const removeCard = () => [{doc: 'settings', id: 'card', value: null}];
 
@@ -297,11 +305,11 @@ export const removeCard = () => [{doc: 'settings', id: 'card', value: null}];
  */
 export function cardAfterImport(docs, book, changes) {
     if (!book.card) return [];
-    const {limit, before, from, ownRate, category} = book.card;
+    const {before, from, ownRate, category} = book.card;
     const after = makeBook(applied(docs, changes), book.today);
     const onThatDay = one => paidSince(one, category, from) - paidSince(one, category, addDays(from, 1));
     const inIt = Math.min(onThatDay(after) - onThatDay(book), after.card.paid - book.card.paid);
-    return inIt > 0 ? [{doc: 'settings', id: 'card', value: {limit, before: before + inIt, from, rate: ownRate, category}}] : [];
+    return inIt > 0 ? [cardRecord({...book.card, before: before + inIt, rate: ownRate})] : [];
 }
 
 export const saveImport = plan => [...plan.replaced.flatMap(removeRow), ...plan.fresh.map(rowChange)];
