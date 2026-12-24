@@ -156,12 +156,18 @@ button.figure .says { padding-right: 5rem; } /* the dots are there */
     display: flex; align-items: center; gap: 0.5rem; min-height: 3.5rem; background: var(--card); border-bottom: 1px solid var(--line);
     padding: 0 max(var(--gap), 50% - 17rem + var(--gap)) 0 max(var(--pad), 50% - 17rem + var(--pad));
 }
-.brand { display: flex; align-items: center; gap: 0.5rem; height: 2.75rem; margin-right: auto; font-weight: 650; color: var(--text); text-decoration: none; }
-.logo { width: auto; height: 1.05rem; stroke: none; fill: var(--text); }
-.logo path:first-child { fill: var(--accent); }
-.empty .logo { height: 3.5rem; margin-bottom: 0.75rem; }
-.tool { display: flex; align-items: center; justify-content: center; gap: 0.5rem; min-width: 2.5rem; height: 2.5rem; padding: 0 0.55rem; background: var(--soft); border-radius: var(--round-in); color: var(--text); text-decoration: none; }
+/* The name is a drawing, so it looks the same on every phone. --h is how high it is, with the tail of the y. */
+.brand { --h: 1.8rem; display: flex; align-items: center; height: 2.75rem; margin-right: auto; color: var(--text); text-decoration: none; }
+.brand svg { width: auto; height: var(--h); margin-top: calc(var(--h) * 0.25); fill: var(--text); stroke: none; overflow: visible; }
+.brand .jaw { fill: var(--accent); }
+.brand .letters { margin-left: calc(var(--h) * -0.143); }
+.where { margin-left: 0.35rem; font-size: 1.25rem; font-weight: 650; letter-spacing: -0.01em; }
+.where:empty, .letters:has(+ .where:not(:empty)) { display: none; }
+.empty .brand { --h: 4rem; height: auto; margin: 0.5rem 0 1rem; }
+.tool { display: flex; align-items: center; justify-content: center; gap: 0.5rem; min-width: 2.75rem; height: 2.75rem; padding: 0 0.6rem; background: var(--soft); border-radius: var(--round-in); color: var(--text); text-decoration: none; }
 .tool svg { width: 1.3rem; }
+.tool .gear, .heading .gear { width: 1.6rem; height: 1.6rem; stroke-width: 1.7; }
+.heading .gear { margin-right: 0.5rem; color: var(--accent); }
 .tool span { font-size: 0.9375rem; font-weight: 600; }
 button.tool { min-height: 0; border: 0; }
 .tool .wide { display: none; }
@@ -187,7 +193,8 @@ button.tool { min-height: 0; border: 0; }
 /* The first thing to do on Home is a word, not only an icon you have to guess */
 [data-page=home] .tool[data-open=import] .wide { display: inline; }
 [data-page=home] .tool[data-open=import] { padding: 0 0.85rem 0 0.7rem; }
-.signed-out .shell nav, .signed-out .tool { display: none; }
+.signed-out .shell { display: none; } /* the name is on the page itself */
+.signed-out { display: block; }
 
 @media (min-width: 60rem) {
     :root { --gap: 1rem; --pad: 1.25rem; }
@@ -199,7 +206,9 @@ button.tool { min-height: 0; border: 0; }
     .page:not(:has(.split > :first-child > *):has(.split > :last-child > *)) { max-width: 42rem; margin: 0 auto; }
     .shell, .further > .shell { position: sticky; top: 0; height: 100vh; width: 100%; margin: 0; flex-direction: column; align-items: stretch; gap: 0; padding: 2rem 0.75rem 1rem; border: 0; border-right: 1px solid var(--line); }
     .further > .shell > .brand, .further > .shell > .tool { display: flex; }
-    .brand { margin: 0; padding: 0 0.75rem 1.25rem; font-size: 1.125rem; }
+    .shell .brand { --h: 2.1rem; height: auto; margin: 0; padding: 0 0.75rem 1.4rem; }
+    .shell .where { display: none; }
+    .shell .brand .letters { display: block; }
     .shell nav { position: relative; z-index: 0; display: flex; flex-direction: column; background: none; border: 0; padding: 0; margin-bottom: auto; }
     .shell nav a, .shell nav button { flex-direction: row; justify-content: flex-start; gap: 0.7rem; height: 2.6rem; padding: 0 0.75rem; font-size: 1rem; border-radius: var(--round-in); }
     .marker { top: 3.6rem; left: 0; width: 100%; height: 2.6rem; translate: 0 calc(100% * var(--at, 0)); }
@@ -601,6 +610,23 @@ a, button, label, summary { -webkit-tap-highlight-color: transparent; touch-acti
     button:not(.line):active, .chip:active span, a.round:active, a.tool:active, .rest > summary:active, .more-choices > summary:active { transform: scale(0.96); transition-duration: 60ms; }
     .shell nav button:active { transform: none; } /* only the square in it moves */
 
+    /* The V opens its mouth under your finger, and bites when you let go. The letters feel it. */
+    .brand :is(.jaw, .tooth) { transform-box: view-box; transform-origin: 300px 518px; transition: transform 260ms var(--spring); }
+    .brand .tooth { transform-origin: 479px 827px; }
+    a.brand.pushed .jaw { transform: rotate(-16deg); transition-duration: 90ms; }
+    a.brand.pushed .tooth { transform: rotate(7deg); transition-duration: 90ms; }
+    .brand.picked .jaw { animation: bite 420ms ease-out; }
+    .brand.picked .tooth { animation: bite-back 420ms ease-out; }
+    .brand.picked :is(.letters, .where) { animation: bump 420ms ease-out; }
+
+    /* The gear winds back a little under your finger, and then it really turns */
+    .gear { transition: rotate 320ms var(--spring), scale 320ms var(--spring); }
+    a.settings { transition: transform 380ms var(--spring), background-color 260ms, color 260ms; }
+    a.settings.pushed { transform: scale(0.9); background: var(--tint); color: var(--accent); transition-duration: 70ms; }
+    a.settings.pushed .gear { rotate: -24deg; scale: 0.92; transition-duration: 90ms; }
+    .settings.picked { animation: push 420ms ease-out; } /* also after a tap that is too short to see it go down */
+    .settings.picked .gear, .gear.picked { animation: gear 600ms ease-out; }
+
     /* The menu: the mark slides, and every icon has a little move that fits what it is */
     .ready .marker { transition: translate 420ms var(--spring); }
     .shell nav a { transition: color 200ms; }
@@ -657,6 +683,15 @@ a, button, label, summary { -webkit-tap-highlight-color: transparent; touch-acti
     }
 }
 @keyframes stand { from { transform: scaleY(0.15); } }
+@keyframes bite { 0%, 18% { transform: rotate(-20deg); } 40% { transform: rotate(5deg); } 62% { transform: rotate(-3deg); } 100% { transform: none; } }
+@keyframes bite-back { 0%, 18% { transform: rotate(9deg); } 40% { transform: rotate(-2deg); } 100% { transform: none; } }
+@keyframes bump { 0%, 34% { transform: none; } 48% { transform: translateX(2.5px); } 100% { transform: none; } }
+@keyframes push { 20% { transform: scale(0.88); background: var(--tint); color: var(--accent); } 60% { transform: scale(1.04); } }
+@keyframes gear { /* eight teeth, so half a turn looks the same at the start and at the end */
+    0% { transform: rotate(calc(var(--way, 1) * -180deg)); }
+    15% { transform: rotate(calc(var(--way, 1) * -200deg)); animation-timing-function: var(--spring); }
+    100% { transform: none; }
+}
 @keyframes hop { 40% { transform: translateY(-3px) scaleY(1.05); } 75% { transform: scaleY(0.94); } }
 @keyframes grow-up { from { transform: scaleY(0.25); } }
 @keyframes grow-out { from { transform: scaleX(0.25); } }

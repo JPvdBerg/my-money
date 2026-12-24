@@ -10,7 +10,7 @@ const SOFT = 'cubic-bezier(0.32, 0.72, 0, 1)'; // quick at the start, soft at th
 // ---------- Touch ----------
 
 /** Android phones can tap back. An iPhone does not let websites do that, so there it is quiet. */
-const BUZZ = {tick: 8, done: 14, big: [14, 70, 24], no: [22, 50, 22]};
+const BUZZ = {tick: 8, bite: [6, 60, 16], done: 14, big: [14, 70, 24], no: [22, 50, 22]};
 export const buzz = kind => navigator.vibrate?.(BUZZ[kind]);
 
 // ---------- Moving ----------
@@ -58,6 +58,12 @@ export function turnPage(main, {kind, direction}, drawNew) {
             main.classList.add('sliding-over');
             page.animate([{transform: 'translateX(100%)'}, {transform: 'none'}], over).finished.catch(() => {}).then(() => main.classList.remove('sliding-over'));
             gone = layer.animate(under.toReversed(), {...over, fill: 'forwards'});
+            const pressed = layer.querySelector('.gear'), gear = page.querySelector('.heading .gear');
+            if (pressed && gear) { // the gear you pressed stays where it is and turns, and the page comes in under it
+                pressed.style.visibility = 'hidden';
+                gear.animate([{translate: `-${page.offsetWidth}px`}, {translate: 'none'}], over);
+                page.querySelector('.heading h1').animate([{opacity: 0}, {opacity: 1}], {duration: 160, delay: 70, fill: 'backwards'}); // not through the gear
+            }
         } else {
             layer.classList.add('on-top');
             for (const part of [page, ...top]) part.animate(under, over);

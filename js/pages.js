@@ -18,7 +18,7 @@
 //
 // What a page is made of (blocks, rows, buttons) is in blocks.js.
 
-import {html, icon, ICONS} from './html.js';
+import {gear, html, icon, ICONS} from './html.js';
 import {add, block, buttons, doRow, edit, field, fields, amountInput, fold, foldRow, goRow, heading, headline, headlines, lead, notice, nothing, openRow, patch, pill, rest, small, strip, switcher, top, withWord} from './blocks.js';
 import {about, floorRand, payment, rand, roundRand, shortBy, sum, THOUSANDS, whole} from './money.js';
 import {addDays, day, daysBetween, monthLong, monthOf, monthShort, shortDay, when} from './dates.js';
@@ -873,7 +873,7 @@ export function sort(c) {
 export function settings(c) {
     const {book, now} = c;
     const next = book.coming[0];
-    return html`${heading(c, 'Settings')}
+    return html`${heading(c, 'Settings', gear)}
         ${block(html`${switcher('Light or dark', 'theme', [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Automatic']], c.theme)}
             ${switcher('How thousands are written', 'thousands', Object.entries(THOUSANDS).map(([how, between]) => [how, `R1${between}000`]), book.thousands)}`, 'How it looks')}
         ${block(html`${openRow(html`data-open="import"`, 'Update from FNB', '', small(now.statementDate ? 'up to ' + shortDay(now.statementDate) : 'no statement yet'))}

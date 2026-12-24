@@ -60,7 +60,7 @@ export function goal(c) {
     const how = !goals.length ? (pots.length > 1 ? 'all together' : 'so far') : reached >= target ? (goals.length === 1 ? 'You made it' : 'You reached all your goals')
         : `${reached === saved ? '' : whole(reached) + ' '}of ${whole(target)} for ${goals.length === 1 ? goals[0].name : `your ${goals.length} goals`}`;
     const all = standings(c, pots, how, reached);
-    return html`${strip(html`<h1>Savings</h1>`, pill(html`data-open="entry" data-kind="move"`, 'Move money'))}
+    return html`<h1 class="hidden">Savings</h1>${strip(html`<span>${day(book.today)}</span>`, pill(html`data-open="entry" data-kind="move"`, 'Move money'))}
         ${top(html`${headlines(all, c.view, 'savings')}${goals.length > 0 && goalBar(all[c.view % all.length].reached, target, 'all')}`)}
         ${block(pots.map(pot => potLine(c, pot)), 'Your savings', add(html`data-open="pot"`, 'savings'))}
         ${pots.length > 0 && whatYouWillHave(c, pots)}

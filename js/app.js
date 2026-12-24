@@ -77,6 +77,7 @@ function draw() {
     document.body.classList.toggle('further', page in PARENTS);
     document.body.dataset.page = page;
     document.title = (context.params.name ?? TITLES[page]) + ' - Vasbyt';
+    document.querySelector('.brand .where').textContent = TABS.includes(page) && page !== 'home' ? TITLES[page] : '';
     markTab(tab);
     countUp();
     if (page === 'bills') arriving = false;
@@ -138,6 +139,15 @@ function go() {
         draw();
         bringBack(places.get(here.id));
     });
+    if ((here.page === 'settings') !== (from.page === 'settings')) turnGear(here.page === 'settings' ? main.querySelector('.gear') : settingsButton, here.page === 'settings' ? 1 : -1);
+}
+
+const settingsButton = document.querySelector('.settings');
+/** The gear goes along with you: it comes to rest on the page, and turns back when you leave. */
+function turnGear(gear, way) {
+    if (!gear) return;
+    gear.style.setProperty('--way', way);
+    answer(gear);
 }
 
 /** Which way you go, see turnPage() in feel.js. */
@@ -484,6 +494,10 @@ document.addEventListener('submit', async event => {
     }
 });
 
+/** A phone shows :active a moment too late for a quick tap. The logo and the gear go down at once. */
+document.addEventListener('pointerdown', event => event.target.closest('.shell .brand, .settings')?.classList.add('pushed'));
+for (const over of ['pointerup', 'pointercancel']) document.addEventListener(over, () => document.querySelector('.pushed')?.classList.remove('pushed'));
+
 document.addEventListener('click', async event => {
     const link = event.target.closest('a[data-back], a[data-replace]');
     if (link) {
@@ -503,14 +517,24 @@ document.addEventListener('click', async event => {
         }
         return;
     }
-    const tab = event.target.closest('.shell nav a');
-    if (tab) {
+    if (event.target.closest('.settings')) {
         buzz('tick');
-        if (tab.hash === location.hash) { // you are already there: back to the top
+        turnGear(settingsButton, 1);
+        return;
+    }
+    const brand = event.target.closest('.shell .brand');
+    if (brand) { // it bites
+        buzz('bite');
+        answer(brand);
+    }
+    const tab = event.target.closest('.shell nav a, .shell .brand');
+    if (tab) {
+        if (!brand) buzz('tick');
+        if (tab.hash === (location.hash || '#/home')) { // you are already there: back to the top
             event.preventDefault();
-            answer(tab);
+            if (!brand) answer(tab);
             window.scrollTo({top: 0, behavior: calmly.matches ? 'auto' : 'smooth'});
-        } else markTab(tab.dataset.page); // at once, before the page is drawn
+        } else markTab(tab.dataset.page ?? 'home'); // at once, before the page is drawn
         return;
     }
     if (event.target.closest('[data-view]')) {
@@ -568,7 +592,7 @@ function use(newStore) {
 
 function askToSignIn(cloud) {
     document.body.classList.add('signed-out');
-    show(html`<section class="block empty">${logo}<h1>Vasbyt</h1><p>What you have left until payday, the same on every device.</p>
+    show(html`<section class="block empty">${logo}<h1 class="hidden">Vasbyt</h1><p>What you have left until payday, the same on every device.</p>
         <button type="button" id="sign-in">Sign in with Google</button><p class="mistake" role="alert" hidden></p>
         ${notice('Other people who use the app can\u2019t see your numbers. Whoever runs it can, in the database.')}</section>`);
     document.getElementById('sign-in').onclick = () => cloud.signIn().catch(error => {
