@@ -171,7 +171,7 @@ button.figure .says { padding-right: 5rem; } /* the dots are there */
 .tool span { font-size: 0.9375rem; font-weight: 600; }
 button.tool { min-height: 0; border: 0; }
 .tool .wide { display: none; }
-.sync { font-size: 0.9375rem; color: var(--muted); }
+.sync { font-size: 0.9375rem; color: var(--muted); white-space: nowrap; }
 .shell nav {
     position: fixed; inset: auto 0 0 0; z-index: 5; display: grid; grid-template-columns: repeat(5, 1fr);
     background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom);
@@ -191,7 +191,7 @@ button.tool { min-height: 0; border: 0; }
 .further > .shell { min-height: 0; padding: 0; border: 0; }
 .further > .shell > :not(nav) { display: none; }
 /* The first thing to do on Home is a word, not only an icon you have to guess */
-[data-page=home] .tool[data-open=import] .wide { display: inline; }
+[data-page=home] .sync[hidden] ~ .tool[data-open=import] .wide { display: inline; } /* there is no room for both */
 [data-page=home] .tool[data-open=import] { padding: 0 0.85rem 0 0.7rem; }
 .signed-out .shell { display: none; } /* the name is on the page itself */
 .signed-out { display: block; }
@@ -208,6 +208,7 @@ button.tool { min-height: 0; border: 0; }
     .further > .shell > .brand, .further > .shell > .tool { display: flex; }
     .shell .brand { --h: 2.1rem; height: auto; margin: 0; padding: 0 0.75rem 1.4rem; }
     .shell .where { display: none; }
+    .sync:not([hidden]) { padding: 0 0.75rem 0.75rem; }
     .shell .brand .letters { display: block; }
     .shell nav { position: relative; z-index: 0; display: flex; flex-direction: column; background: none; border: 0; padding: 0; margin-bottom: auto; }
     .shell nav a, .shell nav button { flex-direction: row; justify-content: flex-start; gap: 0.7rem; height: 2.6rem; padding: 0 0.75rem; font-size: 1rem; border-radius: var(--round-in); }
@@ -687,9 +688,9 @@ a, button, label, summary { -webkit-tap-highlight-color: transparent; touch-acti
 @keyframes bite-back { 0%, 18% { transform: rotate(9deg); } 40% { transform: rotate(-2deg); } 100% { transform: none; } }
 @keyframes bump { 0%, 34% { transform: none; } 48% { transform: translateX(2.5px); } 100% { transform: none; } }
 @keyframes push { 20% { transform: scale(0.88); background: var(--tint); color: var(--accent); } 60% { transform: scale(1.04); } }
-@keyframes gear { /* eight teeth, so half a turn looks the same at the start and at the end */
-    0% { transform: rotate(calc(var(--way, 1) * -180deg)); }
-    15% { transform: rotate(calc(var(--way, 1) * -200deg)); animation-timing-function: var(--spring); }
+@keyframes gear { /* a quarter turn: with eight teeth it looks the same at the start and at the end, and more would flicker on a phone */
+    0% { transform: rotate(calc(var(--way, 1) * -90deg)); }
+    15% { transform: rotate(calc(var(--way, 1) * -114deg)); animation-timing-function: var(--spring); }
     100% { transform: none; }
 }
 @keyframes hop { 40% { transform: translateY(-3px) scaleY(1.05); } 75% { transform: scaleY(0.94); } }
