@@ -6,7 +6,9 @@ import {closePot, emptyPot, gaveNotice, readBackup, removeSpend, reopenPot, save
 import {planImport} from '../js/bank.js';
 import {addDays} from '../js/dates.js';
 import {billsIn, budgetsIn, forecast, planFor, spendingIn, unsorted} from '../js/engine.js';
+import {floorRand} from '../js/money.js';
 import {askBy, enoughOn, firstShort, goalDate, groupsOf, neededFor, noticesDue, openPots, paymentsOf, rateOn, savedOn, savingAhead, savingsLine, savingsTotal, stillToBuy, taxedInterest, taxFreeYears, taxYearOf, withoutDay} from '../js/savings.js';
+import {goal, pot as potPage} from '../js/savings-screens.js';
 import {everyday, bill, fromBank, makeDocs, PAID, R, row, smallApp} from './made-up.js';
 
 // Two of them: the bicycle of the other tests, to spend, and something for a rainy day, to keep.
@@ -199,10 +201,34 @@ test('the line of the chart ends where the sum says', () => {
     const app = start();
     app.do(book => savePot(book, {...book.pots[1], rate: 8}));
     app.do(book => saveSpend(book, book.pots[1], {text: 'Tooth', amount: R(900), date: '2030-09-10'}));
-    const line = savingsLine(...look(app), '2031-06-03'), end = on(app, '2031-06-03');
-    assert.deepEqual([line[0].total, line.at(-1).total, line.at(-1).interest], [R(4500), end.left, end.interest]);
-    assert.ok(line.every((point, i) => i < 2 || point.date > line[i - 1].date));
-    assert.equal(end.left, R(4500) + end.put + end.interest - end.spent);
+    const line = savingsLine(...look(app), '2031-06-03');
+    assert.deepEqual(line[0], {date: '2030-06-03', total: R(4500), put: 0, interest: 0, spent: 0});
+    assert.ok(line.length > 20 && line.every((point, i) => i < 2 || point.date > line[i - 1].date));
+    for (const {date, total, put, interest, spent} of line.slice(1)) { // a bar says all of this when you press it
+        const then = on(app, date);
+        assert.deepEqual([total, put, interest, spent], [then.left, then.put, then.interest, then.spent], date);
+        assert.equal(total, R(4500) + put + interest - spent, date);
+    }
+    assert.ok(line.at(-1).spent === R(900) && line.at(-1).interest > R(100));
+});
+
+test('a tap on the number on top: what you have, what it becomes, what is left after what you buy, and the interest', () => {
+    const app = start();
+    app.do(book => savePot(book, {...book.pots[1], rate: 8}));
+    app.do(book => saveSpend(book, book.pots[0], {text: 'Tyres', amount: R(700), date: '2030-09-10'}));
+    app.do(book => saveSpend(book, book.pots[0], {text: 'Helmet', amount: R(1500), date: ''}));
+    const page = (page, view, id) => { const [book, now] = look(app); return String(page({book, now, view, params: {id}, back: {href: '', title: ''}})); };
+    const number = html => /class="figure"[^>]*data-count="(-?\d+)"/.exec(html)[1] / 100, all = [0, 1, 2, 3, 4], year = on(app, '2031-06-03');
+    const wanted = [R(4500), year.left + R(700), year.left - R(1500), year.interest].map(floorRand).map(cents => cents / 100);
+    assert.deepEqual(all.map(view => number(page(goal, view))), [...wanted, 4500]);
+    assert.equal(page(goal, 0).match(/<i class="(on)?"><\/i>/g).length, 4); // a dot for each
+    // One of them: this has no interest, so that number is left out.
+    const bike = savedOn(...look(app), '2031-06-03', [pot(app)]).left / 100;
+    assert.deepEqual(all.map(view => number(page(potPage, view, BIKE))), [500, bike + 700, bike - 1500, 500, bike + 700]);
+    // It can't pay for all of it: then it says how much is missing.
+    app.do(book => saveSpend(book, book.pots[0], {text: 'Boat', amount: R(90000), date: ''}));
+    assert.equal(number(page(potPage, 2, BIKE)), bike - 91500);
+    assert.match(page(potPage, 2, BIKE), /class="over">short/);
 });
 
 // ---------- Interest ----------

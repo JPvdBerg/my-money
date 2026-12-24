@@ -273,12 +273,15 @@ export function goalDate(book, now, pot, then = pot.usually) {
     return then > 0 || rateOn(pot, book.today) > 0 ? Infinity : null;
 }
 
+/** What happens to your savings is one of three things: put, interest or spent. */
+const partOf = kind => kind === 'buy' || kind === 'spend' ? 'spent' : kind;
+
 /** What you will have on this day, in every pot and together, and what happens until then. */
 export function savedOn(book, now, date, pots = openPots(book)) {
     const list = pots.map(pot => ({pot, put: 0, interest: 0, spent: 0, short: 0, left: pot.saved}));
     for (const {pot, kind, amount, short, left} of calendar(book, now, {pots, until: date})) {
         const one = list.find(other => other.pot === pot);
-        one[kind === 'buy' || kind === 'spend' ? 'spent' : kind] += amount;
+        one[partOf(kind)] += amount;
         one.short += short;
         one.left = left;
     }
@@ -288,15 +291,15 @@ export function savedOn(book, now, date, pots = openPots(book)) {
 
 /**
  * The same as a line for a chart: what you have together now, and after every day that something
- * happens. interest is how much of it is interest from now on.
+ * happens, with how much you put away, earned and spent from now until then.
  */
 export function savingsLine(book, now, until, pots = openPots(book)) {
-    const left = new Map(pots.map(pot => [pot, pot.saved])), points = [{date: book.today, total: sum(pots, pot => pot.saved), interest: 0}];
-    let interest = 0;
+    const left = new Map(pots.map(pot => [pot, pot.saved])), so = {put: 0, interest: 0, spent: 0};
+    const points = [{date: book.today, total: sum(pots, pot => pot.saved), ...so}];
     for (const event of calendar(book, now, {pots, until})) {
         left.set(event.pot, event.left);
-        if (event.kind === 'interest') interest += event.amount;
-        const point = {date: event.date, total: sum([...left.values()]), interest};
+        so[partOf(event.kind)] += event.amount;
+        const point = {date: event.date, total: sum([...left.values()]), ...so};
         if (points.length > 1 && points.at(-1).date === event.date) points.pop();
         points.push(point);
     }

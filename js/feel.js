@@ -204,60 +204,99 @@ export function shake(box) {
     if (!still.matches) box.animate([0, -5, 4, -2, 0].map(x => ({transform: `translateX(${x}px)`})), {duration: 260, easing: 'ease-out'});
 }
 
-// ---------- The ruler ----------
+// ---------- The ruler and the bars ----------
 //
-// Drag your finger along it, or move the mouse over it. The marks come up to meet you, and it
-// says what happened on that day or what is still to come. charts.js puts those words on
-// every mark, as data-say.
+// Drag your finger along them, or move the mouse over them. On the ruler the marks come up to meet
+// you, and it says what happened on that day or what is still to come. A bar gets a small card that
+// says more about it, and that stays until you tap somewhere else. charts.js puts those words on
+// every mark, as data-say, and in every bar, as a template.
 
 const REACH = 5;           // how far around your finger the marks come up
-const STAY = 4000;         // how long the words stay after you let go: long enough to tap them
-let held = null;           // the ruler your finger is on
-let at = -1;               // the mark it is on
+const STAY = 4000;         // how long the words of the ruler stay after you let go: long enough to tap them
+const HOLD = 90;           // milliseconds. Shorter can also be a finger that scrolls past
+const card = Object.assign(document.createElement('div'), {className: 'about-bar', ariaHidden: 'true'});
+let held = null;           // the chart your finger is on
+let speaking = null;       // the chart that says something, also after you let go
+let at = -1;               // the mark or the bar it is about
 let resting = null;
 
-function follow(ruler, x) {
+/** The mark or the bar that is the closest to your finger answers. */
+function follow(chart, x) {
     clearTimeout(resting);
-    const marks = [...ruler.querySelectorAll('.ticks i')];
-    const box = ruler.querySelector('.ticks').getBoundingClientRect();
-    const part = Math.min(1, Math.max(0, (x - box.left) / box.width));
-    const nearest = Math.round(part * (marks.length - 1));
-    if (nearest === at && ruler.classList.contains('held')) return;
+    const isRuler = chart.matches('.ruler'), isNew = speaking !== chart, box = chart.getBoundingClientRect();
+    const marks = [...chart.querySelectorAll(isRuler ? '.ticks i' : ':scope > span')];
+    const middles = marks.map(mark => mark.getBoundingClientRect()).map(({left, width}) => left + width / 2 - box.left);
+    const nearest = middles.reduce((best, middle, i) => Math.abs(middle - x + box.left) < Math.abs(middles[best] - x + box.left) ? i : best, 0);
+    if (nearest === at && !isNew) return;
+    if (isNew) letGo();
+    speaking = chart;
     at = nearest;
-    ruler.classList.add('held');
-    marks.forEach((mark, i) => mark.style.setProperty('--near', Math.exp(-((i - at) ** 2) / REACH).toFixed(3)));
-    const words = ruler.querySelector('.readout');
-    words.textContent = marks[at].dataset.say;
-    words.dataset.date = marks[at].dataset.date; // a tap on the words opens that day
-    const room = box.width - words.offsetWidth;
-    words.style.left = Math.min(room, Math.max(0, at / (marks.length - 1) * box.width - words.offsetWidth / 2)) + 'px';
+    chart.classList.add('held');
+    const place = words => Math.max(0, Math.min(box.width - words.offsetWidth, middles[at] - words.offsetWidth / 2)) + 'px';
+    if (isRuler) {
+        marks.forEach((mark, i) => mark.style.setProperty('--near', Math.exp(-((i - at) ** 2) / REACH).toFixed(3)));
+        const words = chart.querySelector('.readout');
+        words.textContent = marks[at].dataset.say;
+        words.dataset.date = marks[at].dataset.date; // a tap on the words opens that day
+        words.style.left = place(words);
+    } else {
+        const was = card.style.left;
+        marks.forEach((bar, i) => bar.classList.toggle('at', i === at));
+        card.innerHTML = marks[at].querySelector('template').innerHTML;
+        if (isNew) chart.append(card);
+        // Right above the chart, but never so high that a part of it is cut off.
+        const highest = Math.max(4, ...['.block', '.drawer-body'].map(around => chart.closest(around)?.getBoundingClientRect().top + 4 || 0));
+        card.style.top = Math.max(highest - box.top, -card.offsetHeight - 6) + 'px';
+        card.style.left = place(card);
+        if (!still.matches) card.animate(isNew ? [{opacity: 0, transform: 'translateY(0.35rem)'}, {opacity: 1, transform: 'none'}] : [{left: was}, {left: card.style.left}], {duration: isNew ? 180 : 120, easing: SOFT});
+    }
     if (held) buzz('tick');
 }
 
-function letGo(ruler, after = 0) {
+/** Everything as it was. */
+function letGo() {
     clearTimeout(resting);
-    held = null;
-    resting = setTimeout(() => {
-        at = -1;
-        ruler.classList.remove('held');
-        ruler.querySelectorAll('.ticks i').forEach(mark => mark.style.removeProperty('--near'));
-    }, after);
+    speaking?.classList.remove('held');
+    speaking?.querySelector('.at')?.classList.remove('at');
+    speaking?.querySelectorAll('.ticks i').forEach(mark => mark.style.removeProperty('--near'));
+    card.remove();
+    speaking = null;
+    at = -1;
 }
 
-export function listenToRuler(box) {
-    const rulerOf = event => event.target.closest?.('.readout') ? null : event.target.closest?.('.ruler');
-    box.addEventListener('pointerdown', event => {
-        held = rulerOf(event);
-        if (held) follow(held, event.clientX);
+export function listenToCharts() {
+    const chartOf = event => event.target.closest?.('.readout') ? null : event.target.closest?.('.ruler, .stairs .bars') ?? null;
+    let from = 0, waiting = null; // where your finger came down, and as long as we don't know yet whether you are scrolling
+    const answerAt = x => {
+        clearTimeout(waiting);
+        waiting = null;
+        follow(held, x);
+    };
+    document.addEventListener('pointerdown', event => {
+        held = chartOf(event);
+        if (held !== speaking && !event.target.closest?.('.readout')) letGo();
+        if (!held) return;
+        from = event.clientX;
+        if (event.pointerType === 'mouse') answerAt(from);
+        else waiting = setTimeout(answerAt, HOLD, from);
     });
-    box.addEventListener('pointermove', event => {
-        const ruler = held ?? (event.pointerType === 'mouse' && rulerOf(event));
-        if (ruler) follow(ruler, event.clientX);
+    document.addEventListener('pointermove', event => {
+        if (held) {
+            if (!waiting || Math.abs(event.clientX - from) > 8) answerAt(event.clientX);
+        } else if (event.pointerType === 'mouse' && chartOf(event)) follow(chartOf(event), event.clientX);
     });
-    box.addEventListener('pointerout', event => {
-        const ruler = event.target.closest?.('.ruler');
-        if (ruler && event.pointerType === 'mouse' && !held && !ruler.contains(event.relatedTarget)) letGo(ruler);
+    document.addEventListener('pointerout', event => {
+        if (event.pointerType === 'mouse' && !held && speaking && chartOf(event) === speaking && !speaking.contains(event.relatedTarget)) letGo();
     });
-    window.addEventListener('pointerup', () => held && letGo(held, STAY));
-    window.addEventListener('pointercancel', () => held && letGo(held)); // you were scrolling
+    document.addEventListener('pointerup', () => {
+        if (!held) return;
+        if (waiting) answerAt(from); // a short tap
+        if (held.matches('.ruler')) resting = setTimeout(letGo, STAY);
+        held = null;
+    });
+    document.addEventListener('pointercancel', () => { // you were scrolling
+        if (held && !waiting) letGo();
+        clearTimeout(waiting);
+        held = waiting = null;
+    });
 }

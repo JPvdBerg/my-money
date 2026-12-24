@@ -96,6 +96,15 @@ const NAMED = 6; // more columns than this are too narrow to say something about
 const MOST = 24; // and this many are enough to see how it goes down
 
 /**
+ * What a bar says when you press it, see feel.js: its day, what there is then, and what that is made of.
+ * It is in a template, so it is not on the page until then. The rows under the chart say the same.
+ */
+const more = (name, amount, rows = []) => html`<template><b>${name}</b><b>${amount}</b>${rows.map(([part, cents]) => cents !== 0 && html`<span>${part}</span><span>${rand(cents)}</span>`)}</template>`;
+
+/** "24 Jun", and with the year if that is far away. */
+const dayOf = (date, today) => date === today ? 'Today' : shortDay(date) + (daysBetween(today, date) < 300 ? '' : ' ' + date.slice(0, 4));
+
+/**
  * What you owe on your card, payday by payday, like a staircase. The coloured slice on top goes
  * off that day, and what is under it is still left. The rows under it say the same in words.
  * @param steps see cardAhead() in card.js
@@ -107,7 +116,8 @@ export function stairs(owed, steps, today) {
     const most = Math.max(owed, ...shown.map(step => step.owed + step.amount));
     const nameOf = date => date === today ? 'Today' : daysBetween(today, date) < 300 ? shortDay(date) : monthLong(monthOf(date));
     const column = (left, slice, date) => html`<span>${few && html`<b>${short(left)}</b>`}<span class="columns"><span class="stack" style="height:${(left + slice) * 100 / most}%">${
-        slice > 0 && html`<i class="slice" style="height:${slice * 100 / (left + slice)}%"></i>`}<i></i></span></span>${few && html`<span>${date ? nameOf(date) : 'Now'}</span>`}</span>`;
+        slice > 0 && html`<i class="slice" style="height:${slice * 100 / (left + slice)}%"></i>`}<i></i></span></span>${few && html`<span>${date ? nameOf(date) : 'Now'}</span>`}${
+        more(date ? dayOf(date, today) : 'Now', left ? rand(left) + ' owed' : 'Paid off', [['You pay', slice]])}</span>`;
     return html`<figure class="stairs" role="img" aria-label="What you owe, going down at every payday"><div class="bars">${column(owed, 0, null)}${shown.map(step => column(step.owed, step.amount, step.date))}</div>
         ${!few && html`<figcaption><span>Now</span><span>${nameOf(shown.at(-1).date)}</span></figcaption>`}</figure>`;
 }
@@ -122,26 +132,28 @@ const COLUMNS = 12; // besides the one for now
 export function growth(points, today, until) {
     const months = Math.max(1, Math.round(daysBetween(today, until) / 30.44)), every = Math.ceil(months / COLUMNS);
     const days = [today, ...Array.from({length: Math.ceil(months / every) - 1}, (_, i) => dayIn(addMonths(monthOf(today), (i + 1) * every), Number(today.slice(8)))).filter(date => date < until), until];
-    const shown = days.map(date => points.findLast(point => point.date <= date) ?? points[0]);
-    const most = Math.max(1, ...shown.map(point => point.total)), hasInterest = shown.some(point => point.interest * 200 > most); // less than that you can't see
-    const column = ({total, interest}) => { const part = hasInterest ? Math.min(total, interest) : 0; return html`<span><span class="columns"><span class="stack" style="height:${total * 100 / most}%">${
-        part > 0 && html`<i class="slice" style="height:${part * 100 / total}%"></i>`}<i></i></span></span></span>`; };
+    const shown = days.map((date, i) => ({...(i ? points.findLast(point => point.date <= date) : points[0]), date}));
+    const most = Math.max(1, ...shown.map(point => point.total)), start = points[0].total;
+    const slice = ({total, interest}) => interest * 100 >= most ? Math.min(total, interest) : 0; // less than that you can't see
+    const column = (point, i) => { const {date, total, put, interest, spent} = point, part = slice(point); return html`<span><span class="columns"><span class="stack" style="height:${total * 100 / most}%">${
+        part > 0 && html`<i class="slice" style="height:${part * 100 / total}%"></i>`}<i></i></span></span>${
+        more(i ? dayOf(date, today) : 'Now', rand(total), i ? [['Put in', start + put], ['Interest', interest], ['Bought', -spent]] : [])}</span>`; };
     return html`<figure class="stairs growth" role="img" aria-label="From ${whole(shown[0].total)} now to ${whole(shown.at(-1).total)} on ${day(until, today)}"><div class="bars">${shown.map(column)}</div>
         <figcaption><span>Now</span><span>${daysBetween(today, until) < 300 ? shortDay(until) : monthLong(monthOf(until))}</span></figcaption>
-        ${hasInterest && html`<p class="key"><i></i>Put in <i></i>Interest</p>`}</figure>`;
+        ${shown.some(slice) && html`<p class="key"><i></i>Put in <i></i>Interest</p>`}</figure>`;
 }
 
 /**
  * Everything you have minus what you owe, now and at every payday. Under the line you owe more than
  * you have, above it it is yours.
- * @param points a list of {name, total}
+ * @param points a list of {name, total} and what that is made of: {cash, saved, owed}
  */
 export function seesaw(points) {
     const totals = points.map(point => point.total), up = Math.max(0, ...totals), range = up + Math.max(0, ...totals.map(total => -total)) || 1;
     const part = amount => (amount * 100 / range).toFixed(1) + '%';
-    return html`<figure class="stairs seesaw" role="img" aria-label="${points.map(({name, total}) => name + ' ' + about(total)).join(', ')}"><div class="bars">${points.map(({name, total}) => html`
+    return html`<figure class="stairs seesaw" role="img" aria-label="${points.map(({name, total}) => name + ' ' + about(total)).join(', ')}"><div class="bars">${points.map(({name, total, cash, saved, owed}) => html`
         <span><b>${total < 0 && '-'}${short(Math.abs(total))}</b><span class="columns"><i class="${total < 0 ? 'under' : ''}" style="top:${part(up - Math.max(0, total))};height:${part(Math.abs(total))}"></i><u style="top:${part(up)}"></u></span>
-            <span>${name}</span></span>`)}</div></figure>`;
+            <span>${name}</span>${more(name, rand(total), [['On your account', cash], ['Savings', saved], ['Credit card', -owed]])}</span>`)}</div></figure>`;
 }
 
 const HIGH = 102; // how high the drawing below is, in its own units

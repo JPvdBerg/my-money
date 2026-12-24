@@ -122,9 +122,12 @@ svg { width: 1.4rem; height: 1.4rem; flex: none; fill: none; stroke: currentColo
 .figure em { font-size: 1.125rem; font-weight: 600; font-style: normal; letter-spacing: 0; color: var(--muted); }
 .figure .yours { color: var(--accent); }
 .figure .over { color: var(--over); }
-/* On Home the number and its sentence are one button. The dots say how many numbers there are. */
+/* On Home and for your savings the number and its sentence are one button. The dots say how many numbers there are. */
 button.figure { display: block; width: 100%; min-height: 0; padding: 0; background: none; border: 0; color: var(--text); text-align: left; }
-.figure .says { display: block; margin-top: 0.3rem; font-size: 1.0625rem; line-height: 1.45; font-weight: 400; letter-spacing: 0; color: var(--muted); }
+button.figure .says { padding-right: 5rem; } /* the dots are there */
+.says > span { grid-area: 1 / 1; }
+.says > [aria-hidden] { visibility: hidden; }
+.figure .says { display: grid; margin-top: 0.3rem; font-size: 1.0625rem; line-height: 1.45; font-weight: 400; letter-spacing: 0; color: var(--muted); }
 .dots { position: absolute; right: 0; bottom: -0.15rem; display: flex; align-items: center; gap: 0.35rem; height: 2.25rem; padding: 0 0.8rem; border-radius: var(--round-in); background: var(--tint); }
 .dots i { width: 0.45rem; height: 0.45rem; border: 1.5px solid var(--accent); border-radius: 50%; }
 .dots .on { background: var(--accent); }
@@ -430,6 +433,16 @@ button.readout { position: absolute; left: 0; top: -0.75rem; min-height: 2.25rem
 .growth .stack i, .growth .key i { background: var(--accent); border-color: var(--accent); }
 .growth .stack .slice, .growth .key i + i { background: var(--tick); border-color: var(--tick); }
 .growth .key { margin: 0.6rem 0; }
+/* Press a bar: the others step back, and a card like a message says more about it. See feel.js. */
+.stairs .bars { position: relative; user-select: none; -webkit-user-select: none; touch-action: pan-y; }
+.bars > .about-bar { position: absolute; z-index: 1; left: 0; display: grid; grid-template-columns: auto auto; gap: 0 1.25rem; width: max-content; padding: 0.5rem 0.8rem;
+    background: var(--text); color: var(--page); border-radius: var(--round-in); line-height: 1.5; text-align: left; pointer-events: none; }
+.about-bar > :nth-child(even) { text-align: right; }
+.bars .about-bar b { font-weight: 650; }
+.held > :not(.at, .about-bar) .columns { opacity: 0.4; }
+.growth .at .columns { position: relative; }
+.growth .at .columns::before { content: ""; position: absolute; inset: -6px calc(50% - 1px) 0; background: var(--text); } /* from the card down to a bar that is not high */
+.growth .stack { position: relative; background: var(--card); }
 /* All you have minus what you owe. The line is nothing at all: under it you owe more than you have. */
 .seesaw .columns { position: relative; border-bottom: 0; }
 .seesaw .columns i { position: absolute; left: 0; width: 100%; min-height: 2px; border-radius: 2px 2px 0 0; background: var(--accent); }

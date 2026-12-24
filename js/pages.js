@@ -19,7 +19,7 @@
 // What a page is made of (blocks, rows, buttons) is in blocks.js.
 
 import {html, icon, ICONS} from './html.js';
-import {add, block, buttons, doRow, edit, field, fields, amountInput, fold, foldRow, goRow, heading, headline, lead, notice, nothing, openRow, patch, pill, rest, small, strip, switcher, top, withWord} from './blocks.js';
+import {add, block, buttons, doRow, edit, field, fields, amountInput, fold, foldRow, goRow, heading, headline, headlines, lead, notice, nothing, openRow, patch, pill, rest, small, strip, switcher, top, withWord} from './blocks.js';
 import {about, floorRand, payment, rand, roundRand, shortBy, sum, THOUSANDS, whole} from './money.js';
 import {addDays, day, daysBetween, monthLong, monthOf, shortDay, when} from './dates.js';
 import {billsIn, budgetsIn, changesIn, DAYS_FOR_THE_BANK, dailyPlan, everydayIn, everydayLine, flowIn, historyOf, inAndOut, leftOf, noSpendDays, planFor, savedIn, spendingIn, unsorted, usualSpending} from './engine.js';
@@ -279,19 +279,10 @@ export function standings({balance, added, afterBills, free, setAside, perDay}) 
 }
 
 /** The number itself. A tap shows the next one. */
-function freeOrShort(c) {
-    const all = standings(c.now);
-    const at = c.view % all.length;
-    const {amount, word, note} = all[at];
-    const short = amount < 0;
-    const text = short ? shortBy(amount) : whole(amount);
-    const says = !short ? word : word === 'on hand' ? 'overdrawn' : 'short';
-    const inside = html`<span>${text}</span> <em class="${short ? 'over' : 'yours'}">${says}</em><span class="says">${note}</span>`;
-    const count = html`data-count="${floorRand(amount)}" data-part="${c.book.pay.start} ${at}"`;
-    return all.length === 1 ? html`<p class="figure" ${count}>${inside}</p>`
-        : html`<button type="button" class="figure" data-view ${count} aria-label="${text} ${says}, ${note}. Show the next number">${inside}
-            <span class="dots" aria-hidden="true">${all.map((_, i) => html`<i class="${i === at ? 'on' : ''}"></i>`)}</span></button>`;
-}
+const freeOrShort = c => headlines(standings(c.now).map(({amount, word, note}) => ({...leftOrShort(amount, word === 'on hand' ? 'overdrawn' : 'short', word), note})), c.view, c.book.pay.start);
+
+/** An amount for the top of a page. Below zero it is red, and says how much you are short. */
+export const leftOrShort = (amount, short, word) => ({count: floorRand(amount), ...(amount < 0 ? {text: shortBy(amount), word: short, kind: 'over'} : {text: whole(amount), word})});
 
 /** The bar in words: what you have, and what already has a job. Without a bar no colours either. */
 function claimRows(c, yours = null) {
@@ -854,7 +845,7 @@ export function allTogether(c) {
     return html`${heading(c, 'All together')}
         ${top(html`${headline(amount, word, total < 0 ? '' : 'yours')}
             ${lead(total < 0 ? 'You owe more than you have' : owed > 0 ? 'What you have, minus what you owe' : 'Everything you have')}
-            ${ahead.length > 0 && seesaw([{name: 'Now', total}, ...ahead.map(one => ({name: shortDay(one.pay.end), total: one.total}))].slice(0, COLUMNS))}`)}
+            ${ahead.length > 0 && seesaw([{...allNow(book, now), name: 'Now'}, ...ahead.map(one => ({...one, name: shortDay(one.pay.end)}))].slice(0, COLUMNS))}`)}
         ${isWaitingForPay(book) && notice(stillWaiting)}
         ${block(html`${openRow(html`data-open="have"`, 'On your account', '', whole(now.balance + now.added))}
             ${now.toPassOn > 0 && goRow('#/totals', 'Not yours', '', '-' + whole(now.toPassOn))}

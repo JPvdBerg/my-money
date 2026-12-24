@@ -17,7 +17,7 @@ import {notice} from './blocks.js';
 import {DRAWERS, placeOf, preview, shareNote} from './drawers.js';
 import {effectOf, effectOfCard, effectOfPlan, effectOfPot, effectOfSpend} from './effects.js';
 import {BUTTONS, FORMS, readEntry} from './forms.js';
-import {answer, buzz, changeInside, changeText, glideHeight, listenToRuler, nextNumber, pick, shake, turnPage, watchBars, watchSwitches} from './feel.js';
+import {answer, buzz, changeInside, changeText, glideHeight, listenToCharts, nextNumber, pick, shake, turnPage, watchBars, watchSwitches} from './feel.js';
 import * as pages from './pages.js';
 import {finish, goal, pot, prospect} from './savings-screens.js';
 import {findPot, rateOn} from './savings.js';
@@ -41,7 +41,7 @@ let docs = null;
 let context = null;           // what every page and drawer gets, see refresh()
 let open = null;              // the drawer that is open: {name, data}
 let fresh = null;             // the payment you just added, to light it up
-let view = 0;                 // which of the three numbers the top shows, see standings() in pages.js
+let view = 0;                 // which of its numbers the top shows, see headlines() in blocks.js
 let arriving = true;          // the ruler of the bills only fills in once
 const search = {text: '', all: false, big: false};
 
@@ -124,14 +124,13 @@ function go() {
     if (!docs) return;
     const was = shownPay();
     places.set(here.id, {scroll: window.scrollY, open: unfolded()});
-    const page = route();
-    if (!history.state?.id) { // a new place, and not one we go back to
-        const sideways = page === here.page && page in PARENTS; // another payday on the same page
-        history.replaceState({id: crypto.randomUUID(), depth: here.depth + 1, page,
-            from: sideways ? here.from : here.page, tab: page in PARENTS ? here.tab : page}, '');
-    }
-    const from = here;
+    const page = route(), from = here;
     here = history.state;
+    if (!here?.id) { // a new place, and not one we go back to
+        const sideways = page === from.page && page in PARENTS; // another payday on the same page
+        here = {id: crypto.randomUUID(), depth: from.depth + 1, page, from: sideways ? from.from : from.page, tab: page in PARENTS ? from.tab : page};
+        history.replaceState(here, '');
+    }
     view = 0; // a page always opens with the number that counts
     const way = swiped ? {} : wayFrom(from, was);
     swiped = false;
@@ -428,7 +427,7 @@ function showEffect(form, {rows = []}) {
 
 // ---------- Listening ----------
 
-listenToRuler(main);
+listenToCharts();
 document.addEventListener('touchstart', () => {}, {passive: true}); // without this an iPhone does not show what you press
 // Holding your finger on something is not a question for the browser. In a box it still is, to paste.
 document.addEventListener('contextmenu', event => {

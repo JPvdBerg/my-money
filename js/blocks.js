@@ -3,6 +3,7 @@
 //
 //   heading, strip      the bar on top: where you are, and the button that belongs to it
 //   top, block          a white box. The first has the number, the others have a title and rows
+//   headline(s)         the big number of a page. A tap can show the next way to look at it
 //   goRow, openRow      a whole row you can tap. The arrow says there is more behind it
 //   outRow              the same, for a page that is not of this app
 //   foldRow, fold       a row, or the rest of a list, that opens right where it is
@@ -42,6 +43,22 @@ export const block = (content, title = '', side = '', intro = '') => html`<secti
 
 /** The big number, with one word that says what it is. */
 export const headline = (text, word = '', kind = '', extra = '') => html`<p class="figure" ${extra}><span>${text}</span>${word && html` <em class="${kind}">${word}</em>`}</p>`;
+
+/**
+ * The big number when there are more ways to look at it: one button, and a tap shows the next one. The dots
+ * say how many there are. Their sentences lie on top of each other, so nothing moves when one is longer.
+ * @param all  a list of {count, text, word, kind, note}. count is the number in cents, and text how it is written
+ * @param view how many times you tapped
+ * @param part what it is about. As long as that is the same, the app says how much the number changed
+ */
+export function headlines(all, view, part) {
+    const at = view % all.length, {count, text, word, kind = 'yours', note} = all[at];
+    const counts = html`data-count="${count}" data-part="${part} ${at}"`;
+    const inside = html`<span>${text}</span> <em class="${kind}">${word}</em><span class="says">${all.map((one, i) => html`<span ${i !== at && html`aria-hidden="true"`}>${one.note}</span>`)}</span>`;
+    return all.length === 1 ? html`<p class="figure" ${counts}>${inside}</p>`
+        : html`<button type="button" class="figure" data-view ${counts} aria-label="${text} ${word}, ${note}. Show the next number">${inside}
+            <span class="dots" aria-hidden="true">${all.map((_, i) => html`<i class="${i === at ? 'on' : ''}"></i>`)}</span></button>`;
+}
 
 /** The one sentence under it. A single one is a caption, so it has no full stop. */
 export const lead = text => text && html`<p class="lead">${typeof text === 'string' ? text.replace(/^([^.]*)\.$/, '$1') : text}</p>`;
