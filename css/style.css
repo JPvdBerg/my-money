@@ -9,6 +9,10 @@
     - What you can press has a filled shape, or it is a whole row with an arrow at the end. What
       you can choose or fill in has an outline. Words alone are never a button.
     - One colour, for what is yours and what you can press. Red only means "too much" or "gone".
+    - Text has four voices that never look alike: the title of a block is bigger and heavy, an
+      amount is heavy, a name is normal, and what explains it is smaller and quiet.
+    - Few sizes, and far enough apart to see: 14 for what explains, 16 for rows, 19 for titles of
+      blocks, 22 for the page and then the big number. Only the menu is 13.
 
     Written for a phone first. What is inside @media (min-width: ...) adds to it on wider
     screens.
@@ -27,7 +31,7 @@
     --soft: #eff3f3;          /* in a block: a note, the head of a table, a row under your finger */
     --tint: #cee5e2;          /* a button, and what you picked */
     --text: #101414;
-    --muted: #3d4547;         /* small print, still easy to read */
+    --muted: #474f51;         /* what explains something: as quiet as it can be and still easy to read */
     --line: #d9e0e0;          /* only keeps rows apart */
     --edge: #647072;          /* the outline of what you can choose or fill in */
     --tick: #7b8688;          /* days still to come, and the bars of other months */
@@ -49,7 +53,7 @@
     --soft: #262a2c;
     --tint: #1c3a37;
     --text: #f4f6f6;
-    --muted: #c5cccd;
+    --muted: #afb7b9;
     --line: #33393b;
     --edge: #939d9f;
     --tick: #7f898b;
@@ -87,15 +91,16 @@ main { max-width: 34rem; margin: 0 auto; overflow-x: clip; }
 /* The answer: the number, its sentence, its picture and the main button */
 .top { padding: 1rem var(--pad) var(--pad); }
 
-h1 { font-size: 1.375rem; line-height: 1.25; font-weight: 650; letter-spacing: -0.01em; margin: 0 0 0.5rem; text-wrap: balance; }
+h1 { font-size: 1.375rem; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 0.5rem; text-wrap: balance; }
 /* What a block is about, and on the right the button that belongs to it */
-h2 { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 3.25rem; margin: 0; font-size: 1.0625rem; line-height: 1.3; font-weight: 650; }
-.side { font-size: 0.9375rem; font-weight: 400; color: var(--muted); }
+h2 { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 3.5rem; margin: 0; font-size: 1.1875rem; line-height: 1.25; font-weight: 700; letter-spacing: -0.01em; }
+.side { font-size: 0.875rem; font-weight: 400; color: var(--muted); }
 h2:not(:has(button)) + .intro { margin-top: -0.6rem; }
-.intro { margin: 0 0 0.6rem; font-size: 0.9375rem; color: var(--muted); text-wrap: pretty; }
+.intro { margin: 0 0 0.6rem; font-size: 0.875rem; color: var(--muted); text-wrap: pretty; }
 p { margin: 0 0 0.75rem; }
 a { color: var(--accent); }
-strong { font-weight: 650; }
+strong { font-weight: 700; }
+small { font-size: 0.875rem; }
 svg { width: 1.4rem; height: 1.4rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Keyboard users can always see where they are */
@@ -103,13 +108,13 @@ svg { width: 1.4rem; height: 1.4rem; flex: none; fill: none; stroke: currentColo
 .line:focus-visible { outline-offset: -2px; }
 
 /* The bar on top: on a tab the day or the days, further in the way back, its name and Edit */
-.heading { --here: var(--card); display: flex; align-items: center; gap: 0.75rem; min-height: 3.5rem; padding: 0 var(--gap); background: var(--card); border-bottom: 1px solid var(--line); }
+.heading { --here: var(--card); display: flex; align-items: center; gap: 0.75rem; min-height: 3.5rem; padding: 0.45rem var(--gap); background: var(--card); border-bottom: 1px solid var(--line); }
 .page > .heading { margin: calc(-1 * var(--gap)) calc(-1 * var(--gap)) 0; }
-.heading h1 { flex: 1; margin: 0; font-size: 1.25rem; }
+.heading h1 { flex: 1; margin: 0; }
 @media (min-width: 34.01rem) { .page > .heading { margin: 0; border: 0; border-radius: var(--round); } }
 /* A strip is the upper part of the block below it. It stays when that shows another payday. */
 .strip { --here: var(--card); display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; min-height: 3.25rem; padding: 0 0.4rem 0 var(--pad); background: var(--card); border-radius: var(--round); }
-.strip h1 { margin: 0; font-size: 1.0625rem; letter-spacing: 0; }
+.strip > span { font-weight: 600; }
 .strip:has(+ .top) { border-bottom: 1px solid var(--line); border-radius: var(--round) var(--round) 0 0; }
 .page > .strip + .top { margin-top: 0; border-radius: 0 0 var(--round) var(--round); }
 .stepper { padding: 0 0.4rem; }
@@ -118,8 +123,8 @@ svg { width: 1.4rem; height: 1.4rem; flex: none; fill: none; stroke: currentColo
 .figure { position: relative; font-size: clamp(2.75rem, 14.5vw, 3.5rem); line-height: 1.1; font-weight: 650; letter-spacing: -0.03em; margin: 0 0 0.25rem; }
 .further .figure { font-size: 2.5rem; }
 /* How much it changed. In the free space above it, so nothing has to move for it. */
-.figure .change { position: absolute; left: 0; bottom: calc(100% - 0.55rem); font-size: 1.0625rem; font-weight: 600; letter-spacing: 0; color: var(--muted); visibility: hidden; }
-.figure em { font-size: 1.125rem; font-weight: 600; font-style: normal; letter-spacing: 0; color: var(--muted); }
+.figure .change { position: absolute; left: 0; bottom: calc(100% - 0.55rem); font-size: 1rem; font-weight: 600; letter-spacing: 0; color: var(--muted); visibility: hidden; }
+.figure em { font-size: 1.1875rem; font-weight: 600; font-style: normal; letter-spacing: 0; color: var(--muted); }
 .figure .yours { color: var(--accent); }
 .figure .over { color: var(--over); }
 /* On Home and for your savings the number and its sentence are one button. The dots say how many numbers there are. */
@@ -127,14 +132,14 @@ button.figure { display: block; width: 100%; min-height: 0; padding: 0; backgrou
 button.figure .says { padding-right: 5rem; } /* the dots are there */
 .says > span { grid-area: 1 / 1; }
 .says > [aria-hidden] { visibility: hidden; }
-.figure .says { display: grid; margin-top: 0.3rem; font-size: 1.0625rem; line-height: 1.45; font-weight: 400; letter-spacing: 0; color: var(--muted); }
+.figure .says { display: grid; margin-top: 0.3rem; font-size: 1rem; line-height: 1.45; font-weight: 400; letter-spacing: 0; color: var(--muted); }
 .dots { position: absolute; right: 0; bottom: -0.15rem; display: flex; align-items: center; gap: 0.35rem; height: 2.25rem; padding: 0 0.8rem; border-radius: var(--round-in); background: var(--tint); }
 .dots i { width: 0.45rem; height: 0.45rem; border: 1.5px solid var(--accent); border-radius: 50%; }
 .dots .on { background: var(--accent); }
-.lead { max-width: 32rem; margin: 0; font-size: 1.0625rem; color: var(--muted); text-wrap: pretty; }
+.lead { max-width: 32rem; margin: 0; font-size: 1rem; color: var(--muted); text-wrap: pretty; }
 .lead strong:not(.over, .yours) { color: var(--text); }
 .lead .yours { color: var(--accent); }
-.line-note { color: var(--muted); font-size: 0.9375rem; }
+.line-note { color: var(--muted); font-size: 0.875rem; }
 .over, .lead .over { color: var(--over); }
 .raw { overflow-wrap: anywhere; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -161,17 +166,17 @@ button.figure .says { padding-right: 5rem; } /* the dots are there */
 .brand svg { width: auto; height: var(--h); margin-top: calc(var(--h) * 0.25); fill: var(--text); stroke: none; overflow: visible; }
 .brand .jaw { fill: var(--accent); }
 .brand .letters { margin-left: calc(var(--h) * -0.143); }
-.where { margin-left: 0.35rem; font-size: 1.25rem; font-weight: 650; letter-spacing: -0.01em; }
+.where { margin-left: 0.35rem; font-size: 1.375rem; font-weight: 700; letter-spacing: -0.01em; }
 .where:empty, .letters:has(+ .where:not(:empty)) { display: none; }
 .empty .brand { --h: 4rem; height: auto; margin: 0.5rem 0 1rem; }
 .tool { display: flex; align-items: center; justify-content: center; gap: 0.5rem; min-width: 2.75rem; height: 2.75rem; padding: 0 0.6rem; background: var(--soft); border-radius: var(--round-in); color: var(--text); text-decoration: none; }
 .tool svg { width: 1.3rem; }
 .tool .gear, .heading .gear { width: 1.6rem; height: 1.6rem; stroke-width: 1.7; }
 .heading .gear { margin-right: 0.5rem; color: var(--accent); }
-.tool span { font-size: 0.9375rem; font-weight: 600; }
+.tool span { font-size: 0.875rem; font-weight: 600; }
 button.tool { min-height: 0; border: 0; }
 .tool .wide { display: none; }
-.sync { font-size: 0.9375rem; color: var(--muted); white-space: nowrap; }
+.sync { font-size: 0.875rem; line-height: 1.2; text-align: right; color: var(--muted); }
 .shell nav {
     position: fixed; inset: auto 0 0 0; z-index: 5; display: grid; grid-template-columns: repeat(5, 1fr);
     background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom);
@@ -180,7 +185,7 @@ button.tool { min-height: 0; border: 0; }
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.1rem; height: var(--bar); min-height: 0; padding: 0;
     background: none; border: 0; border-radius: 0; font-size: 0.8125rem; font-weight: 500; color: var(--muted); text-decoration: none;
 }
-.shell nav a[aria-current] { color: var(--text); }
+.shell nav a[aria-current] { color: var(--text); font-weight: 700; }
 .shell nav a[aria-current] svg { color: var(--accent); }
 /* Behind the tab you are on. feel.js says which one, and it slides there. */
 .marker { position: absolute; z-index: -1; top: 0.3rem; left: 0; width: 20%; height: calc(var(--bar) - 0.6rem); translate: calc(100% * var(--column, 0)) 0; }
@@ -218,7 +223,8 @@ button.tool { min-height: 0; border: 0; }
     .shell nav .add span { width: auto; height: auto; background: none; }
     .shell nav .add b { display: inline; font-weight: inherit; }
     .tool, [data-page=home] .tool[data-open=import] { justify-content: flex-start; gap: 0.7rem; height: 2.6rem; margin-top: 0.4rem; padding: 0 0.75rem; }
-    .tool .wide { display: inline; }
+    .tool .wide { display: inline; font-size: 1rem; }
+    .sync { text-align: left; }
     .heading { min-height: 3.75rem; }
     .stepper { justify-content: flex-start; }
     /* Two columns if there is something for both: the answer on the left, the details on the right */
@@ -235,7 +241,7 @@ button {
 button.quiet { background: var(--tint); color: var(--accent); }
 button.danger { background: var(--over-tint); color: var(--over); }
 /* Next to a title or a sentence. Always on the right. */
-button.small { flex: none; position: relative; min-height: 2.5rem; padding: 0 0.85rem; font-size: 0.9375rem; white-space: nowrap; }
+button.small { flex: none; position: relative; min-height: 2.5rem; padding: 0 0.85rem; font-size: 0.875rem; white-space: nowrap; }
 button.small::after { content: ""; position: absolute; inset: -0.15rem 0; } /* easier to hit */
 button svg { width: 1.15rem; height: 1.15rem; stroke-width: 2.2; }
 .small svg { margin-left: -0.2rem; }
@@ -264,7 +270,7 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .field { display: flex; flex-direction: column; min-width: 0; }
 .field > input { margin-top: 0.35rem; }
 .field > span:first-child, legend { font-weight: 600; }
-.hint { color: var(--muted); font-size: 0.9375rem; text-wrap: pretty; }
+.hint { color: var(--muted); font-size: 0.875rem; text-wrap: pretty; }
 .hint:empty { display: none; }
 p.hint { margin: 0; }
 /* Boxes that belong together, two in a row under the names of both */
@@ -320,13 +326,13 @@ details[open] > summary::after { transform: translateY(1px) rotate(-135deg); }
 :is(.block, .claims, .working) > .line:first-child, :is(h2, h3, .intro) + .line, .block > .part:first-child > summary, :is(h2, .intro) + .part > summary { border-top-color: transparent; }
 /* A name keeps its room, whatever is next to it. If it gets too tight, the word behind an amount goes under it. */
 .line-main { flex: 1; min-width: 35%; display: flex; flex-direction: column; }
-.line-top { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.line-top { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; }
 .line-top .line-name { flex-shrink: 99999; }
 .line-name { overflow-wrap: break-word; }
 .line-note:empty { display: none; }
 .line-note.over { color: var(--over); }
-.line-amount { text-align: right; }
-.line-amount small { font-size: 0.9375rem; color: var(--muted); }
+.line-amount { text-align: right; font-weight: 700; } /* not in between: some phones hardly show that */
+.line-amount small { color: var(--muted); font-weight: 400; }
 .money-in { color: var(--accent); }
 small.once { color: var(--muted); font-weight: 400; }
 /* The colour of a part of the bar, next to its name */
@@ -369,7 +375,7 @@ button.tick-box { width: 1.6rem; height: 1.6rem; min-height: 0; padding: 0; flex
 .done .tick-box svg { opacity: 1; }
 
 /* The head of a day, and of a table */
-.day h3, thead th { background: var(--soft); color: var(--muted); font-size: 0.9375rem; font-weight: 600; }
+.day h3, thead th { background: var(--soft); color: var(--muted); font-size: 0.875rem; font-weight: 600; }
 .day h3 { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; margin: 0 calc(-1 * var(--pad)); padding: 0.4rem var(--pad); }
 .day:last-child { margin-bottom: -0.25rem; }
 
@@ -476,8 +482,9 @@ button.readout { position: absolute; left: 0; top: -0.75rem; min-height: 2.25rem
 /* A sum: names on the left, amounts on the right, and a bold line where it adds up */
 .working .line { min-height: 2.85rem; padding: 0.4rem 0; }
 .working .line-main { color: var(--muted); }
+.working .line:not(.sum) .line-amount { font-weight: 400; } /* only what it adds up to is heavy */
 .working .line:not(.go) { padding-right: 1.35rem; }
-.working .line.sum { margin: 0 calc(-1 * var(--pad)); padding-inline: var(--pad) calc(var(--pad) + 1.35rem); width: auto; background: var(--soft); font-weight: 650; }
+.working .line.sum { margin: 0 calc(-1 * var(--pad)); padding-inline: var(--pad) calc(var(--pad) + 1.35rem); width: auto; background: var(--soft); font-weight: 700; }
 .working .sum .line-main { color: var(--text); }
 .working .sum:last-child { margin-bottom: -0.25rem; }
 .working .over { color: var(--over); }
@@ -485,7 +492,7 @@ button.readout { position: absolute; left: 0; top: -0.75rem; min-height: 2.25rem
 .what-if input { display: block; width: 100%; height: 2.75rem; margin: 0.5rem 0 0; }
 .shops { margin: 0 0 var(--pad); }
 .shops dt { font-weight: 600; }
-.shops dd { margin: 0 0 0.75rem; font-size: 0.9375rem; color: var(--muted); }
+.shops dd { margin: 0 0 0.75rem; font-size: 0.875rem; color: var(--muted); }
 .switch { flex: none; width: 2.75rem; height: 1.6rem; border-radius: 1rem; background: var(--tick); }
 .switch::after { content: ""; display: block; width: 1.3rem; height: 1.3rem; margin: 0.15rem; border-radius: 50%; background: #fff; }
 [aria-checked=true] .switch { background: var(--accent); }
@@ -511,12 +518,12 @@ html:has(#drawer[open]) { overflow: hidden; scrollbar-gutter: stable; } /* the p
 .drawer-body { display: flex; flex-direction: column; gap: var(--gap); overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--gap); }
 .drawer-body > * { flex: none; margin: 0; }
 .drawer-body:not(:has(.actions)) { padding-bottom: calc(var(--gap) + env(safe-area-inset-bottom)); }
-.drawer-body > h1 { position: sticky; top: 0; z-index: 2; min-height: 3.75rem; margin: 0 calc(-1 * var(--gap)); padding: 1.15rem 4rem 0.75rem calc(var(--gap) + 0.25rem); background: var(--card); border-bottom: 1px solid var(--line); font-size: 1.1875rem; }
-.drawer-body > h1 small { font-size: 0.9375rem; font-weight: 400; letter-spacing: 0; color: var(--muted); white-space: nowrap; }
+.drawer-body > h1 { position: sticky; top: 0; z-index: 2; min-height: 3.75rem; margin: 0 calc(-1 * var(--gap)); padding: 1.15rem 4rem 0.75rem calc(var(--gap) + 0.25rem); background: var(--card); border-bottom: 1px solid var(--line); }
+.drawer-body > h1 small { font-size: 0.875rem; font-weight: 400; letter-spacing: 0; color: var(--muted); white-space: nowrap; }
 .drawer-body .figure { font-size: 1.875rem; letter-spacing: -0.02em; margin: 0; }
 .drawer-body .figure em { font-size: 1rem; }
 .drawer-body .lead { font-size: 1rem; }
-.drawer-body .notice { font-size: 0.9375rem; }
+.drawer-body .notice { font-size: 0.875rem; }
 .drawer-body > .notice, .form > .notice { margin: 0; background: var(--card); border-radius: var(--round); padding: 0.85rem var(--pad); }
 .fields > .notice { margin: 0; }
 .fields > :is(h2, .intro) { margin: 0; }
@@ -527,7 +534,7 @@ html:has(#drawer[open]) { overflow: hidden; scrollbar-gutter: stable; } /* the p
 .actions button { flex: 1 1 auto; min-height: 3rem; }
 .actions [type=submit] { flex-grow: 3; }
 /* What saving does: what it is now, and what it becomes */
-.effect { flex: 1 0 100%; display: grid; gap: 0.3rem; padding: 0 0.25rem 0.1rem; font-size: 0.9375rem; }
+.effect { flex: 1 0 100%; display: grid; gap: 0.3rem; padding: 0 0.25rem 0.1rem; font-size: 0.875rem; }
 .effect p { margin: 0; }
 .becomes { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; }
 .becomes > :first-child, .was { color: var(--muted); }
@@ -553,7 +560,7 @@ html:has(#drawer[open]) { overflow: hidden; scrollbar-gutter: stable; } /* the p
 
 .steps { margin: 0; padding-left: 1.2rem; }
 .steps li + li { margin-top: 0.4rem; }
-.preview { padding: 0.7rem 0.85rem; background: var(--soft); border-radius: var(--round-in); font-size: 0.9375rem; }
+.preview { padding: 0.7rem 0.85rem; background: var(--soft); border-radius: var(--round-in); font-size: 0.875rem; }
 .preview p { margin: 0; }
 .preview ul { list-style: none; margin: 0.35rem 0; padding: 0; }
 .preview li { display: grid; grid-template-columns: 4.5rem 1fr auto; gap: 0.5rem; padding: 0.15rem 0; align-items: baseline; }

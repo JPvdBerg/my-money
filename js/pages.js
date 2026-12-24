@@ -389,7 +389,7 @@ export function spending(c) {
             ${pay === justDone(book) && leftOf(book, pay) >= 10000 && buttons(html`<button type="button" data-open="entry" data-kind="move">Save some of it</button>`)}`)}
         ${block(categoryRows(categories, pay, 4), 'Where it went')}
         ${block(html`${goRow(link('flow', {pay: pay.start}), 'In and out', '', withWord(about(moneyIn), 'in'))}
-            ${goRow(link('payments', {pay: pay.start}), 'Every payment', calm > 0 && plural(calm, 'day') + ' without spending', book.rows.filter(row => isIn(pay, row.date)).length)}`)}`;
+            ${goRow(link('payments', {pay: pay.start}), 'Every payment', calm > 0 && plural(calm, 'day') + ' without spending', small(book.rows.filter(row => isIn(pay, row.date)).length))}`)}`;
 }
 
 /** What came in, and what it went to, now and at the paydays before. What you paid with your card or from savings came from there. */
@@ -707,12 +707,12 @@ export function ahead(c) {
     const {book} = c;
     const paydays = book.coming.map(pay => {
         const {left} = planFor(book, pay);
-        return goRow(link('planning', {pay: pay.start}), stretch({...pay, known: true, guessed: false}), pay.guessed ? 'Estimated payday' : '', left < 0 ? withWord(shortBy(left), 'too much', 'over') : withWord(whole(left), 'not planned'));
+        return goRow(link('planning', {pay: pay.start}), stretch({...pay, known: true, guessed: false}), pay.guessed ? 'Estimated payday' : '', left < 0 ? withWord(shortBy(left), 'too much', 'over') : whole(left));
     });
     const hasPlan = book.budgets.length > 0 || book.incomes.length > 0, changes = changesIn(book).map(change => changeLine(book, change));
     return html`${heading(c, 'Plan ahead')}
         <div class="split"><div>
-            ${block(paydays.length ? fold(paydays) : nothing('Add your next payday to plan it.'), 'Paydays', add(html`data-open="paydays"`, 'a payday'), paydays.length > 0 && 'Every payday starts as a copy of your plan now.')}
+            ${block(paydays.length ? fold(paydays) : nothing('Add your next payday to plan it.'), 'Paydays', add(html`data-open="paydays"`, 'a payday'), paydays.length > 0 && 'What is not planned yet. Every payday starts as a copy of your plan now.')}
         </div><div>
             ${hasPlan && block(changes.length ? fold(changes, 3) : nothing('Every payday is the same so far.'), 'Changes', add(html`data-open="pick-budget"`, 'a change, just once'))}
         </div></div>`;
