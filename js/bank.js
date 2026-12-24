@@ -260,6 +260,16 @@ function isAbout(mine, bank) {
     return Math.sign(mine) === Math.sign(bank) && Math.abs(mine - bank) <= Math.max(Math.abs(mine) * 0.05, 100);
 }
 
+/**
+ * Whether this file is about another account than the one you have in here, such as your savings.
+ * Then it has none of the payments your bank showed for the same days. Two could be a coincidence.
+ */
+export function isOtherAccount(book, fromFile) {
+    const key = ({date, amount}) => date + ' ' + amount, inFile = new Set(fromFile.map(key)), dates = fromFile.map(row => row.date).sort();
+    const here = book.rows.filter(row => !row.typed && row.date >= dates[0] && row.date <= dates.at(-1));
+    return here.length > 2 && !here.some(row => inFile.has(key(row)));
+}
+
 /** What importing this file does: {fresh, known, replaced, changed, waiting}. It changes nothing yet. */
 export function planImport(book, fromFile) {
     const bank = book.rows.filter(row => !row.typed);

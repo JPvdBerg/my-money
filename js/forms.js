@@ -2,7 +2,7 @@
 // and answers with {changes, message}, or with {mistake} if something is not right.
 
 import * as change from './changes.js';
-import {openFile, planImport, FileProblem, readCsv} from './bank.js';
+import {openFile, planImport, FileProblem, isOtherAccount, readCsv} from './bank.js';
 import {addDays, day, isRealDate, shortDay} from './dates.js';
 import {rand, readAmount, whole} from './money.js';
 import {containsKeyword, normalise, same, SAVINGS, UNSORTED} from './rules.js';
@@ -235,7 +235,9 @@ export const FORMS = {
     async import({docs, book}, form) {
         const file = form.get('file');
         try {
-            const plan = planImport(book, readCsv(await openFile(file.name, await file.arrayBuffer())));
+            const payments = readCsv(await openFile(file.name, await file.arrayBuffer()));
+            if (isOtherAccount(book, payments)) return mistake('This file is about another account, because your payments of those days are not in it. Choose the one of your current account. Nothing was imported.');
+            const plan = planImport(book, payments);
             const words = [plan.fresh.length ? plural(plan.fresh.length, 'payment') + ' added.' : 'Nothing new from the bank.'];
             if (plan.known) words.push(`${plan.known} ${plan.known === 1 ? 'was' : 'were'} already here.`);
             if (plan.replaced.length) words.push(`${plan.replaced.length} you typed in made way for the bank's.`);

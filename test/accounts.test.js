@@ -7,7 +7,7 @@ import {cardAhead, plannedOff} from '../js/card.js';
 import {budgetsIn, flowIn, forecast, spendingIn} from '../js/engine.js';
 import {planImport} from '../js/bank.js';
 import {effectOf, effectOfPot, effectOfSpend} from '../js/effects.js';
-import {FORMS, readEntry} from '../js/forms.js';
+import {BUTTONS, FORMS, readEntry} from '../js/forms.js';
 import {findPot, savedOn} from '../js/savings.js';
 import {DRAWERS} from '../js/drawers.js';
 import * as pages from '../js/pages.js';
@@ -193,4 +193,30 @@ test('spending from a budget you left out has no budget', () => {
     buy(one, 300);
     const {unbudgeted} = budgetsIn(one.on(), one.on().pay);
     assert.ok(unbudgeted.some(item => item.category === 'Fuel' && item.spent === R(300)));
+});
+
+test('a file about another account is not mixed in', async () => {
+    const one = app({rows: fromBank(1000, PAID, ['2030-05-25', 'FLAT RENT', -8000], ['2030-05-28', 'PURCH KIOSK', -20], ['2030-06-01', 'PURCH CORNER SPAR', -250])});
+    const send = (...lines) => { const data = new FormData(); data.append('file', new File([['Date, Amount, Balance, Description', ...lines].join('\n')], 'history.csv')); return FORMS.import(one.look(), data); };
+    const savings = await send('2030/05/24, -2000, 1500.65, FNB App Transfer To Me', '2030/06/02, 11.19, 1511.84, Int On Credit Balance');
+    assert.match(savings.mistake, /another account/);
+    const mine = await send('2030/05/28, -20, 12980, PURCH KIOSK', '2030/06/01, -250, 12730, PURCH CORNER SPAR', '2030/06/02, -30, 12700, PURCH KIOSK');
+    assert.deepEqual([mine.mistake, mine.changes.length], [undefined, 1]);
+    const later = await send('2030/06/02, -30, 12700, PURCH KIOSK');
+    assert.equal(later.mistake, undefined, 'nothing of those days is known yet');
+});
+
+/** Every place in it that has no value at all. */
+const holes = (value, at = '') => value === undefined ? [at] : value && typeof value === 'object' ? Object.entries(value).flatMap(([name, part]) => holes(part, at + '/' + name)) : [];
+
+test('nothing is saved without a value, because the database refuses all of it then', () => {
+    const one = app({goal: {name: 'Bicycle', target: R(10000), monthly: R(100), before: R(900), from: '2030-05-01'},
+        pots: {potOld: {name: 'By hand', before: R(500), from: '2030-05-01', order: 1, spends: [{id: 's1', text: 'Bell', amount: R(20), date: '2030-07-01'}]}}}), c = context(one), tried = [];
+    for (const {id, name} of c.book.pots) for (const kind of ['normal', 'notice', 'fixed', 'tax-free']) for (const keep of ['yes', 'no'])
+        tried.push(FORMS.pot(c, form({id, name, saved: '700', keep, target: '', by: '', kind, notice: '32', until: '2031-01-01', rate: '', always: 'no', putIn: ''})));
+    for (const id of ['s1', '']) tried.push(FORMS.spend(c, form({pot: 'potOld', id, text: 'Bell', amount: '30', date: '2030-07-01'})));
+    for (const more of [{kind: 'out', account: 'potOld'}, {kind: 'out', account: 'card'}, {kind: 'move', from: 'potOld', to: 'card'}, {kind: 'move', from: 'bank', to: 'saving'}, {kind: 'in', source: 'Interest', into: 'potOld'}])
+        tried.push(FORMS.entry(c, form({date: TODAY, amount: '5', category: 'Fuel', ...more})));
+    for (const [name, data] of [['gave-notice', {pot: 'potOld', id: 's1'}], ['gave-notice', {pot: 'potOld', id: 'rest'}], ['remove-spend', {pot: 'potOld', id: 's1'}], ['close-pot', {id: 'potOld'}], ['empty-pot', {id: 'potOld'}]]) tried.push(BUTTONS[name](c, data));
+    for (const {mistake, changes} of tried) { assert.equal(mistake, undefined); assert.deepEqual(changes.flatMap(({id, value}) => holes(value, id)), []); }
 });
