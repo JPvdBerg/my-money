@@ -259,6 +259,9 @@ export function setLeftOut(book, category, leaveOut) {
     return [{doc: 'settings', id: 'leftOut', value: {names: leaveOut ? [...names, category] : names}}];
 }
 
+/** How you like to read thousands. It goes with your data, so your phone and your computer do the same. */
+export const saveThousands = how => [{doc: 'settings', id: 'numbers', value: {thousands: how}}];
+
 // ---------- Your savings ----------
 
 const isEmpty = value => value == null || value === false || value === '' || (typeof value === 'object' && !Object.keys(value).length);

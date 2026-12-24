@@ -9,7 +9,7 @@
 //     pay after it counts towards that. What is still missing on the due day, FNB takes from your
 //     account by itself.
 //
-// What you plan to pay off and that minimum are one pot. You say R5,000 and that is what goes off,
+// What you plan to pay off and that minimum are one pot. You say R5 000 and that is what goes off,
 // with the minimum in it. Only if the minimum is more, or if you planned nothing, it is the minimum.
 // See everydayLine() in engine.js: everywhere in the app your card is that one line.
 //

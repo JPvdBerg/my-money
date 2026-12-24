@@ -12,7 +12,7 @@ import {dayIn} from './book.js';
 import {savedIn, usualSpending} from './engine.js';
 import {SAVINGS} from './rules.js';
 import {growth} from './charts.js';
-import {askBy, changeIn, findPot, firstShort, goalDate, goalProgress, groupsOf, INTEREST, isTooEarly, neededFor, noticesDue, openPots, paymentsOf, rateOn, savedOn, savingAhead, savingsLine, savingsTotal, stillToBuy, takenOut, taxedInterest, taxFreeYears, UNTAXED, withoutDay} from './savings.js';
+import {askBy, changeIn, findPot, firstShort, goalDate, goalProgress, groupsOf, INTEREST, isTooEarly, neededFor, noticesDue, openPots, paymentsOf, rateOn, savedOn, savingAhead, savingsLine, savingsTotal, stillToBuy, takenOut, taxedInterest, taxFreeRoom, taxFreeYears, taxYearOf, UNTAXED, withoutDay} from './savings.js';
 import {dayOrMonth, link, paymentLine, plural, toCategory} from './pages.js';
 
 const HORIZONS = [[6, 'In 6 months'], [12, 'In a year'], [24, 'In 2 years'], [60, 'In 5 years'], [120, 'In 10 years']];
@@ -188,7 +188,7 @@ function potSheet({book}, {id}) {
             ${field('Free on', dateInput('until', pot?.until), 'Until that day your money stays in.', 'only-fixed')}
             ${field('Interest a year (%)', html`<input type="text" inputmode="decimal" name="rate" value="${rate || ''}" placeholder="0" autocomplete="off">`, 'The nominal rate, like 7.5. It is on your bank\u2019s page or in its app.')}
             ${pot && html`<div data-new-rate hidden>${choose('Since when?', html`${radio('always', 'no', 'From today', true)}${radio('always', 'yes', 'It always was', false)}`)}</div>`}
-            ${field('Put in since 1 March (R)', amountInput('putIn', ''), 'In all your tax-free savings you may put R46,000 in a tax year. Empty counts what the app knows.', 'only-tax-free')}`, '', 'Account and interest')}
+            ${field('Put in since 1 March (R)', amountInput('putIn', ''), `In all your tax-free savings you may put ${whole(taxFreeRoom(taxYearOf(book.today)))} in a tax year. Empty counts what the app knows.`, 'only-tax-free')}`, '', 'Account and interest')}
         ${actions(html`${pot && html`<button type="button" class="danger" data-open="close-pot" data-id="${id}">Close it</button>`}${save()}`)}</form>`;
 }
 
@@ -259,7 +259,7 @@ function finishSheet(c, {id}) {
             ${actions(html`<button type="submit" hidden>Make this my plan</button>`)}</form>`;
 }
 
-/** "June 2030 at R3,000 every payday". The slider asks for this again. */
+/** "June 2030 at R3 000 every payday". The slider asks for this again. */
 export function finish({book, now}, pot, monthly) {
     if (monthly <= 0) return html`Move the slider to see when.`;
     const after = savingAhead(book, pot).steps.at(-1);

@@ -3,10 +3,11 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {makeBook} from '../js/book.js';
 import {billsIn, budgetsIn, closingBalance, dailyPlan, daysUntilPay, forecast, historyOf, isTooFast, noSpendDays, spendingIn, usualSpending} from '../js/engine.js';
-import {readAmount} from '../js/money.js';
+import {rand, readAmount, whole, writeThousands} from '../js/money.js';
 import {goalProgress} from '../js/savings.js';
 import {standings} from '../js/pages.js';
 import {categorise, shortName, suggestKeyword} from '../js/rules.js';
+import {applied, saveThousands} from '../js/changes.js';
 import {warnings} from '../js/warnings.js';
 import {bill, daily, example, everyday, fromBank, makeDocs, PAID, R, row} from './made-up.js';
 
@@ -169,6 +170,17 @@ test('amounts the way people type them', () => {
         assert.equal(readAmount(text), cents, text);
     }
     for (const text of ['', 'abc', '-5', '1.234.5']) assert.ok(!readAmount(text), text);
+});
+
+test('thousands have a space between them, or a comma if you like that better', () => {
+    const says = book => { writeThousands(book.thousands); return [rand(123456789), whole(-4321099), whole(99900)]; };
+    const {docs, today, book} = example(), choose = how => makeBook(applied(docs, saveThousands(how)), today);
+    const spaces = ['R1\u00a0234\u00a0567.89', '-R43\u00a0210', 'R999']; // one that never ends a line
+    assert.deepEqual(says(book), spaces);
+    assert.deepEqual(says(choose('comma')), ['R1,234,567.89', '-R43,210', 'R999']);
+    assert.deepEqual(says(choose('space')), spaces);
+    assert.equal(readAmount(spaces[0]), 123456789); // and you can paste it in a box
+    writeThousands('comma');
 });
 
 test('an empty app does not fall over', () => {

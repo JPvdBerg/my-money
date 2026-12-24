@@ -9,15 +9,21 @@
 //     whole     what you still have: left, on hand, saved. Down, so it never promises too much
 //     shortBy   what you don't have. Up, for the same reason
 
-const sign = cents => cents < 0 ? '-' : '';
-const thousands = number => String(number).replace(/\B(?=(\d{3})+$)/g, ',');
+/** What goes between thousands. This space never ends a line, so an amount always stays in one piece. */
+export const THOUSANDS = {space: '\u00a0', comma: ','};
+let between = THOUSANDS.space;
+/** Which one you like better is up to you, see Settings. */
+export const writeThousands = how => { between = THOUSANDS[how] ?? THOUSANDS.space; };
 
-/** R1,234.50 */
+const sign = cents => cents < 0 ? '-' : '';
+const thousands = number => String(number).replace(/\B(?=(\d{3})+$)/g, between);
+
+/** R1 234.50 */
 export function rand(cents) {
     return whole(cents) + centsPart(cents);
 }
 
-/** R1,234, rounded down. */
+/** R1 234, rounded down. */
 export function whole(cents) {
     return sign(cents) + 'R' + thousands(Math.floor(Math.abs(cents) / 100));
 }

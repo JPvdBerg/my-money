@@ -50,6 +50,7 @@ export function makeBook(docs, today) {
         counts: row => !same(row.category, SAVINGS) && !leftOut.some(name => same(name, row.category))
             && !(row.account === CARD && !book.card) && !isPaidOff(book, row),
         notPay: docs.settings?.notPay ?? {},
+        thousands: docs.settings?.numbers?.thousands ?? 'space', // how you like to read them, see money.js
     };
     book.card = creditCard(book, docs.settings?.card);
     book.budgets = book.budgets.map(budget => isRepayment(book, budget) ? asRepayment(budget) : budget);

@@ -6,7 +6,7 @@ from FNB, the bank's version takes over.
 
 Have a credit card? Say what you owe and what your limit is. Every repayment slices it down, and your
 plan says when it is paid off. What you pay off is one amount with the minimum in it: say
-R5,000 and that is what goes off, and a tap shows how much of it FNB asks and on which day.
+R5 000 and that is what goes off, and a tap shows how much of it FNB asks and on which day.
 Bought something with it? Then it counts in its budget at once, and the money for it is kept aside.
 
 Saving for more than one thing? Every savings account has its own balance, goal and interest rate.

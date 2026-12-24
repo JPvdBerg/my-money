@@ -380,13 +380,16 @@ export const putInSince = (book, pot, year) => (pot.putIn?.year === year ? pot.p
     + sum(book.rows.filter(row => row.date >= pot.began && taxYearOf(row.date) === year && !isInterest(row)
         && !(isSavings(row) && book.pots.some(other => other.kind === 'tax-free' && other.id === row.account))), row => Math.max(0, changeIn(pot, row)));
 
+/** What you may put in tax-free savings in this tax year. */
+export const taxFreeRoom = year => (TAX_FREE.find(([from]) => from <= year) ?? TAX_FREE.at(-1))[1];
+
 /** All your tax-free savings this tax year and the next: what you put in, what your plan still adds, and what SARS allows. */
 export function taxFreeYears(book, now) {
     const pots = book.pots.filter(pot => pot.kind === 'tax-free'), first = taxYearOf(book.today), second = yearAfter(first);
     const puts = [...calendar(book, now, {pots: pots.filter(pot => !pot.closed), until: addDays(yearAfter(second), -1)})].filter(event => event.kind === 'put');
     return [first, second].map(year => {
         const used = sum(pots, pot => putInSince(book, pot, year)), planned = sum(puts.filter(({date}) => taxYearOf(date) === year), event => event.amount);
-        const limit = (TAX_FREE.find(([from]) => from <= year) ?? TAX_FREE.at(-1))[1];
+        const limit = taxFreeRoom(year);
         return {year, used, planned, limit, over: Math.max(0, used + planned - limit)};
     });
 }

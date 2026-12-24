@@ -19,8 +19,8 @@
 // What a page is made of (blocks, rows, buttons) is in blocks.js.
 
 import {html, icon, ICONS} from './html.js';
-import {add, block, buttons, doRow, edit, field, fields, amountInput, fold, foldRow, goRow, heading, headline, lead, notice, nothing, openRow, patch, pill, rest, small, strip, top, withWord} from './blocks.js';
-import {about, floorRand, payment, rand, roundRand, shortBy, sum, whole} from './money.js';
+import {add, block, buttons, doRow, edit, field, fields, amountInput, fold, foldRow, goRow, heading, headline, lead, notice, nothing, openRow, patch, pill, rest, small, strip, switcher, top, withWord} from './blocks.js';
+import {about, floorRand, payment, rand, roundRand, shortBy, sum, THOUSANDS, whole} from './money.js';
 import {addDays, day, daysBetween, monthLong, monthOf, shortDay, when} from './dates.js';
 import {billsIn, budgetsIn, changesIn, DAYS_FOR_THE_BANK, dailyPlan, everydayIn, everydayLine, flowIn, historyOf, inAndOut, leftOf, noSpendDays, planFor, savedIn, spendingIn, unsorted, usualSpending} from './engine.js';
 import {budgetsFor, covers, isShared, listOf, membersOf, nameOf, thisTime} from './plan.js';
@@ -882,9 +882,9 @@ export function sort(c) {
 export function settings(c) {
     const {book, now} = c;
     const next = book.paydays.find(date => date > book.today);
-    const look = (choice, name) => html`<label><input type="radio" name="theme" value="${choice}" ${c.theme === choice && 'checked'}><span>${name}</span></label>`;
     return html`${heading(c, 'Settings')}
-        ${block(html`<fieldset class="switcher"><legend class="hidden">Light or dark</legend>${look('light', 'Light')}${look('dark', 'Dark')}${look('auto', 'Automatic')}</fieldset>`, 'Light or dark')}
+        ${block(html`${switcher('Light or dark', 'theme', [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Automatic']], c.theme)}
+            ${switcher('How thousands are written', 'thousands', Object.entries(THOUSANDS).map(([how, between]) => [how, `R1${between}000`]), book.thousands)}`, 'How it looks')}
         ${block(html`${openRow(html`data-open="import"`, 'Update from FNB', '', small(now.statementDate ? 'up to ' + shortDay(now.statementDate) : 'no statement yet'))}
             ${openRow(html`data-open="paydays"`, 'Paydays', '', small(next ? 'next on ' + shortDay(next) : 'next one not known'))}
             ${openRow(html`data-open="incomes"`, 'Income', '', small(book.incomes.length > 1 ? book.incomes.length : book.incomes[0]?.category ?? 'nothing yet'))}

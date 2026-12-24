@@ -7,10 +7,10 @@
 
 import {makeBook} from './book.js';
 import {forecast} from './engine.js';
-import {reversed, suggestCategory} from './changes.js';
+import {reversed, saveThousands, suggestCategory} from './changes.js';
 import {today} from './dates.js';
 import {html, icon, ICONS, logo} from './html.js';
-import {centsPart, readAmount, whole} from './money.js';
+import {centsPart, readAmount, THOUSANDS, whole, writeThousands} from './money.js';
 import {localStore} from './store.js';
 import {connect, isCloudReady} from './cloud.js';
 import {notice} from './blocks.js';
@@ -55,6 +55,7 @@ function refresh() {
         worked = {docs, day: today(), book, now: forecast(book)};
     }
     const {book, now} = worked;
+    writeThousands(book.thousands);
     context = {docs, book, now, params: context?.params ?? {}, search, store, fresh, view, arriving, theme: window.theme.choice()};
 }
 
@@ -440,6 +441,10 @@ document.addEventListener('input', event => {
     if (form) live(form, event.target.name);
     if (drawer.contains(form)) fitDrawer();
     if (event.target.name === 'theme') window.theme.choose(event.target.value);
+    if (event.target.name === 'thousands') { // saving draws the page again, so let the mark slide over first
+        const how = event.target.value;
+        setTimeout(() => commit({changes: saveThousands(how), message: `From now on: R1${THOUSANDS[how]}000.`}), calmly.matches ? 0 : 260);
+    }
     if (event.target.name === 'repay') document.getElementById('finish').innerHTML = pages.paidOff(context, Number(event.target.value) * 100);
     if (['horizon', 'until'].includes(event.target.name) && event.target.closest('.prospect')) { // what you will have on another day
         const {horizon, until, pot} = event.target.form.elements;

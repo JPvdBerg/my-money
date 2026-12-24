@@ -1,6 +1,9 @@
 // Made-up money for the tests. Nothing in here is real.
 import {makeBook} from '../js/book.js';
 import {applied, reversed} from '../js/changes.js';
+import {writeThousands} from '../js/money.js';
+
+writeThousands('comma'); // easier to read in a test than a space that never ends a line. money.test.js tests both
 
 const R = rands => Math.round(rands * 100); // the app counts in cents
 

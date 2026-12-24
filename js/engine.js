@@ -14,7 +14,7 @@ const DAYS_TO_PASS_ON = 45;          // money for someone else, not sent on by t
 const PAID_FROM = 0.95;              // a bill is paid once 95% of it has gone off
 const CLOSE_ENOUGH = 0.25;
 const CAN_CUT = 0.2;
-const ONCE_OFF = 100000;             // R1,000
+const ONCE_OFF = 100000;             // R1 000
 
 const isOut = row => row.amount < 0;
 const cost = row => Math.max(0, -row.amount);
@@ -441,7 +441,7 @@ function moneyToPassOn(book, balanceDate) {
  * itself can say anything.
  *
  * perDay leaves out bills, budgets (their money is kept aside) and single payments of
- * R1,000 or more, such as paying off a card. perMonth leaves out nothing.
+ * R1 000 or more, such as paying off a card. perMonth leaves out nothing.
  *
  * What you buy with your card is never on the statement, so there what you typed in counts.
  */
