@@ -40,6 +40,9 @@ export function lengthOfMonth(month) {
     return daysBetween(month + '-01', addMonths(month, 1) + '-01');
 }
 
+/** Day 31 becomes the last day in shorter months. */
+export const dayIn = (month, day) => month + '-' + two(Math.min(day, lengthOfMonth(month)));
+
 /** False for something like 2026-02-31. */
 export const isRealDate = date => /^\d{4}-\d\d-\d\d$/.test(date) && toText(toNumber(date)) === date;
 
@@ -73,6 +76,8 @@ export function day(date, from = today()) {
 
 /** 12 Jun */
 export const shortDay = date => write(date, {day: 'numeric', month: 'short'});
+/** Jun */
+export const monthShort = date => write(date, {month: 'short'});
 /** June 2026 */
 export const monthLong = month => write(month + '-01', {month: 'long', year: 'numeric'});
 

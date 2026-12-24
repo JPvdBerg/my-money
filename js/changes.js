@@ -6,7 +6,7 @@
 // same list backwards (see reversed), and it works for everything.
 
 import {addDays, daysBetween, monthOf} from './dates.js';
-import {detectPaydays, existingSpelling, isMonth, lastSalary, nextOrder, makeBook} from './book.js';
+import {calendarOf, detectPaydays, existingSpelling, GUESS_FROM, isMonth, lastSalary, nextOrder, makeBook} from './book.js';
 import {categorise, normalise, same, SAVINGS, UNSORTED} from './rules.js';
 import {activeIn, covers, isPlannedFor, kindOf, makesWay, membersOf, plannedLater, sameMembers, thisTime, withAmountFrom, withEarlierStart, withPaydayMoved, withThisTime} from './plan.js';
 import {changeIn, findPot, FIRST, isRateOn, putInSince, savedAs, savingAhead, taxYearOf} from './savings.js';
@@ -14,6 +14,7 @@ import {CARD} from './card.js';
 import {sum} from './money.js';
 
 const CLOSE_BY = 10; // days
+const SAME_ONE = 15; // days: a payday this close to where one was, is that one
 
 const newId = letter => letter + crypto.randomUUID().replaceAll('-', '').slice(0, 16);
 
@@ -90,21 +91,47 @@ const takeAlong = (book, moves) => [['budget', book.budgets], ['income', book.in
         return record.only && !after.only ? removeRecord(type, record) : saveRecord(book, type, after);
     }));
 
-/** Adds a payday to your list, or moves one if you say which one it was. */
-export const savePayday = (book, date, was = null) =>
-    [savePaydays([...book.paydays.filter(other => other !== was), date]), ...(was ? takeAlong(book, [[was, date]]) : [])];
+/**
+ * Another list of paydays. The estimates can change with it, and what you planned goes along with every
+ * payday that moves: to the new one closest to it, or if you say so to the one it became.
+ * @param moves a list of [was, date]
+ */
+function setPaydays(book, dates, moves = []) {
+    const [before, after] = [book.calendar, calendarOf(book, dates)].map(list => list.map(one => one.date).filter(date => date > addDays(book.pay.start, -1)));
+    const free = after.filter(date => !before.includes(date) && !moves.some(([, to]) => to === date));
+    const gone = before.filter(date => !after.includes(date) && !moves.some(([was]) => was === date));
+    const closest = was => free.filter(date => Math.abs(daysBetween(was, date)) <= SAME_ONE)
+        .sort((a, b) => Math.abs(daysBetween(was, a)) - Math.abs(daysBetween(was, b)))[0] ?? null;
+    return [savePaydays(dates), ...takeAlong(book, [...moves, ...gone.map(was => [was, closest(was)])])];
+}
 
-export const removePayday = (book, date) => [savePaydays(book.paydays.filter(other => other !== date)), ...takeAlong(book, [[date, null]])];
+/** Adds a payday to your list, or moves one if you say which one it was. That can be an estimate too. */
+export const savePayday = (book, date, was = null) => setPaydays(book, [...book.paydays.filter(other => other !== was), date], was && was !== date ? [[was, date]] : []);
+
+/** You are not sure of this one any more. Usually there is an estimate in its place, and your plan is for that one then. */
+export const removePayday = (book, date) => setPaydays(book, book.paydays.filter(other => other !== date));
 
 /**
  * "I was paid" on this day. Usually that is a payday on your list, and nothing has to change.
- * If you were paid a few days early, that payday moves, so you don't get two in a row.
+ * If you were paid a few days early, that payday moves, so you don't get two in a row. An estimate
+ * always makes way for the real day.
  */
 export function wasPaid(book, date) {
     const isNear = (other, before, after) => daysBetween(other, date) >= -before && daysBetween(other, date) <= after;
     if (book.paydays.some(other => isNear(other, 0, CLOSE_BY))) return []; // on the day, or typed in later
     const early = book.paydays.filter(other => isNear(other, CLOSE_BY, 0));
-    return [savePaydays([...book.paydays.filter(other => !early.includes(other)), date]), ...takeAlong(book, early.map(other => [other, date]))];
+    const guess = book.calendar.filter(one => one.guessed && isNear(one.date, CLOSE_BY, CLOSE_BY)).map(one => one.date)
+        .sort((a, b) => Math.abs(daysBetween(a, date)) - Math.abs(daysBetween(b, date))).slice(0, early.length ? 0 : 1);
+    return setPaydays(book, [...book.paydays.filter(other => !early.includes(other)), date], [...early, ...guess].filter(other => other !== date).map(other => [other, date]));
+}
+
+/** The app started over on a likely day, and now the bank shows when your salary really came: then that is your payday. */
+export function realPaydays(docs, book, changes) {
+    const after = makeBook(applied(docs, changes), book.today), usual = lastSalary(book)?.amount ?? book.incomes.find(income => income.id === 'salary')?.amount;
+    const {guessed, start} = after.pay;
+    const salary = guessed && usual && after.cash.filter(row => !row.typed && after.counts(row) && row.amount >= usual * GUESS_FROM && !after.notPay[row.id]
+        && Math.abs(daysBetween(start, row.date)) <= CLOSE_BY).sort((a, b) => b.amount - a.amount)[0];
+    return salary ? wasPaid(after, salary.date) : [];
 }
 
 /** What your salary goes under, so that the app can recognise the next one. */
@@ -130,7 +157,7 @@ export function earlierPaydays(docs, book, changes) {
     const first = book.paydays.find(date => date <= book.today);
     if (book.hasStatement || !first) return [];
     const found = detectPaydays(makeBook(applied(docs, changes), book.today)).filter(date => date < addDays(first, -20));
-    return found.length ? [savePaydays([...found, ...book.paydays])] : [];
+    return found.length ? setPaydays(book, [...found, ...book.paydays]) : [];
 }
 
 // ---------- The plan: budgets, bills, income and savings ----------
@@ -334,10 +361,8 @@ export const gaveNotice = (book, pot, id, date = book.today) => savePlan(book, i
  * then it is for the ones after that.
  */
 export function saveSteady(book, pot, amount) {
-    const {coming} = book;
-    const last = coming.at(-1);
-    const apart = savingAhead(book, pot).steps.length > 0;
-    const pay = apart ? last : coming[0] ?? book.pay;
+    const last = savingAhead(book, pot).steps.at(-1)?.pay, apart = Boolean(last);
+    const pay = last ?? book.coming[0] ?? book.pay;
     const later = Object.fromEntries(Object.entries(pot.later ?? {}).filter(([date]) => date <= pay.start));
     const record = withAmountFrom({...pot, later}, pay, amount);
     if (!apart) return savePlan(book, record);

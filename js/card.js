@@ -17,10 +17,10 @@
 // later is not spending it again. Until then the money is still on your account, but it has a job:
 // see keptForCard(). What you will still buy is not in here, because nobody knows that yet.
 
-import {addDays, addMonths, daysBetween, monthOf, weekday} from './dates.js';
+import {addDays, addMonths, dayIn, daysBetween, monthOf, weekday} from './dates.js';
 import {round, sum} from './money.js';
 import {same} from './rules.js';
-import {dayIn, daysIn, isIn} from './book.js';
+import {daysIn, isIn} from './book.js';
 import {budgetsFor, isShared} from './plan.js';
 import {cashBefore, planOf} from './engine.js';
 
@@ -220,11 +220,9 @@ export const keptForCard = (book, money, byPlan) => book.card ? Math.max(0, Math
 
 // ---------- From here until it is paid off ----------
 
-/** The payday after this one. After the last one you filled in we count on one every month. */
-export function payAfter(book, pay) {
-    const day = pay.day ?? Number(pay.start.slice(8));
-    return book.coming.find(other => other.start > pay.start) ?? {start: pay.end, end: dayIn(addMonths(monthOf(pay.end), 1), day), day};
-}
+/** The payday after this one. It goes on for as long as you ask, with likely days, see paydays.js. */
+export const payAfter = (book, pay) => book.coming.find(other => other.start > pay.start)
+    ?? {start: pay.end, end: book.paidAfter(pay.end), known: false, guessed: true};
 
 /**
  * What happens to your card from today on, as a calendar: on a payday you pay off what you

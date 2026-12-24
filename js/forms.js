@@ -10,6 +10,7 @@ import {BANK, earliestEntry} from './drawers.js';
 import {webPage} from './html.js';
 import {afterEntry} from './voice.js';
 import {isIn, makeBook} from './book.js';
+import {startOf} from './paydays.js';
 import {countsOn, forecast, recordsOf, timesOf} from './engine.js';
 import {budgetsFor, covers, isShared, kindOf, nameOf, plannedLater, sameMembers} from './plan.js';
 import {CARD, hasMinimum} from './card.js';
@@ -129,7 +130,7 @@ export const FORMS = {
         const type = form.get('type');
         const pay = [book.pay, ...book.coming].find(other => other.start === form.get('pay'));
         const amount = readAmount(form.get('amount'));
-        const since = pay === book.pay ? '' : ', from ' + shortDay(pay.start);
+        const since = pay === book.pay ? '' : ', from ' + startOf(pay);
         if (type === 'saving') {
             const pot = findPot(book, form.get('id'));
             if (amount === null) return mistake('Type an amount, or 0 to put nothing away.');
@@ -157,7 +158,7 @@ export const FORMS = {
         const ahead = type === 'budget' && !filledIn.id && !filledIn.only && plannedLater(book.budgets, category, pay);
         const goesOn = ahead && kindOf(ahead) === kind && sameMembers(ahead, wanted);
         const plan = {pay, category, id: form.get('id') || (goesOn && ahead.id)};
-        if (goesOn) return {plan, changes: change.saveBudget(book, filledIn, pay), message: `${name}: ${whole(amount)}${kind === 'daily' ? ' a day' : ''}. You planned it from ${shortDay(ahead.begins)}, now it starts ${pay === book.pay ? 'right away' : 'on ' + shortDay(pay.start)}.`};
+        if (goesOn) return {plan, changes: change.saveBudget(book, filledIn, pay), message: `${name}: ${whole(amount)}${kind === 'daily' ? ' a day' : ''}. You planned it from ${shortDay(ahead.begins)}, now it starts ${pay === book.pay ? 'right away' : 'on ' + startOf(pay)}.`};
         return {plan, changes: change.saveBudget(book, filledIn, pay), message: `${name}: ${whole(amount)}${kind === 'daily' ? ' a day' : ''}${filledIn.only ? ', just this time' : since}.`};
     },
 
@@ -184,7 +185,7 @@ export const FORMS = {
         const was = form.get('was');
         if (!isRealDate(date) || date > addDays(book.today, 400)) return mistake('Choose a date within a year from now.');
         if (book.paydays.includes(date) && date !== was) return mistake('That one is already on your list.');
-        return {changes: change.savePayday(book, date, was), stay: true, message: was ? `Payday moved to ${day(date, book.today)}.` : `Payday added: ${day(date, book.today)}.`};
+        return {changes: change.savePayday(book, date, was), stay: true, message: was && book.paydays.includes(was) ? `Payday moved to ${day(date, book.today)}.` : was ? `Payday set: ${day(date, book.today)}. Your plan moved along.` : `Payday added: ${day(date, book.today)}.`};
     },
 
     /** New savings, or a change of the ones with this id. */
@@ -258,8 +259,8 @@ export const FORMS = {
             if (plan.known) words.push(`${plan.known} ${plan.known === 1 ? 'was' : 'were'} already here.`);
             if (plan.replaced.length) words.push(`${plan.replaced.length} you typed in made way for the bank's.`);
             if (plan.waiting) words.push(`${plan.waiting} you typed in ${plan.waiting === 1 ? 'is' : 'are'} not at the bank yet, so kept.`);
-            const changes = change.saveImport(plan);
-            return {changes: [...changes, ...change.earlierPaydays(docs, book, changes), ...change.cardAfterImport(docs, book, changes)], page: 'home', message: words.join(' ')};
+            const changes = change.saveImport(plan), earlier = change.earlierPaydays(docs, book, changes);
+            return {changes: [...changes, ...(earlier.length ? earlier : change.realPaydays(docs, book, changes)), ...change.cardAfterImport(docs, book, changes)], page: 'home', message: words.join(' ')};
         } catch (error) {
             if (error instanceof FileProblem) return mistake(error.message + ' Nothing was imported.');
             console.error(error);
@@ -295,7 +296,7 @@ export const BUTTONS = {
         const record = recordsOf(book, type).find(other => other.id === id);
         return {changes: change.undoFrom(book, type, record, {start}), message: `${nameOf(record)} does not change on ${shortDay(start)}.`};
     },
-    'remove-payday': ({book}, {date}) => ({changes: change.removePayday(book, date), stay: true, message: `${shortDay(date)} is no longer a payday.`}),
+    'remove-payday': ({book}, {date}) => ({changes: change.removePayday(book, date), stay: true, message: `${shortDay(date)} is off your list.`}),
     'paid-early': ({book}, {date}) => ({changes: change.wasPaid(book, date), message: 'Everything starts over from ' + shortDay(date) + '.'}),
     'not-pay': ({book}, {id}) => ({changes: change.notPay(book, id), message: 'All right, nothing changes.'}),
     'close-pot': ({book}, {id}) => ({changes: change.closePot(book, findPot(book, id)), page: 'goal', message: `${findPot(book, id).name} is closed. Everything that happened with it stays.`}),
@@ -307,7 +308,7 @@ export const BUTTONS = {
     /** The amount that gets you there in time, at every payday from the next one on. */
     'save-needed': ({book}, {pot: id}) => {
         const pot = findPot(book, id), amount = neededFor(book, forecast(book), pot);
-        return {changes: change.saveEvery(book, pot, amount), message: `${pot.name}: ${whole(amount)} every payday, from ${shortDay((book.coming[0] ?? book.pay).start)}.`};
+        return {changes: change.saveEvery(book, pot, amount), message: `${pot.name}: ${whole(amount)} every payday, from ${startOf(book.coming[0] ?? book.pay)}.`};
     },
     'remove-card': () => ({changes: change.removeCard(), page: 'home', message: 'Your card is gone from the app. Your payments stay.'}),
     'erase': ({docs}) => ({changes: change.restore(docs, {}), page: 'home', message: 'Everything is deleted.'}),

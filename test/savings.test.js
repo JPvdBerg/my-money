@@ -181,7 +181,7 @@ test('the day there is enough for something counts what you buy before it', () =
     const app = start({rows: fromBank(-19000, PAID)}), on = amount => enoughOn(...look(app), pot(app), R(amount)); // R500 now, and R1,000 every payday
     assert.deepEqual([on(500), on(1500), on(1600)], ['2030-06-03', '2030-06-25', '2030-07-25']);
     app.do(book => saveSpend(book, book.pots[0], {text: 'Helmet', amount: R(900), date: '2030-07-10'}));
-    assert.deepEqual([on(1500), on(1600), on(1700)], ['2030-06-25', '2030-07-25', '2030-08-25']);
+    assert.deepEqual([on(1500), on(1600), on(1700)], ['2030-06-25', '2030-07-25', '2030-08-23']);
     app.do(book => saveEvery(book, book.pots[0], 0));
     assert.equal(on(5000), null);
 });
@@ -252,7 +252,7 @@ test('what it will be is worked out the same way as what it was', () => {
     const later = savedOn(...look(app), '2030-12-31', app.on().pots);
     let real = at({'2030-05-01': 7}, {}, '2031-01-02');
     // The same payments, but now they really happened.
-    for (const date of ['2030-05-24', '2030-06-25', '2030-07-25', '2030-08-25', '2030-09-25', '2030-10-25', '2030-11-25', '2030-12-25']) {
+    for (const date of ['2030-05-24', '2030-06-25', '2030-07-25', '2030-08-23', '2030-09-25', '2030-10-25', '2030-11-25', '2030-12-25']) {
         real.do(book => saveEntry(book, {date, text: '', amount: -R(500), category: 'Savings', pot: BIKE}));
     }
     assert.equal(later.put, R(4000));

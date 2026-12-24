@@ -21,8 +21,9 @@
 import {html, icon, ICONS} from './html.js';
 import {add, block, buttons, doRow, edit, field, fields, amountInput, fold, foldRow, goRow, heading, headline, headlines, lead, notice, nothing, openRow, patch, pill, rest, small, strip, switcher, top, withWord} from './blocks.js';
 import {about, floorRand, payment, rand, roundRand, shortBy, sum, THOUSANDS, whole} from './money.js';
-import {addDays, day, daysBetween, monthLong, monthOf, shortDay, when} from './dates.js';
+import {addDays, day, daysBetween, monthLong, monthOf, monthShort, shortDay, when} from './dates.js';
 import {billsIn, budgetsIn, changesIn, DAYS_FOR_THE_BANK, dailyPlan, everydayIn, everydayLine, flowIn, historyOf, inAndOut, leftOf, noSpendDays, planFor, savedIn, spendingIn, unsorted, usualSpending} from './engine.js';
+import {endOf, startOf, stretch} from './paydays.js';
 import {budgetsFor, covers, isShared, listOf, membersOf, nameOf, thisTime} from './plan.js';
 import {categoryNames, isIn, isWaitingForPay, possiblePay} from './book.js';
 import {KNOWN_SHOPS, normalise, SAVINGS, same, shortName, UNSORTED} from './rules.js';
@@ -52,8 +53,6 @@ export function link(page, params = {}) {
 export const toCategory = (name, pay, show) => name === UNSORTED ? '#/sort' : link('category', {name, pay: pay?.start, show});
 
 export const plural = (count, word) => count + ' ' + word + (count === 1 ? '' : 's');
-const upTo = pay => shortDay(addDays(pay.end, -1));
-const stretch = pay => shortDay(pay.start) + ' to ' + upTo(pay);
 const findPay = (book, start) => book.pays.find(pay => pay.start === start) ?? book.pay;
 const potName = (book, id) => findPot(book, id)?.name ?? SAVINGS;
 /** Your own words for what you typed in, a readable name for what the bank wrote. Money you moved says from where to where. */
@@ -253,7 +252,7 @@ function standing(c) {
         const has = now.balance + now.added;
         const count = html`data-count="${floorRand(has)}" data-part="waiting"`;
         return page('', html`${has < 0 ? headline(shortBy(has), 'overdrawn', 'over', count) : headline(whole(has), 'on hand', 'yours', count)}
-            ${lead(`${pay.start === today ? 'It is payday' : 'It was payday on ' + day(pay.start, today)}. This is without your new salary.`)}
+            ${lead(pay.guessed ? `You were likely paid ${pay.start === today ? 'today' : 'around ' + shortDay(pay.start)}. This is without your new salary.` : `${pay.start === today ? 'It is payday' : 'It was payday on ' + day(pay.start, today)}. This is without your new salary.`)}
             ${iWasPaid}${claimRows(c)}`);
     }
     const {yours} = standings(now)[c.view % standings(now).length];
@@ -675,7 +674,7 @@ export function budget(c) {
     const ways = block(html`${goRow(link('bills', {pay: pay.start}), 'Bills', '', inBills)}
         ${data.unbudgeted.length > 0 && goRow(link('unplanned', {pay: pay.start}), 'Without a budget', '', withWord(about(sum(data.unbudgeted, item => item.spent)), 'spent'))}
         ${here && cardRow(book)}
-        ${here ? goRow('#/ahead', 'Plan ahead', '', book.coming[0] ? small('from ' + shortDay(book.coming[0].start)) : '')
+        ${here ? goRow('#/ahead', 'Plan ahead', '', book.coming[0] ? small('from ' + startOf(book.coming[0])) : '')
             : !(book.start && pay.cut) && openRow(html`data-open="working" data-pay="${pay.start}"`, 'The whole plan', '', left < 0 ? withWord(shortBy(left), 'too much', 'over') : withWord(whole(left), 'not planned'))}`);
     if (here && !data.everyday.length && !isWaitingForPay(book)) {
         return html`${stepper(book, pay, 'budget')}${top(html`<h1>No budgets yet</h1>${lead('Say what something may cost until payday, and you see what is left of it.')}
@@ -706,14 +705,14 @@ function topOfBudgets({book, now}, pay, {everyday}) {
 /** The paydays you can already plan and what is left of each, and everything that is not as usual. */
 export function ahead(c) {
     const {book} = c;
-    const paydays = book.coming.slice(0, 3).map(pay => {
+    const paydays = book.coming.map(pay => {
         const {left} = planFor(book, pay);
-        return goRow(link('planning', {pay: pay.start}), stretch(pay), '', left < 0 ? withWord(shortBy(left), 'too much', 'over') : withWord(whole(left), 'not planned'));
+        return goRow(link('planning', {pay: pay.start}), stretch({...pay, known: true, guessed: false}), pay.guessed ? 'Estimated payday' : '', left < 0 ? withWord(shortBy(left), 'too much', 'over') : withWord(whole(left), 'not planned'));
     });
     const hasPlan = book.budgets.length > 0 || book.incomes.length > 0, changes = changesIn(book).map(change => changeLine(book, change));
     return html`${heading(c, 'Plan ahead')}
         <div class="split"><div>
-            ${block(paydays.length ? paydays : nothing('Add your next payday to plan it.'), 'Paydays', add(html`data-open="paydays"`, 'a payday'), paydays.length > 0 && 'Every payday starts as a copy of your plan now.')}
+            ${block(paydays.length ? fold(paydays) : nothing('Add your next payday to plan it.'), 'Paydays', add(html`data-open="paydays"`, 'a payday'), paydays.length > 0 && 'Every payday starts as a copy of your plan now.')}
         </div><div>
             ${hasPlan && block(changes.length ? fold(changes, 3) : nothing('Every payday is the same so far.'), 'Changes', add(html`data-open="pick-budget"`, 'a change, just once'))}
         </div></div>`;
@@ -750,7 +749,8 @@ export function planning(c) {
     };
     return html`${heading(c, 'Plan', pill(html`data-open="paydays"`, 'Paydays'))}${stepper(book, pay, 'planning')}
         ${top(html`${left < 0 ? headline(shortBy(left), 'too much', 'over') : headline(whole(left), 'not planned', 'yours')}
-        ${lead('Payday ' + when(pay.start, book.today))}
+        ${lead(`${pay.guessed ? 'Estimated payday' : 'Payday'} ${when(pay.start, book.today)}`)}
+        ${pay.guessed && notice('Going by your other paydays. Your plan moves along when you set the real day.', false, pill(html`data-open="paydays"`, 'Set it'))}
         ${moneyBar({open: html`data-open="working" data-pay="${pay.start}"`, total: moneyIn, parts: [
             {kind: 'bills', amount: inBills}, {kind: 'budgets', amount: inBudgets}, {kind: 'savings', amount: inSavings}]})}
         <div class="claims">
@@ -762,7 +762,7 @@ export function planning(c) {
 }
 
 /** "new", or "was R900": what is not the same as it was at the payday before. */
-const news = ({amount, now = amount, was, skipped}) => skipped ? '' : was === null ? 'new' : was === 0 ? 'was left out' : Math.abs(was - now) >= 100 ? 'was ' + about(was) : '';
+const news = ({amount, now = amount, was, skipped}) => skipped ? '' : was === null ? 'new' : Math.abs(was - now) < 100 ? '' : was === 0 ? 'was left out' : 'was ' + about(was);
 
 // ---------- Your credit card: when is it paid off? ----------
 
@@ -821,8 +821,8 @@ function repayments(book, steps) {
     // What you planned for after it is paid off is money you get back.
     const free = later ? [] : book.coming.filter(pay => !steps.some(step => step.pay === pay)).map(pay => ({pay, planned: plannedOff(book, pay)})).filter(item => item.planned > 0);
     return block(html`${fold([
-        ...steps.filter(step => step !== later && known.includes(step.pay)).map(step => openRow(toRepay(book, step.pay), step.pay === book.pay ? 'Before ' + shortDay(book.pay.end) : shortDay(step.date), note(step), about(step.amount))),
-        ...free.map(({pay, planned}) => openRow(toRepay(book, pay), shortDay(pay.start), 'Not needed for your card any more', about(planned)))])}
+        ...steps.filter(step => step !== later && known.includes(step.pay)).map(step => openRow(toRepay(book, step.pay), step.pay === book.pay ? 'Before ' + endOf(book.pay) : start(startOf({...step.pay, start: step.date})), note(step), about(step.amount))),
+        ...free.map(({pay, planned}) => openRow(toRepay(book, pay), start(startOf(pay)), 'Not needed for your card any more', about(planned)))])}
         ${later && openRow(html`data-open="paid-off"`, 'Every payday after that', later.planned ? '' : 'The minimum', about(later.amount))}`, 'What you plan to pay');
 }
 const start = text => text[0].toUpperCase() + text.slice(1);
@@ -845,13 +845,13 @@ export function allTogether(c) {
     return html`${heading(c, 'All together')}
         ${top(html`${headline(amount, word, total < 0 ? '' : 'yours')}
             ${lead(total < 0 ? 'You owe more than you have' : owed > 0 ? 'What you have, minus what you owe' : 'Everything you have')}
-            ${ahead.length > 0 && seesaw([{...allNow(book, now), name: 'Now'}, ...ahead.map(one => ({...one, name: shortDay(one.pay.end)}))].slice(0, COLUMNS))}`)}
+            ${ahead.length > 0 && seesaw([{...allNow(book, now), name: 'Now'}, ...ahead.map(one => ({...one, name: one.pay.known ? shortDay(one.pay.end) : monthShort(one.pay.end), says: 'By ' + endOf(one.pay)}))].slice(0, COLUMNS))}`)}
         ${isWaitingForPay(book) && notice(stillWaiting)}
         ${block(html`${openRow(html`data-open="have"`, 'On your account', '', whole(now.balance + now.added))}
             ${now.toPassOn > 0 && goRow('#/totals', 'Not yours', '', '-' + whole(now.toPassOn))}
             ${goRow('#/goal', 'Savings', '', whole(saved))}
             ${owed > 0 && goRow('#/card', 'Credit card', '', withWord(about(owed), 'owed'))}`, 'Now')}
-        ${ahead.length > 0 && block(fold(ahead.map(({pay, total}) => openRow(html`data-open="together" data-pay="${pay.start}"`, 'By ' + shortDay(pay.end), '', withWord(...inAll(total))))),
+        ${ahead.length > 0 && block(fold(ahead.map(({pay, total}) => openRow(html`data-open="together" data-pay="${pay.start}"`, 'By ' + endOf(pay), '', withWord(...inAll(total))))),
             'Just before every payday', '', 'If you use up your budgets and stick to your plan.')}`;
 }
 
@@ -872,12 +872,12 @@ export function sort(c) {
 /** One line for everything you can set, with how it is now at the end. */
 export function settings(c) {
     const {book, now} = c;
-    const next = book.paydays.find(date => date > book.today);
+    const next = book.coming[0];
     return html`${heading(c, 'Settings')}
         ${block(html`${switcher('Light or dark', 'theme', [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Automatic']], c.theme)}
             ${switcher('How thousands are written', 'thousands', Object.entries(THOUSANDS).map(([how, between]) => [how, `R1${between}000`]), book.thousands)}`, 'How it looks')}
         ${block(html`${openRow(html`data-open="import"`, 'Update from FNB', '', small(now.statementDate ? 'up to ' + shortDay(now.statementDate) : 'no statement yet'))}
-            ${openRow(html`data-open="paydays"`, 'Paydays', '', small(next ? 'next on ' + shortDay(next) : 'next one not known'))}
+            ${openRow(html`data-open="paydays"`, 'Paydays', '', small(next ? 'next ' + (next.guessed ? '' : 'on ') + startOf(next) : 'next one not known'))}
             ${openRow(html`data-open="incomes"`, 'Income', '', small(book.incomes.length > 1 ? book.incomes.length : book.incomes[0]?.category ?? 'nothing yet'))}
             ${goRow('#/card', 'Credit card', '', book.card ? withWord(about(book.card.owed), 'owed') : small('none yet'))}`, 'Your money')}
         ${block(html`${goRow('#/rules', 'Sorting rules', '', small(book.rules.length))}

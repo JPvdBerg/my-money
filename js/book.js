@@ -6,11 +6,12 @@
 
 import {ruleFor, same, SAVINGS, UNSORTED} from './rules.js';
 import {membersOf, thisTime} from './plan.js';
-import {addDays, addMonths, daysBetween, lengthOfMonth, monthOf} from './dates.js';
+import {addDays, daysBetween, monthOf} from './dates.js';
+import {paidLike, withEstimates} from './paydays.js';
 import {asRepayment, CARD, creditCard, isPaidOff, isRepayment} from './card.js';
 import {savingsPots} from './savings.js';
 
-const GUESS_FROM = 0.6; // an amount of at least 60% of your usual salary looks like a salary
+export const GUESS_FROM = 0.6; // an amount of at least 60% of your usual salary looks like a salary
 
 export function makeBook(docs, today) {
     const inOrder = name => Object.entries(docs[name] ?? {})
@@ -54,7 +55,11 @@ export function makeBook(docs, today) {
     };
     book.card = creditCard(book, docs.settings?.card);
     book.budgets = book.budgets.map(budget => isRepayment(book, budget) ? asRepayment(budget) : budget);
-    book.paydays = knownPaydays(book, docs.settings?.paydays?.dates ?? []);
+    // Only the ones you are sure of. calendar has the estimates in it too, see paydays.js.
+    const saved = docs.settings?.paydays?.dates ?? [];
+    book.paydays = knownPaydays(book, saved);
+    book.calendar = calendarOf(book, saved);
+    book.paidAfter = paidLike(book.paydays).after;
     book.pays = payPeriods(book);
     book.pay = book.pays.at(-1);
     book.coming = comingPeriods(book);
@@ -106,48 +111,49 @@ function knownPaydays(book, saved) {
     return [...new Set([...past, ...saved])].sort();
 }
 
+/** All paydays with this list, also the likely ones that you did not fill in: {date, guessed}. */
+export function calendarOf(book, saved) {
+    const known = knownPaydays(book, saved), begun = known.filter(date => date <= book.today);
+    // A gap in what you filled in was a payday too. In what a statement tells us it may be anything.
+    const from = (saved.some(date => date <= book.today) ? begun[0] : begun.at(-1)) ?? known[0];
+    return withEstimates(known, from, book.today);
+}
+
 /**
  * Your money starts over when you are paid, so everything is counted from one payday to the
- * next and not by calendar month. When a payday on your list arrives, the next stretch
- * begins by itself. Nothing has to be saved or pressed for that.
+ * next and not by calendar month. When a payday arrives, the next stretch begins by itself.
+ * Nothing has to be saved or pressed for that.
  *
  * Each one is {start, end, known}. The end is the next payday, and is not part of it. known
- * is false if your list has no next payday: then we count on a month. The first one can be cut:
- * then your statement, or you, started somewhere in the middle of it.
+ * is false if that one is an estimate, and guessed is true if the start is one. The first one can
+ * be cut: then your statement, or you, started somewhere in the middle of it.
  */
 function payPeriods(book) {
-    const {today, paydays} = book;
-    const begun = paydays.filter(date => date <= today);
-    const next = paydays.find(date => date > today);
+    const {today} = book;
+    const begun = book.calendar.filter(({date}) => date <= today);
+    const next = book.calendar.find(({date}) => date > today);
 
     const oldest = [book.rows.at(-1)?.date, book.start?.since].filter(Boolean).sort()[0];
-    const cut = !begun.length || (oldest && oldest < begun[0]);
+    const cut = !begun.length || (oldest && oldest < begun[0].date);
     if (cut) {
         // What came before the first payday we know of. Not a whole stretch, but not nothing.
-        begun.unshift(oldest && (oldest < today || book.start) ? oldest : monthOf(today) + '-01');
+        begun.unshift({date: oldest && (oldest < today || book.start) ? oldest : monthOf(today) + '-01'});
     }
-    return begun.map((start, i) => {
-        const part = cut && i === 0 ? {cut} : {};
-        if (i < begun.length - 1) return {start, end: begun[i + 1], known: true, ...part};
-        return next ? {start, end: next, known: true, ...part} : {start, end: aMonthLater(start, today), known: false, ...part};
-    });
+    return begun.map((one, i) => ({...stretchOf(one, begun[i + 1] ?? next ?? {date: aMonthLater(book, one.date), guessed: true}), ...(cut && i === 0 && {cut})}));
+}
+const stretchOf = ({date: start, guessed}, {date: end, guessed: endGuessed}) => ({start, end, known: !endGuessed, ...(guessed && {guessed})});
+
+/** The stretches after this one, for about a year. They are only for planning. */
+function comingPeriods({calendar, paidAfter, today}) {
+    const starts = calendar.filter(({date}) => date > today);
+    return starts.map((one, i) => stretchOf(one, starts[i + 1] ?? {date: paidAfter(one.date), guessed: true}));
 }
 
-/** The stretches after this one, as far as you filled in paydays. They are only for planning. */
-function comingPeriods({paydays, today}) {
-    const starts = paydays.filter(date => date > today);
-    return starts.map((start, i) => ({start, end: starts[i + 1] ?? aMonthLater(start, start), known: i < starts.length - 1}));
-}
-
-function aMonthLater(start, today) {
-    let end = start;
-    for (let month = 1; end <= today; month++) end = dayIn(addMonths(monthOf(start), month), Number(start.slice(8)));
+/** Without any payday to go by. */
+function aMonthLater({paidAfter, today}, start) {
+    let end = paidAfter(start);
+    while (end <= today) end = paidAfter(end);
     return end;
-}
-
-/** Day 31 becomes the last day in shorter months. */
-export function dayIn(month, day) {
-    return month + '-' + String(Math.min(day, lengthOfMonth(month))).padStart(2, '0');
 }
 
 /** The biggest amount in of every month on the statement is taken to be the salary. Oldest first. */

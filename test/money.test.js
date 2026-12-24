@@ -68,7 +68,7 @@ test('a bill belongs to the day nearest to it, also when it goes off early', () 
 });
 
 test('a long stretch can hold the same bill twice', () => {
-    const {book} = example({paydays: ['2030-05-24', '2030-07-20']});
+    const {book} = example({paydays: ['2030-05-24', '2030-07-08']});
     assert.deepEqual(billsIn(book, book.pay).filter(b => b.budget.category === 'Wifi').map(b => b.due), ['2030-06-05', '2030-07-05']);
 });
 

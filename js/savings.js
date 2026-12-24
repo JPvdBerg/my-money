@@ -21,8 +21,8 @@
 // you really got, that takes the place of what the app worked out, and it grows again from that day.
 
 import {CARD, payAfter} from './card.js';
-import {dayIn, isIn, isWaitingForPay} from './book.js';
-import {addDays, addMonths, daysBetween, monthOf} from './dates.js';
+import {isIn, isWaitingForPay} from './book.js';
+import {addDays, addMonths, dayIn, daysBetween, monthOf} from './dates.js';
 import {round, sum} from './money.js';
 import {thisTime, usualOn} from './plan.js';
 import {same, SAVINGS} from './rules.js';
@@ -219,11 +219,12 @@ export const stillToSave = (book, now) => isWaitingForPay(book) ? stillPlanned(b
 
 /**
  * What you plan to put in a pot on the paydays to come. If they are all the same, that is one
- * amount and steps is empty. Otherwise steps has every payday you know of, and then is for all after it.
+ * amount and steps is empty. Otherwise steps has every payday you are sure of, and the ones after that up
+ * to the last that is different. then is for all after it.
  */
 export function savingAhead({coming}, pot) {
-    const known = coming.map(pay => ({pay, ...thisTime(pot, pay)}));
-    return {steps: known.some(step => step.amount !== pot.usually) ? known : [], then: pot.usually};
+    const all = coming.map(pay => ({pay, ...thisTime(pot, pay)})), last = all.findLastIndex(step => step.amount !== pot.usually);
+    return {steps: last < 0 ? [] : all.filter(({pay}, i) => i <= last || !pay.guessed), then: pot.usually};
 }
 
 // ---------- From here on ----------

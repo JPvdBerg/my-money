@@ -11,6 +11,7 @@ import {addDays, day, daysBetween, shortDay, when} from './dates.js';
 import {budgetsIn, countsOn, DAYS_FOR_THE_BANK, firstTime, goingOff, planFor, recordsOf, repaymentIn, timesOf, untilOf, usualSpending} from './engine.js';
 import {categoryNames, isIn, isWaitingForPay, lastSalary, nextOrder} from './book.js';
 import {suggestCategory} from './changes.js';
+import {endOf, startOf, stretch} from './paydays.js';
 import {budgetsFor, covers, isShared, kindOf, listOf, membersOf, nameOf, plannedLater, thisTime, usualOn} from './plan.js';
 import {iPaidSome, inAll, minimumRow, paidOff, paymentLine, toMinimum, toRepay} from './pages.js';
 import {askedIn, CARD, cardAhead, hasMinimum, interestOver, isRepayment, plannedOff, USUAL_RATE} from './card.js';
@@ -194,7 +195,8 @@ export function preview({book}, {row, keyword, scope, margin}) {
 // ---------- The plan: a budget, a bill, an income or your savings ----------
 
 const start = word => word[0].toUpperCase() + word.slice(1);
-const stretch = pay => shortDay(pay.start) + ' to ' + shortDay(addDays(pay.end, -1));
+
+const TO_CHOOSE = 4; // times in a row of chips. For later ones you go there first, under Plan ahead
 
 /**
  * Add something to the plan, or change it. There is one question, asked the same way for all of
@@ -211,7 +213,7 @@ export function budgetSheet({book}, {type = 'budget', id, category, kind = 'ever
     if (!record) {
         const ahead = type === 'budget' && category && plannedLater(book.budgets, category, wanted);
         return html`${title(heading, parts(wanted) ? untilOf(book, wanted) : category && (kind === 'bill' ? 'new bill' : 'new budget'))}${parts(wanted)}
-            ${ahead && notice(`You planned ${whole(usualOn(ahead, ahead.begins))}${ahead.perDay ? ' a day' : ''}${isShared(ahead) ? ' for ' + nameOf(ahead) : ''} from ${shortDay(ahead.begins)}. Save it here and it starts ${wanted === book.pay ? 'now' : 'on ' + shortDay(wanted.start)}. It stays one budget.`)}
+            ${ahead && notice(`You planned ${whole(usualOn(ahead, ahead.begins))}${ahead.perDay ? ' a day' : ''}${isShared(ahead) ? ' for ' + nameOf(ahead) : ''} from ${shortDay(ahead.begins)}. Save it here and it starts ${wanted === book.pay ? 'now' : 'on ' + startOf(wanted)}. It stays one budget.`)}
             ${fromThenOn(book, {type, pay: wanted, due: null, ahead}, ahead ? kindOf(ahead) : kind, category)}`;
     }
     if (record.ends === from && from) return html`${title(heading)}${notice(`This stops from ${shortDay(from)}.`)}
@@ -224,8 +226,8 @@ export function budgetSheet({book}, {type = 'budget', id, category, kind = 'ever
     const once = scope ? scope === 'once' : thisTime(record, time.pay, time.due).any;
     const fixed = from && !scope; // you came from that payday, so there is nothing to choose
     return html`${title(heading, (fixed || times.length === 1) && time.label)}${parts(time.pay)}
-        ${!fixed && times.length > 1 && fields(choose('When', times.map(other => radio('time', other.key, start(other.label), other.key === time.key)), {quiet: true}))}
-        ${switcher('For how long?', 'scope', [['once', 'Just this time'], ['on', time.pay === book.pay ? 'From now on' : 'From ' + shortDay(time.pay.start) + ' on']], once ? 'once' : 'on', 'scope')}
+        ${!fixed && times.length > 1 && fields(choose('When', times.filter((other, i) => i < TO_CHOOSE || other === time).map(other => radio('time', other.key, start(other.label), other.key === time.key)), {quiet: true}))}
+        ${switcher('For how long?', 'scope', [['once', 'Just this time'], ['on', time.pay === book.pay ? 'From now on' : 'From ' + startOf(time.pay) + (time.pay.guessed ? '' : ' on')]], once ? 'once' : 'on', 'scope')}
         <div class="scope-once">${justOnce(book, time)}</div>
         <div class="scope-on">${fromThenOn(book, time, kindOf(record))}</div>`;
 }
@@ -348,13 +350,13 @@ function fromThenOn(book, {type, record, pay, due, ahead}, kind, category = '') 
     const small = type === 'budget' && field('Don\u2019t count single buys under (R)', amountInput('ignoreUnder', forInput((record ?? ahead)?.ignoreUnder)), '', 'only-everyday');
     const share = type === 'budget' && shareBox(book, record ?? ahead, name, pay, record?.id);
     const howLong = (!record || record.only) && choose('For how long?', html`
-        ${radio('only', 'no', now ? 'Every payday' : 'From ' + shortDay(pay.start) + ' on', !record?.only)}
-        ${radio('only', 'yes', now && pay.known ? 'Only until ' + shortDay(pay.end) : now ? 'Only this payday' : 'Only ' + stretch(pay), record?.only)}`);
+        ${radio('only', 'no', now ? 'Every payday' : 'From ' + startOf(pay) + ' on', !record?.only)}
+        ${radio('only', 'yes', now ? 'Only until ' + endOf(pay) : 'Only ' + stretch(pay), record?.only)}`);
     const what = type === 'income' ? 'Name' : isBill ? 'Name, kind and day' : 'Name, kind and small buys';
     const more = (name, boxes, kind = '') => foldRow(name, '', html`<div class="fields">${boxes}</div>`, '', kind);
     const stop = record && type !== 'saving' && (record.later?.[pay.start] !== undefined && !now
         ? press('undo-from', 'Undo this change', html`data-type="${type}" data-id="${record.id}" data-pay="${pay.start}"`)
-        : press('stop', now || record.only ? 'Delete' : 'Stop from ' + shortDay(pay.start), html`data-type="${type}" data-id="${record.id}" data-pay="${pay.start}"`, 'danger'));
+        : press('stop', now || record.only ? 'Delete' : 'Stop from ' + startOf(pay), html`data-type="${type}" data-id="${record.id}" data-pay="${pay.start}"`, 'danger'));
     return html`<form class="form" data-form="budget">${hidden({type, id: record?.id, pay: pay.start, due})}
         ${type === 'saving' ? fields(amountBox) : forCard ? fields(html`${hidden({category: name, kind: isBill ? 'everyday' : kind})}${amountBox}${howLong}`) : record ? html`${fields(html`${amountBox}${howLong}`)}<div class="block">${share}${more(what, html`${nameBox}${kindBox}${dayBox}${small}`)}</div>`
             : html`${fields(html`${nameBox}${amountBox}${kindBox}${dayBox}${howLong}`)}${type === 'budget' && html`<div class="block not-bill">${share}${more('Small buys', small, 'only-everyday')}</div>`}`}
@@ -376,13 +378,14 @@ const incomes = ({book}) => {
     const next = book.coming[0] ?? book.pay;
     return html`${title('Income')}
         ${block(book.incomes.length ? book.incomes.map(record => openRow(html`data-open="budget" data-type="income" data-id="${record.id}" data-pay="${next.start}"`, record.category, '', whole(thisTime(record, next).amount)))
-            : nothing('Nothing yet.'), 'What comes in', add(html`data-open="budget" data-type="income" data-pay="${next.start}"`, 'income'), book.coming.length ? 'What you expect on ' + day(next.start, book.today) + '.' : 'What you expect every payday.')}`;
+            : nothing('Nothing yet.'), 'What comes in', add(html`data-open="budget" data-type="income" data-pay="${next.start}"`, 'income'), book.coming.length ? 'What you expect ' + (next.guessed ? startOf(next) : 'on ' + day(next.start, book.today)) + '.' : 'What you expect every payday.')}`;
 };
 
 // ---------- Paydays ----------
 
 export function paydays({book}) {
-    const {today} = book;
+    const {today, calendar} = book;
+    const likely = calendar.filter(one => one.guessed).map(one => one.date);
     const coming = book.paydays.filter(date => date > today);
     const past = book.paydays.filter(date => date <= today).reverse();
     const box = (content, was = '') => html`<form data-form="payday" class="inline">${was && hidden({was})}${content}</form>`;
@@ -390,7 +393,9 @@ export function paydays({book}) {
         <button type="submit">Move</button>${press('remove-payday', 'Remove', html`data-date="${date}"`, 'danger')}`, date));
     return html`${title('Your paydays')}
         ${block(box(html`<input type="date" name="date" required min="${addDays(today, 1)}" aria-label="New payday"><button type="submit">Add</button>`), 'Add a payday', '', 'Your budgets and bills start over on it.')}
-        ${block(coming.length ? coming.map(line) : nothing('None yet.'), 'To come')}
+        ${block(coming.length ? coming.map(line) : nothing('None yet.'), 'To come', '', coming.length > 0 && 'You are sure of these.')}
+        ${likely.length > 0 && block(fold(likely.map(date => foldRow('About ' + day(date, today), small(when(date, today)),
+            box(html`<input type="date" name="date" value="${date}" required aria-label="The real day"><button type="submit">Set</button>`, date)))), 'Estimated', '', 'Likely days, going by your other paydays. Set the real one when you know it, and your plan moves along.')}
         ${past.length > 0 && block(foldRow('Earlier', small(past.length), past.map(line)))}`;
 }
 
@@ -573,11 +578,11 @@ function workedBefore(book, pay) {
 function togetherSheet({book, now}, {pay: start}) {
     const ahead = allAhead(book, now), i = ahead.findIndex(one => one.pay.start === start), one = ahead[i], before = ahead[i - 1];
     const row = (name, amount) => amount !== 0 && plainRow(name, rand(amount)), [amount, word] = inAll(one.total);
-    return html`${title('By ' + shortDay(one.pay.end))}
+    return html`${title('By ' + endOf(one.pay))}
         ${top(html`${headline(amount, word, one.total < 0 ? '' : 'yours')}${lead('If you stick to your plan')}`)}
         ${one.cash < 0 && notice(`Your account is ${shortBy(one.cash)} short then, so this plan does not fit.`, true)}
         ${sums(html`${plainRow('On your account', rand(one.cash))}${row('Savings', one.saved)}${row('Credit card', -one.owed)}${total('Together', one.total)}`, 'What you have and owe')}
-        ${sums(html`${plainRow(before ? 'By ' + shortDay(before.pay.end) : 'Now', rand((before ?? allNow(book, now)).total))}
+        ${sums(html`${plainRow(before ? 'By ' + endOf(before.pay) : 'Now', rand((before ?? allNow(book, now)).total))}
             ${row('Comes in', one.moneyIn)}${row('Bills', -one.bills)}${row('Budgets', -one.budgets)}${row('Bought from savings', -one.spent)}
             ${row('Interest you get', one.earned)}${row('Interest on your card', -one.charged)}${total('Together', one.total)}`, 'How you get there')}
         ${notice('Saving and paying off your card only move your money, so they are not in this sum.')}

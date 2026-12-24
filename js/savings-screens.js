@@ -7,9 +7,9 @@
 import {html, icon, ICONS, webPage} from './html.js';
 import {actions, add, amountInput, block, buttons, choose, dateInput, edit, field, fields, fold, foldRow, goRow, heading, headline, headlines, hidden, lead, notice, openRow, outRow, pill, plainRow, press, radio, rest, save, small, strip, sums, switcher, textInput, title, top, withWord} from './blocks.js';
 import {about, floorRand, forInput, payment, rand, shortBy, sum, whole} from './money.js';
-import {addDays, addMonths, day, daysBetween, monthLong, monthOf, nth, shortDay} from './dates.js';
-import {dayIn} from './book.js';
+import {addDays, addMonths, day, dayIn, daysBetween, monthLong, monthOf, nth, shortDay} from './dates.js';
 import {savedIn, usualSpending} from './engine.js';
+import {startOf} from './paydays.js';
 import {SAVINGS} from './rules.js';
 import {growth} from './charts.js';
 import {askBy, changeIn, earns, findPot, firstShort, goalDate, goalProgress, groupsOf, INTEREST, isTooEarly, neededFor, nextInterest, noticesDue, openPots, paymentsOf, rateOn, savedOn, savingAhead, savingsLine, savingsTotal, stepsOn, stillToBuy, takenOut, taxedInterest, taxFreeRoom, taxFreeYears, taxYearOf, UNTAXED, withoutDay} from './savings.js';
@@ -136,10 +136,10 @@ export const noticeToGive = ({pot, item, date}, today) => notice(`${pot.name}: $
 function planOf(book, now, pot) {
     const {id, target, reached, by, keep} = pot, {steps, then} = savingAhead(book, pot);
     const later = pot.usually !== pot.monthly && book.coming[0], date = target > reached ? goalDate(book, now, pot) : null;
-    const step = ({pay, amount, skip}) => openRow(html`data-open="budget" data-type="saving" data-id="${id}" data-pay="${pay.start}"`, shortDay(pay.start), '', skip ? small('Left out') : about(amount));
+    const step = ({pay, amount, skip}) => openRow(html`data-open="budget" data-type="saving" data-id="${id}" data-pay="${pay.start}"`, pay.guessed ? 'About ' + shortDay(pay.start) : shortDay(pay.start), '', skip ? small('Left out') : about(amount));
     const inTime = by && !keep && target > reached && date !== null && date <= by, needed = by && !inTime ? neededFor(book, now, pot) : 0;
     return html`${steps.length > 0 && block(html`${fold(steps.map(step))}${openRow(planFor(book, {id}), 'Every payday after that', '', about(then))}`, 'What you plan to save')}
-        ${block(html`${!steps.length && openRow(planFor(book, pot), 'Every payday', later && 'From ' + shortDay(later.start), then ? about(then) : small('Nothing yet'))}
+        ${block(html`${!steps.length && openRow(planFor(book, pot), 'Every payday', later && 'From ' + startOf(later), then ? about(then) : small('Nothing yet'))}
             ${target > reached && openRow(html`data-open="finish" data-id="${id}"`, by && !keep ? 'To spend by ' + dayOrMonth(book, by) : 'There by',
                 by && !keep && (inTime ? 'There in ' + monthOfGoal(date) : needed ? `Takes ${whole(needed)} every payday` : 'No payday before it'),
                 !by || keep ? (date ? monthOfGoal(date) : small(steps.length ? 'Not with this plan' : 'No plan yet')) : inTime ? small('In time') : html`<span class="over">Too late</span>`)}
@@ -205,7 +205,7 @@ function potSheet({book}, {id}) {
             ${field('Your goal (R)', amountInput('target', amount(pot?.target)), 'Leave it empty if there is none.')}
             ${field('Spend it by', dateInput('by', pot?.by, html`min="${addDays(today, 1)}"`), 'Then it goes off what you will have.', 'only-spend')}
             ${!pot && field('Put away every payday (R)', amountInput('monthly', ''))}
-            ${!pot && next && choose('Starting', html`${radio('starts', 'now', 'Now', daysBetween(book.pay.start, today) <= 3)}${radio('starts', 'later', 'From ' + shortDay(next.start), daysBetween(book.pay.start, today) > 3)}`)}`)}
+            ${!pot && next && choose('Starting', html`${radio('starts', 'now', 'Now', daysBetween(book.pay.start, today) <= 3)}${radio('starts', 'later', 'From ' + startOf(next), daysBetween(book.pay.start, today) > 3)}`)}`)}
         ${fields(html`${choose('Kind', Object.entries(KINDS).map(([value, name]) => radio('kind', value, name, value === kind)), {quiet: true})}
             ${field('Days of notice', html`<input type="number" name="notice" min="1" max="365" inputmode="numeric" value="${pot?.notice ?? 32}">`, 'How long before you need it you have to tell your bank.', 'only-notice')}
             ${field('Free on', dateInput('until', pot?.until), 'Until that day your money stays in.', 'only-fixed')}
@@ -291,7 +291,7 @@ function finishSheet(c, {id}) {
 export function finish({book, now}, pot, monthly) {
     if (monthly <= 0) return html`Move the slider to see when.`;
     const after = savingAhead(book, pot).steps.at(-1);
-    return html`<strong>${monthOfGoal(goalDate(book, now, pot, monthly))}</strong> at ${whole(monthly)} every payday${after && ' after ' + shortDay(after.pay.start)}, ${about(monthly * 12 / 365)} a day`;
+    return html`<strong>${monthOfGoal(goalDate(book, now, pot, monthly))}</strong> at ${whole(monthly)} every payday${after && ' after ' + startOf(after.pay)}, ${about(monthly * 12 / 365)} a day`;
 }
 
 /** What it earned, what it earns now, and how to say what your bank really gave you. */

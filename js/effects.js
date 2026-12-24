@@ -13,6 +13,7 @@ import {day, daysBetween, monthLong, monthOf, shortDay} from './dates.js';
 import {billsIn, budgetsIn, dailyPlan, everydayLine, forecast, planFor, repaymentIn} from './engine.js';
 import {isWaitingForPay, makeBook} from './book.js';
 import {applied} from './changes.js';
+import {endOf, startOf} from './paydays.js';
 import {budgetsFor, covers, nameOf, usualOn} from './plan.js';
 import {keptFor} from './warnings.js';
 import {dayOrMonth, FAR} from './pages.js';
@@ -28,7 +29,7 @@ export function effectOf({docs, book, now}, changes, row) {
     const after = makeBook(applied(docs, changes), book.today);
     const then = forecast(after);
     if (after.pay.start !== book.pay.start) {
-        return effect([{says: `Payday. Everything starts over from ${shortDay(after.pay.start)}, and the money lasts until ${shortDay(after.pay.end)}.`}]);
+        return effect([{says: `Payday. Everything starts over from ${shortDay(after.pay.start)}, and the money lasts until ${endOf(after.pay)}.`}]);
     }
     const parts = [...savingsMove(book, after, row), ...cardMoves(book, after)];
     const budget = budgetsFor(after, after.pay).find(b => row.amount < 0 && covers(b, row.category) && !isRepayment(after, b));
@@ -181,14 +182,14 @@ function whatItDoes({book, now}, after, pay, category) {
         const [was, is] = [planFor(book, pay).left, planFor(after, after.coming.find(other => other.start === pay.start)).left];
         if (was === is) return [];
         const say = left => left < 0 ? shortBy(left) + ' too much' : whole(left) + ' not planned';
-        return [{says: `That makes the plan from ${shortDay(pay.start)} ${say(is)}. It is ${say(was)} now.`, name: 'Plan from ' + shortDay(pay.start),
+        return [{says: `That makes the plan from ${startOf(pay)} ${say(is)}. It is ${say(was)} now.`, name: 'Plan from ' + startOf(pay),
             was: was < 0 === is < 0 ? (was < 0 ? shortBy(was) : whole(was)) : say(was), is: say(is), over: is < 0}];
     }
     const lineOf = book => budgetsIn(book, book.pay).everyday.find(line => covers(line.budget, category) && !line.skipped);
     const [before, line] = [lineOf(book), lineOf(after)];
     const then = forecast(after);
     if (then.free === now.free && before?.limit === line?.limit) return [];
-    const parts = [], until = book.pay.known ? shortDay(book.pay.end) : 'payday';
+    const parts = [], until = endOf(book.pay);
     if (line?.over) parts.push({says: `You already spent ${about(line.spent)}, so this is ${about(line.over)} over.`, name: 'Spent already', is: `${about(line.spent)}, ${about(line.over)} over`, over: true});
     else if (line?.left || before?.left) parts.push({says: `${line.spent > 0 ? `You ${line.repays ? 'paid' : 'spent'} ${about(line.spent)} of it. The other ` : ''}${whole(line.left)} is set aside until ${until}.`, name: 'Kept until ' + until, was: before && !before.over ? whole(before.left) : '', is: whole(line.left)});
     const say = ({free}) => free < 0 ? shortBy(free) + ' short' : whole(free) + ' to spend';

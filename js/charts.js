@@ -3,8 +3,7 @@
 
 import {html} from './html.js';
 import {about, rand, sum, whole} from './money.js';
-import {addDays, addMonths, day, daysBetween, monthLong, monthOf, shortDay, when} from './dates.js';
-import {dayIn} from './book.js';
+import {addDays, addMonths, day, dayIn, daysBetween, monthLong, monthOf, shortDay, when} from './dates.js';
 import {daysUntilPay, goingOff, inAndOut} from './engine.js';
 
 /**
@@ -151,9 +150,9 @@ export function growth(points, today, until) {
 export function seesaw(points) {
     const totals = points.map(point => point.total), up = Math.max(0, ...totals), range = up + Math.max(0, ...totals.map(total => -total)) || 1;
     const part = amount => (amount * 100 / range).toFixed(1) + '%';
-    return html`<figure class="stairs seesaw" role="img" aria-label="${points.map(({name, total}) => name + ' ' + about(total)).join(', ')}"><div class="bars">${points.map(({name, total, cash, saved, owed}) => html`
+    return html`<figure class="stairs seesaw" role="img" aria-label="${points.map(({name, total}) => name + ' ' + about(total)).join(', ')}"><div class="bars">${points.map(({name, says = name, total, cash, saved, owed}) => html`
         <span><b>${total < 0 && '-'}${short(Math.abs(total))}</b><span class="columns"><i class="${total < 0 ? 'under' : ''}" style="top:${part(up - Math.max(0, total))};height:${part(Math.abs(total))}"></i><u style="top:${part(up)}"></u></span>
-            <span>${name}</span>${more(name, rand(total), [['On your account', cash], ['Savings', saved], ['Credit card', -owed]])}</span>`)}</div></figure>`;
+            <span>${name}</span>${more(says, rand(total), [['On your account', cash], ['Savings', saved], ['Credit card', -owed]])}</span>`)}</div></figure>`;
 }
 
 const HIGH = 102; // how high the drawing below is, in its own units

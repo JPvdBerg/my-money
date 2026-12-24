@@ -75,7 +75,7 @@ test('from a payday on: earlier ones stay as they were, and so does one you alre
     assert.equal(app.line('Fuel').limit, R(1500));
     assert.equal(app.line('Fuel', NEXT).limit, R(1800));
     assert.equal(app.line('Fuel', LAST).limit, R(900));
-    assert.deepEqual(changesIn(app.on()).map(c => c.label), ['from 25 Jun', '25 Jul to 24 Aug']);
+    assert.deepEqual(changesIn(app.on()).map(c => c.label), ['from 25 Jun', '25 Jul to about 22 Aug']);
     app.do(book => undoFrom(book, 'budget', app.find('Fuel'), book.coming[0]));
     assert.equal(app.line('Fuel', NEXT).limit, R(1500));
 });
@@ -121,7 +121,7 @@ test('the next payday starts as a copy of now, with a raise and more savings', (
     app.do(book => saveBudget(book, {type: 'income', category: 'Bonus', kind: 'everyday', amount: R(500), only: true}, book.coming[0]));
     assert.equal(app.plan(0).left, R(5800 + 2000 - 500 + 500));
     assert.deepEqual(app.plan(0).incomes.map(i => [i.record.category, i.was, i.amount]), [['Salary', R(20000), R(22000)], ['Bonus', null, R(500)]]);
-    assert.equal(app.plan(1).left, app.plan(0).left - R(500) - R(100)); // no bonus, and one more day of groceries
+    assert.equal(app.plan(1).left, app.plan(0).left - R(500) + R(100)); // no bonus, and one day of groceries less: the 25th is a Sunday
     assert.deepEqual(today(), now); // planning never changes what you have today
     assert.equal(app.on().pots[0].monthly, R(1000));
     assert.equal(app.on(NEXT).pots[0].monthly, R(1500));
@@ -184,7 +184,7 @@ test('when you reach the goal: every payday counts for what you planned for it',
     saveOn(app, 1, {once: R(4500)});
     assert.deepEqual(ahead(app).steps.map(step => step.amount), [0, R(4500)]);
     assert.equal(reach(app), '2030-12-25', 'R4500 in July, and five times R1000');
-    assert.equal(reach(app, undefined, R(5000)), '2030-08-25');
+    assert.equal(reach(app, undefined, R(5000)), '2030-08-23');
     assert.equal(reach(app, undefined, 0), null);
     assert.equal(reach(app, undefined, 1), Infinity);
 });
@@ -227,7 +227,7 @@ test('if every payday is the same, a new amount is for all of them', () => {
     assert.deepEqual([app.on().pots[0].monthly, app.on(NEXT).pots[0].monthly], [R(1000), R(2000)]);
     const alone = start({...BROKE, paydays: ['2030-05-24']}); // no next payday known
     alone.do(book => saveSteady(book, book.pots[0], R(2000)));
-    assert.equal(alone.on().pots[0].monthly, R(2000));
+    assert.deepEqual([alone.on().pots[0].monthly, alone.on('2030-06-24').pots[0].monthly], [R(1000), R(2000)]);
     assert.equal(reach(alone), '2030-10-24');
 });
 
@@ -291,7 +291,7 @@ test('only for now, or another kind, next to one that was planned', () => {
     add(app, now, {kind: 'daily', amount: R(10)});
     assert.deepEqual(funs(app), [320, 2000, 2000]); // R10 a day for 32 days
     app.do(book => undoFrom(book, 'budget', book.budgets.find(b => b.begins === '2030-06-25'), next(book)));
-    assert.deepEqual(funs(app), [320, 300, 310]); // the plan is off, so it stays R10 a day
+    assert.deepEqual(funs(app), [320, 300, 290]); // the plan is off, so it stays R10 a day
 });
 
 test('the other way around, and two phones at once', () => {

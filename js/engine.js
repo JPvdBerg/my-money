@@ -1,12 +1,13 @@
 // The sums behind the pages. Nothing here touches the screen or the saved data: every
 // function takes the book (see book.js) and gives back an answer, which makes it easy to test.
 
-import {addDays, addMonths, daysBetween, monthOf, shortDay} from './dates.js';
+import {addDays, addMonths, dayIn, daysBetween, monthOf, shortDay} from './dates.js';
 import {perDay, roundRand, sum} from './money.js';
 import {same, SAVINGS, suggestKeyword, UNSORTED} from './rules.js';
-import {dayIn, daysIn, isIn, salaryIn} from './book.js';
+import {daysIn, isIn, salaryIn} from './book.js';
 import {askedIn, CARD, isPaidOff, isRepayment, keptForCard, paidBack} from './card.js';
 import {keptForSavings, openPots, paidFrom} from './savings.js';
+import {endOf, startOf, stretch} from './paydays.js';
 import {activeIn, budgetsFor, covers, incomesFor, isShared, kindOf, membersOf, nameOf, sameMembers, thisTime, usualOn} from './plan.js';
 
 export const DAYS_FOR_THE_BANK = 3;  // how long a payment can take to reach the statement
@@ -211,8 +212,6 @@ export function dailyPlan(book, line) {
 
 // ---------- Planning ahead ----------
 
-const PLAN_AHEAD = 4; // paydays
-
 /** All records of one type: 'budget', 'income' or 'saving', which is what you put away in each of your savings. */
 export const recordsOf = (book, type) => type === 'income' ? book.incomes : type === 'saving' ? openPots(book) : book.budgets;
 
@@ -223,12 +222,12 @@ export const recordsOf = (book, type) => type === 'income' ? book.incomes : type
  */
 export function timesOf(book, type, record) {
     if (record.only) return [];
-    const pays = [book.pay, ...book.coming.slice(0, PLAN_AHEAD - 1)].filter(pay => activeIn(recordsOf(book, type), pay).some(other => other.id === record.id)
+    const pays = [book.pay, ...book.coming].filter(pay => activeIn(recordsOf(book, type), pay).some(other => other.id === record.id)
         && (type !== 'income' || pay !== book.pay || !book.coming.length));
     if (!(record.fixed && record.dueDay)) return pays.map(pay => ({type, record, pay, due: null, key: pay.start, label: untilOf(book, pay)}));
     const open = billsIn(book, book.pay).filter(bill => bill.budget.id === record.id && !bill.paid).map(bill => ({pay: book.pay, due: bill.due}));
     const later = pays.filter(pay => pay !== book.pay).flatMap(pay => dueDates(record, pay.start, pay.end).map(due => ({pay, due})));
-    return [...open, ...later].slice(0, PLAN_AHEAD).map(time => ({type, record, ...time, key: monthOf(time.due), label: shortDay(time.due)}));
+    return [...open, ...later].map(time => ({type, record, ...time, key: monthOf(time.due), label: shortDay(time.due)}));
 }
 
 /** The one to show first: the first time that is not as usual, or else the next one. */
@@ -244,8 +243,7 @@ export function firstTime(book, type, record) {
 export const countsOn = (book, {record, pay, due}) => billsIn(book, pay).find(bill => bill.budget.id === record.id && bill.due === due)?.guess
     ?? thisTime(record, pay, due).usual;
 
-export const untilOf = (book, pay) => pay !== book.pay ? shortDay(pay.start) + ' to ' + shortDay(addDays(pay.end, -1))
-    : pay.known ? 'until ' + shortDay(pay.end) : 'until payday';
+export const untilOf = (book, pay) => pay !== book.pay ? stretch(pay) : 'until ' + endOf(pay);
 
 /** Everything that is not as usual now, or will change. One list to look after all of it. */
 export function changesIn(book) {
@@ -268,7 +266,7 @@ export function changesIn(book) {
                 // And it does not stop if another one goes on with it.
                 if (stops && activeIn(recordsOf(book, type), pay).some(other => other.begins === pay.start && covers(other, record.category))) continue;
                 if (starts || stops || record.later?.[pay.start] !== undefined) {
-                    list.push({type, record, pay, due: null, key: pay.start, scope: 'on', label: 'from ' + shortDay(pay.start), starts, stops, regrouped: Boolean(old) && !sameMembers(old, record),
+                    list.push({type, record, pay, due: null, key: pay.start, scope: 'on', label: 'from ' + startOf(pay), starts, stops, regrouped: Boolean(old) && !sameMembers(old, record),
                         amount: usualOn(record, pay.start), was: usualOn(record, addDays(pay.start, -1))});
                 }
             }

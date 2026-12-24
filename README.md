@@ -19,6 +19,9 @@ each, with a price, a description and a link to the shop, and tick off what you 
 and at every payday to come if you stick to your plan. A test does everything the plan says and checks
 that you then really have what it promised.
 
+Don't know yet when you are paid in six months? The app estimates it from the paydays you do know, and
+says so. Plan for it anyway: when you set the real day, your plan moves along.
+
 It runs in the browser, on your phone and your PC. Plain HTML, CSS and JavaScript: no framework,
 no build step, and no chart library.
 
@@ -85,6 +88,7 @@ saved. Everything else is worked out again each time, so it can't disagree with 
 | `js/money.js` | Amounts, in whole cents. Reading and writing them |
 | `js/dates.js` | Days and months, as text like `2026-06-12` |
 | `js/book.js` | Turns the saved documents into one "book": payments, paydays, budgets, savings |
+| `js/paydays.js` | When you are likely to be paid, for the months you did not fill in |
 | `js/plan.js` | Budgets, income and savings: as usual, just this time, or from a payday on |
 | `js/rules.js` | Which words put a payment in which category |
 | `js/engine.js` | What is left, bills, budgets, the daily plan, looking back |

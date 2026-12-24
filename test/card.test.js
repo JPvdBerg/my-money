@@ -162,7 +162,7 @@ test('time goes by: the interest is added with the statement, and FNB asks again
 test('your own bill for it is a budget too, and a plan that is too low still ends', () => {
     const {book} = start({budgets: [bill('Card', 4000, 27, {once: {'2030-07': R(1000)}})], rows: fromBank(1000, PAID, ['2030-05-27', 'CARDPAY', -4000])}, {...CARD, rate: 0});
     assert.equal(plannedOff(book, book.pay), 0); // this one is paid
-    assert.deepEqual(cardAhead(book).steps.map(step => [step.date, step.amount, step.owed]).slice(0, 3), [['2030-06-25', R(4000), R(8000)], ['2030-07-25', R(1000), R(7000)], ['2030-08-25', R(4000), R(3000)]]);
+    assert.deepEqual(cardAhead(book).steps.map(step => [step.date, step.amount, step.owed]).slice(0, 3), [['2030-06-25', R(4000), R(8000)], ['2030-07-25', R(1000), R(7000)], ['2030-08-23', R(4000), R(3000)]]);
     // Payday is before the statement here, and the minimum of it is due before the next one. Even then
     // it is the plan or the minimum, and never both.
     const low = cardAhead(start({budgets: [everyday('Card', 100)]}, STATED).book), high = cardAhead(start({}, STATED).book);
