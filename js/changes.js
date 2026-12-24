@@ -261,14 +261,15 @@ export function setLeftOut(book, category, leaveOut) {
 
 // ---------- Your savings ----------
 
-const isEmpty = value => value == null || value === false || (typeof value === 'object' && !Object.keys(value).length);
+const isEmpty = value => value == null || value === false || value === '' || (typeof value === 'object' && !Object.keys(value).length);
+
+const filled = record => Object.fromEntries(Object.entries(record).filter(([, value]) => !isEmpty(value)));
 
 /** What is saved of one of your savings. What is as usual is left out, and the rest is worked out, see savings.js. */
 function potRecord({name, target, before, from, began, amount, once, later, skipped, starts, order, keep, by, asked, closed, since, kind, notice, until, rates, putIn, spends = []}) {
-    const all = {name, target, before, from, began: began === from ? null : began, monthly: amount, once, later, skipped, starts, order, keep, by, asked, closed, since,
+    return filled({name, target, before, from, began: began === from ? null : began, monthly: amount, once, later, skipped, starts, order, keep, by, asked, closed, since,
         kind: kind === 'normal' ? null : kind, notice, until, rates, putIn,
-        spends: spends.map(({id, text, amount, date, asked}) => ({id, text, amount, date, ...(asked && {asked})}))};
-    return Object.fromEntries(Object.entries(all).filter(([, value]) => !isEmpty(value)));
+        spends: spends.map(({id, text, amount, note, url, group, date, asked}) => filled({id, text, amount, note, url, group, date, asked}))});
 }
 const savePlan = (book, pot) => saveRecord(book, 'saving', pot);
 
@@ -303,11 +304,17 @@ export const emptyPot = (book, pot) => savePlan(book, {...pot, closed: book.toda
 /** Only for savings without any payment. */
 export const removePot = ({id}) => [{doc: 'settings', id: savedAs(id), value: null}];
 
-/** Something you will buy from these savings: a new one, or a change of the one with this id. */
-export function saveSpend(book, pot, {id, text, amount, date}) {
-    const old = pot.spends.find(item => item.id === id);
-    const item = {...old, id: old?.id ?? newId('s'), text, amount, date, asked: old?.date === date ? old.asked : null};
-    return savePlan(book, {...pot, spends: [...pot.spends.filter(other => other !== old), item]});
+/**
+ * Something you will buy from these savings: a new one, or a change of the one with this id. It
+ * keeps its place on the list.
+ * @param filledIn {text, amount} and, only if you know it, note: more about it, url: the page of
+ *        the shop, group: what it belongs with, and date: the day you will buy it
+ */
+export function saveSpend(book, pot, {id, text, amount, note, url, group, date}) {
+    const old = pot.spends.find(item => item.id === id), others = pot.spends.filter(item => item !== old);
+    const item = {id: old?.id ?? newId('s'), text, amount, note, url, date, asked: old && old.date === date ? old.asked : null,
+        group: others.find(other => other.group && same(other.group, group))?.group ?? group}; // spelled the way you did before
+    return savePlan(book, {...pot, spends: old ? pot.spends.map(other => other === old ? item : other) : [...others, item]});
 }
 export const removeSpend = (book, pot, id) => savePlan(book, {...pot, spends: pot.spends.filter(item => item.id !== id)});
 

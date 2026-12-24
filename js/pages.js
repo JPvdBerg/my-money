@@ -51,7 +51,7 @@ export function link(page, params = {}) {
  */
 export const toCategory = (name, pay, show) => name === UNSORTED ? '#/sort' : link('category', {name, pay: pay?.start, show});
 
-const plural = (count, word) => count + ' ' + word + (count === 1 ? '' : 's');
+export const plural = (count, word) => count + ' ' + word + (count === 1 ? '' : 's');
 const upTo = pay => shortDay(addDays(pay.end, -1));
 const stretch = pay => shortDay(pay.start) + ' to ' + upTo(pay);
 const findPay = (book, start) => book.pays.find(pay => pay.start === start) ?? book.pay;

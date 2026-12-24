@@ -12,7 +12,8 @@
 //
 // A pot is money to keep, or money to spend. What you keep stays. What you want to spend is gone on
 // the day you said, and every purchase you plan goes off on its own day. So the app can say what
-// you will really have on any day, and not only what you will have put away.
+// you will really have on any day, and not only what you will have put away. A purchase without a
+// day is only on your list: nobody knows when it goes off, so the app says that it did not.
 //
 // Interest goes the way South African banks do it: counted every day over what is in the pot, and
 // added once a month. The rate is the nominal one, because that is what a bank counts with. If you
@@ -49,7 +50,8 @@ export const changeIn = (pot, row) => (isSavings(row) && row.pot === pot.id ? -r
 export const paidFrom = row => isSavings(row) ? null : row.outOf ?? (row.account && row.account !== CARD ? row.account : null);
 
 const isInterest = row => row.amount > 0 && same(row.category, INTEREST);
-const byDate = (a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0;
+/** The soonest first. What has no day yet comes after that, in the order you added it. */
+const byDate = ({date: a = '9999'}, {date: b = '9999'}) => a < b ? -1 : a > b ? 1 : 0;
 
 // ---------- Interest ----------
 
@@ -228,7 +230,7 @@ function* calendar(book, now, {pots = openPots(book), until = '9999', then = nul
         return {
             pot, counter: new Counter(pot, pot.saved, today, pot.grown), used: pot.spent,
             putOn: pay => every ?? steps.find(step => step.pay === pay)?.amount ?? then ?? usually,
-            todo: [...pot.spends.filter(item => !item.bought).map(item => ({kind: 'buy', date: notBefore(item.date), item})),
+            todo: [...pot.spends.filter(item => item.date && !item.bought).map(item => ({kind: 'buy', date: notBefore(item.date), item})),
                 ...(pot.by && !pot.keep ? [{kind: 'spend', date: notBefore(pot.by), item: null}] : [])],
         };
     });
@@ -301,6 +303,13 @@ export function savingsLine(book, now, until, pots = openPots(book)) {
     return points;
 }
 
+/** The first day that there is this much in a pot. Null if your plan never gets there. */
+export function enoughOn(book, now, pot, amount) {
+    if (pot.saved >= amount) return book.today;
+    for (const {date, left} of calendar(book, now, {pots: [pot]})) if (left >= amount) return date;
+    return null;
+}
+
 /** What a pot can't pay for: the first planned purchase, or the last day, that comes too early. Or null. */
 export function firstShort(book, now, pot) {
     const last = [pot.by, ...pot.spends.map(item => item.date)].filter(Boolean).sort().at(-1);
@@ -330,6 +339,20 @@ export function neededFor(book, now, pot) {
     return high * 100;
 }
 
+// ---------- What you will buy ----------
+
+/** What you put together on your list, such as everything for the garden. Only the names. */
+export const groupsOf = pot => [...new Set(pot.spends.map(item => item.group).filter(Boolean))];
+
+/** What you did not buy yet, what that costs, and what it leaves of your goal. That is null if there is no goal to spend. */
+export function stillToBuy(pot) {
+    const items = pot.spends.filter(item => !item.bought), cost = sum(items, item => item.amount);
+    return {items, cost, leaves: pot.target > 0 && !pot.keep ? pot.target - pot.spent - cost : null};
+}
+
+/** What is on your lists without a day. If a pot has a last day, then it goes off on that one, with the rest. */
+export const withoutDay = pots => pots.filter(pot => !pot.by || pot.keep).flatMap(pot => pot.spends.filter(item => !item.date && !item.bought));
+
 // ---------- The rules of your bank, and of SARS ----------
 
 /** With a notice account you say it this long before you need the money. Null for the others. */
@@ -338,8 +361,8 @@ export const askBy = (pot, date) => pot.kind === 'notice' && pot.notice ? addDay
 /** Money in a fixed account that you want before it is free. */
 export const isTooEarly = (pot, date) => pot.kind === 'fixed' && Boolean(pot.until) && date < pot.until;
 
-/** What you will take out of a pot, soonest first: every planned purchase, and the rest on the last day. */
-export const takenOut = pot => [...pot.spends.filter(item => !item.bought), ...(pot.by && !pot.keep ? [{id: 'rest', text: pot.name, amount: null, date: pot.by, asked: pot.asked}] : [])].sort(byDate);
+/** What you will take out of a pot, soonest first: every planned purchase with a day, and the rest on the last day. */
+export const takenOut = pot => [...pot.spends.filter(item => item.date && !item.bought), ...(pot.by && !pot.keep ? [{id: 'rest', text: pot.name, amount: null, date: pot.by, asked: pot.asked}] : [])].sort(byDate);
 
 /** Notice you have to give within some days, or should have given. The soonest first. */
 export const noticesDue = (book, days) => openPots(book).flatMap(pot => takenOut(pot).filter(item => !item.asked && item.date > book.today)

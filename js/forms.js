@@ -7,6 +7,7 @@ import {addDays, day, isRealDate, shortDay} from './dates.js';
 import {rand, readAmount, whole} from './money.js';
 import {containsKeyword, normalise, same, SAVINGS, UNSORTED} from './rules.js';
 import {BANK, earliestEntry} from './drawers.js';
+import {webPage} from './html.js';
 import {afterEntry} from './voice.js';
 import {isIn, makeBook} from './book.js';
 import {countsOn, forecast, recordsOf, timesOf} from './engine.js';
@@ -196,13 +197,16 @@ export const FORMS = {
         return {id: place === savedAs(FIRST) ? FIRST : place, changes, message: id ? `${name} is saved.` : `${name} is one of your savings now.`};
     },
 
-    /** Something you are going to buy from your savings. */
+    /** Something you are going to buy from your savings. Only its name and price have to be there. */
     spend({book}, form) {
-        const pot = findPot(book, form.get('pot')), amount = readAmount(form.get('amount')), text = form.get('text').trim(), date = form.get('date');
+        const [text, note, group, link, date] = ['text', 'note', 'group', 'url', 'date'].map(name => form.get(name)?.trim() || undefined);
+        const pot = findPot(book, form.get('pot')), amount = readAmount(form.get('amount')), page = link && webPage(link);
         if (!text || !amount) return mistake('Say what it is and what it costs, such as 1200.');
-        if (!isRealDate(date) || date <= addDays(book.today, -1)) return mistake('Choose a day that still has to come.');
-        if (pot.by && !pot.keep && date > pot.by) return mistake(`You want to have spent ${pot.name} by ${shortDay(pot.by)}. Choose a day before that.`);
-        return {changes: change.saveSpend(book, pot, {id: form.get('id'), text, amount, date}), message: `${text}: ${whole(amount)} from ${pot.name} on ${shortDay(date)}.`};
+        if (link && !page) return mistake('That is not a link. Copy it from the top of your browser, such as https://shop.co.za/bell.');
+        if (date && !(isRealDate(date) && date >= book.today)) return mistake('Choose a day that still has to come.');
+        if (date && pot.by && !pot.keep && date > pot.by) return mistake(`You want to have spent ${pot.name} by ${shortDay(pot.by)}. Choose a day before that.`);
+        return {changes: change.saveSpend(book, pot, {id: form.get('id'), text, amount, note, url: page?.href, group, date}),
+            message: `${text}: ${whole(amount)} from ${pot.name}${date ? ' on ' + shortDay(date) : ''}.`};
     },
 
     card({book}, form) {

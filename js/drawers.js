@@ -125,7 +125,7 @@ export function entry({book, now}, data) {
                 ${radio('source', '', 'Something else', old && kind === 'in' && old.category === UNSORTED)}`), 'only-in')}
             <div class="block fields only-move" ${noFrom && noTo && html`hidden`}>${choose('From', accounts('from', from, way.from), {off: noFrom})}
                 ${choose('To', accounts('to', to, way.to), {off: noTo})}</div>
-            ${fields(html`${others && html`${choose('Paid with', accounts('account', [...bank, ...card, ...savings], old?.account ?? (kind === 'out' && data.from ? data.from : BANK)), {kind: 'only-out', off: hasFrom})}
+            ${fields(html`${others && html`${choose('Paid with', accounts('account', [...bank, ...card, ...savings], old?.account ?? (kind === 'out' && data.from ? data.from : BANK)), {kind: 'only-out', off: hasFrom && !plan})}
                     ${choose('Into', accounts('into', [...bank, ...savings, ...card], old?.account ?? data.into ?? BANK), {kind: 'only-in not-payday', off: !old && Boolean(data.into)})}`}
                 <fieldset><legend>When</legend><div class="chips when">
                 ${radio('when', book.today, 'Today', date === book.today)}

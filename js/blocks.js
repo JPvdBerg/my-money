@@ -4,6 +4,7 @@
 //   heading, strip      the bar on top: where you are, and the button that belongs to it
 //   top, block          a white box. The first has the number, the others have a title and rows
 //   goRow, openRow      a whole row you can tap. The arrow says there is more behind it
+//   outRow              the same, for a page that is not of this app
 //   foldRow, fold       a row, or the rest of a list, that opens right where it is
 //   field               something to fill in: its name, what you have to know about it, the box
 //   choose, switcher    something to choose: chips, or two or three side by side
@@ -59,6 +60,9 @@ export const inRow = (name, note, amount) => html`<span class="line-main"><span 
 /** A row that takes you to another page. The arrow comes from style.css. */
 export const goRow = (href, name, note = '', amount = '', before = '') => html`<a class="line" href="${href}">${before}${inRow(name, note, amount)}</a>`;
 
+/** A row that opens a page of somebody else, next to this app. They don't get to know where you came from. */
+export const outRow = (url, name, note = '') => html`<a class="line" href="${url}" target="_blank" rel="noopener noreferrer">${inRow(name, note, '')}</a>`;
+
 /** A row that opens a drawer. */
 export const openRow = (open, name, note = '', amount = '', before = '') => html`<button type="button" class="line go" ${open}>${before}${inRow(name, note, amount)}</button>`;
 
@@ -75,8 +79,8 @@ export const foldRow = (name, amount, content, before = '', kind = '', note = ''
 export const rest = (text, rows) => html`<details class="rest"><summary><span class="closed">${text}</span><span class="opened">Show less</span></summary>${rows}</details>`;
 
 /** Shows the first few, and the rest after a tap. One more is not worth a button. */
-export const fold = (items, count = FIRST) => items.length <= count + 1 ? items
-    : html`${items.slice(0, count)}${rest(`Show ${items.length - count} more`, items.slice(count))}`;
+export const fold = (items, count = FIRST, more = 'more') => items.length <= count + 1 ? items
+    : html`${items.slice(0, count)}${rest(`Show ${items.length - count} ${more}`, items.slice(count))}`;
 
 /** An amount with a word that says what it is, or only the word. */
 export const small = text => html`<small>${text}</small>`;

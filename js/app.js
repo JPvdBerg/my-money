@@ -379,7 +379,7 @@ function live(form, changed) {
     }
     if (form.dataset.form === 'spend') {
         const result = FORMS.spend(context, new FormData(form));
-        showEffect(form, result.mistake ? {} : effectOfSpend(context, result.changes, boxes.pot.value, boxes.date.value));
+        showEffect(form, result.mistake ? {} : effectOfSpend(context, result.changes, boxes.pot.value, {date: boxes.date.value, amount: readAmount(boxes.amount.value)}));
     }
     if (form.dataset.form === 'what-if' && changed) {
         document.getElementById('finish').innerHTML = finish(context, findPot(context.book, boxes.pot.value), Number(boxes.monthly.value) * 100);

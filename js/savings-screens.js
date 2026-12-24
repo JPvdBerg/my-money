@@ -4,16 +4,16 @@
 //   Savings   What do I have, and what will it become?   ->  one of them, what you have on any day
 //   One       Will it be there in time?                  ->  what you will buy, its interest, its payments
 
-import {html, icon, ICONS} from './html.js';
-import {actions, add, amountInput, block, buttons, choose, dateInput, edit, field, fields, fold, foldRow, goRow, heading, headline, hidden, lead, notice, openRow, pill, plainRow, press, radio, rest, save, small, strip, sums, switcher, textInput, title, top, withWord} from './blocks.js';
+import {html, icon, ICONS, webPage} from './html.js';
+import {actions, add, amountInput, block, buttons, choose, dateInput, edit, field, fields, fold, foldRow, goRow, heading, headline, hidden, lead, notice, openRow, outRow, pill, plainRow, press, radio, rest, save, small, strip, sums, switcher, textInput, title, top, withWord} from './blocks.js';
 import {about, floorRand, forInput, payment, rand, shortBy, sum, whole} from './money.js';
 import {addDays, addMonths, day, daysBetween, monthLong, monthOf, shortDay} from './dates.js';
 import {dayIn} from './book.js';
 import {savedIn, usualSpending} from './engine.js';
 import {SAVINGS} from './rules.js';
 import {growth} from './charts.js';
-import {askBy, changeIn, findPot, firstShort, goalDate, goalProgress, INTEREST, isTooEarly, neededFor, noticesDue, openPots, paymentsOf, rateOn, savedOn, savingAhead, savingsLine, savingsTotal, takenOut, taxedInterest, taxFreeYears, UNTAXED} from './savings.js';
-import {dayOrMonth, link, paymentLine, toCategory} from './pages.js';
+import {askBy, changeIn, findPot, firstShort, goalDate, goalProgress, groupsOf, INTEREST, isTooEarly, neededFor, noticesDue, openPots, paymentsOf, rateOn, savedOn, savingAhead, savingsLine, savingsTotal, stillToBuy, takenOut, taxedInterest, taxFreeYears, UNTAXED, withoutDay} from './savings.js';
+import {dayOrMonth, link, paymentLine, plural, toCategory} from './pages.js';
 
 const HORIZONS = [[6, 'In 6 months'], [12, 'In a year'], [24, 'In 2 years'], [60, 'In 5 years'], [120, 'In 10 years']];
 const KINDS = {normal: 'Normal', notice: 'Notice', fixed: 'Fixed', 'tax-free': 'Tax-free'};
@@ -80,7 +80,7 @@ function whatYouWillHave({book, now}, pots, id = null) {
     const to = date => html`data-open="prospect" ${date && html`data-date="${date}"`} ${id && html`data-id="${id}"`}`;
     return block(html`${growth(savingsLine(book, now, year, pots), today, year)}
         ${HORIZONS.slice(0, 3).map(([months, name]) => { const date = inMonths(today, months); return openRow(to(date), name, '', whole(savedOn(book, now, date, pots).left)); })}
-        ${openRow(to(''), 'On another day')}`, 'What you will have', '', 'If you put away and spend what you plan now.');
+        ${openRow(to(''), 'On another day')}`, 'What you will have', '', 'If you put away and spend what you plan now.' + (withoutDay(pots).length ? ' What you will buy comes off once it has a day.' : ''));
 }
 
 // ---------- One of them ----------
@@ -96,7 +96,7 @@ export function pot(c) {
             ${target > 0 && !closed && goalBar(reached, target, id)}
             ${buttons(closed ? press('reopen-pot', 'Open it again', html`data-id="${id}"`) : html`<button type="button" data-open="entry" data-kind="move" data-to="${id}">Add money</button>
                 ${saved > 0 && html`<button type="button" class="quiet" data-open="entry" data-kind="out" data-from="${id}">Take money out</button>`}`)}`)}
-        ${!closed && html`${toKnow(book, now, pot)}${planOf(book, now, pot)}${toBuy(book, now, pot)}${whatYouWillHave(c, [pot], id)}`}
+        ${!closed && html`${toKnow(book, now, pot)}${keep ? [planOf(book, now, pot), toBuy(book, now, pot)] : [toBuy(book, now, pot), planOf(book, now, pot)]}${whatYouWillHave(c, [pot], id)}`}
         ${paymentsList(c, pot)}`;
 }
 
@@ -133,20 +133,31 @@ function planOf(book, now, pot) {
 /** "32 days notice, " */
 const accountOf = (book, {kind, notice: days, until}) => kind === 'notice' ? `${days} days notice, ` : kind === 'fixed' ? `Fixed until ${dayOrMonth(book, until)}, ` : kind === 'tax-free' ? 'Tax-free, ' : '';
 
-/** What you will buy from it. The circle is to say that you did, the rest of the row changes it. */
+/** What you will buy from it, and what that leaves of your goal. Things that belong together are behind one row. */
 function toBuy(book, now, pot) {
-    const {today} = book, short = firstShort(book, now, pot);
-    const line = item => {
-        const {id, text, bought, date, asked} = item, ask = !bought && askBy(pot, date);
-        const note = bought ? 'Bought on ' + shortDay(bought.date) : [date < today ? 'Was for ' + shortDay(date) : dayOrMonth(book, date), ask && (asked ? 'notice given' : 'give notice by ' + shortDay(ask))].filter(Boolean).join(' \u00b7 ');
-        return html`<div class="line bill ${bought ? 'done' : ''}">
-            <button type="button" class="tick-box" ${bought ? html`disabled` : html`data-open="entry" data-kind="out" data-from="${pot.id}" data-plan="${id}"`} aria-label="${text}: ${bought ? 'bought' : 'I bought this'}">${icon(ICONS.tick)}</button>
-            ${openRow(bought ? html`data-open="${bought.typed ? 'entry' : 'payment'}" data-id="${bought.id}"` : html`data-open="spend" data-pot="${pot.id}" data-id="${id}"`, text,
-                short?.item?.id === id ? html`${note} \u00b7 <span class="over">${shortBy(short.short)} short</span>` : note, about(bought ? -bought.amount : item.amount))}</div>`;
-    };
-    const [open, done] = [pot.spends.filter(item => !item.bought), pot.spends.filter(item => item.bought)].map(items => items.map(line));
-    return block(html`${open}${done.length > 0 && (open.length ? rest(`Show ${done.length} bought`, done) : done)}`, 'What you will buy', add(html`data-open="spend" data-pot="${pot.id}"`, 'something you will buy'),
-        !pot.spends.length && 'Plan what comes off it. Then you see what is really left.');
+    const {items: open, cost, leaves} = stillToBuy(pot), short = firstShort(book, now, pot), line = item => toBuyLine(book, pot, item, short);
+    const groups = groupsOf(pot).map(name => {
+        const all = pot.spends.filter(item => item.group === name), left = all.filter(item => !item.bought), done = all.filter(item => item.bought);
+        const count = left.length && done.length ? `${done.length} of ${all.length} bought` : plural(all.length, 'thing');
+        return foldRow(name, left.length ? about(sum(left, item => item.amount)) : small('All bought'), [...left, ...done].map(line), '', '',
+            short?.item?.group === name ? html`${count} \u00b7 <span class="over">${shortBy(short.short)} short</span>` : count);
+    });
+    const [loose, done] = [open, pot.spends.filter(item => item.bought)].map(items => items.filter(item => !item.group).map(line));
+    const fits = leaves !== null && (leaves < 0 ? html`<span class="over">That is ${shortBy(leaves)} more than your goal.</span>` : `That leaves ${whole(leaves)} of your goal.`);
+    return block(html`${groups}${fold(loose, 5, 'more to buy')}${done.length > 0 && (open.length || groups.length ? rest(`Show ${done.length} bought`, done) : done)}`,
+        'What you will buy', add(html`data-open="spend" data-pot="${pot.id}"`, 'something you will buy'),
+        !pot.spends.length ? 'Make a list of it, with what it costs.' : (open.length > 1 || leaves < 0) && html`${plural(open.length, 'thing')} for ${about(cost)}. ${fits}`);
+}
+
+/** One of them. The circle is to say that you bought it, the rest of the row opens it. */
+function toBuyLine(book, pot, item, short) {
+    const {today} = book, {id, text, note, bought, date, asked} = item, ask = !bought && date && askBy(pot, date);
+    const when = bought ? 'Bought on ' + shortDay(bought.date) : date && (date < today ? 'Was for ' + shortDay(date) : dayOrMonth(book, date));
+    const says = [note, when, ask && (asked ? 'notice given' : 'give notice by ' + shortDay(ask))].filter(Boolean).join(' \u00b7 ');
+    return html`<div class="line bill ${bought ? 'done' : ''}">
+        <button type="button" class="tick-box" ${bought ? html`disabled` : html`data-open="entry" data-kind="out" data-from="${pot.id}" data-plan="${id}"`} aria-label="${text}: ${bought ? 'bought' : 'I bought this'}">${icon(ICONS.tick)}</button>
+        ${openRow(bought ? html`data-open="${bought.typed ? 'entry' : 'payment'}" data-id="${bought.id}"` : html`data-open="spend" data-pot="${pot.id}" data-id="${id}"`, text,
+            short?.item?.id === id ? html`${says} \u00b7 <span class="over">${shortBy(short.short)} short</span>` : says, about(bought ? -bought.amount : item.amount))}</div>`;
 }
 
 /** Everything that went in or out, also the interest that the app worked out itself. */
@@ -192,13 +203,20 @@ function closeSheet({book}, {id}) {
                 : press('close-pot', 'Close it', html`data-id="${id}"`, '')}`)}`;
 }
 
-/** Something you are going to buy from it. */
+/** Something you are going to buy from it. Its name and price are enough, the rest can come later. */
 function spendSheet({book}, {pot: potId, id}) {
-    const pot = findPot(book, potId), item = pot.spends.find(one => one.id === id), {today} = book, ask = item && askBy(pot, item.date);
-    return html`${title(item ? item.text : 'What will you buy?', 'from ' + pot.name)}<form class="form" data-form="spend">${hidden({pot: potId, id})}
+    const pot = findPot(book, potId), item = pot.spends.find(one => one.id === id), {today} = book, ask = item?.date && askBy(pot, item.date);
+    const shop = item?.url && webPage(item.url);
+    return html`${title(item ? item.text : 'What will you buy?', 'from ' + pot.name)}
+        ${shop && block(outRow(shop.href, 'See it in the shop', shop.hostname.replace(/^www\./, '')))}
+        <form class="form" data-form="spend">${hidden({pot: potId, id})}
         ${fields(html`${field('What is it?', textInput('text', item?.text ?? '', html`maxlength="60" placeholder="like Couch" required`))}
             ${field('What does it cost? (R)', amountInput('amount', forInput(item?.amount), 'required'))}
-            ${field('When?', dateInput('date', item?.date ?? (pot.by && !pot.keep ? pot.by : ''), html`min="${today}" required`))}`)}
+            ${field('Description', textInput('note', item?.note ?? '', html`maxlength="140" placeholder="like Green, 2 metres wide"`))}`)}
+        ${fields(html`${field('Link', textInput('url', item?.url ?? '', html`inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://"`), 'The page of the shop, to find it again.')}
+            ${field('Group', textInput('group', item?.group ?? '', html`list="groups" maxlength="40" placeholder="like Garden"`), 'Things in the same group stay together.')}
+            <datalist id="groups">${groupsOf(pot).map(name => html`<option value="${name}"></option>`)}</datalist>
+            ${field('When?', dateInput('date', item ? item.date : pot.keep ? '' : pot.by, html`min="${today}"`), 'With a day it comes off what you will have.')}`, '', 'Only if you want')}
         ${ask && !item.asked && notice(`${pot.name} needs ${pot.notice} days of notice, so tell your bank by ${day(ask, today)}.`, ask < today, pill(html`data-do="gave-notice" data-pot="${potId}" data-id="${id}"`, 'I did'))}
         ${actions(html`${item && press('remove-spend', 'Delete', html`data-pot="${potId}" data-id="${id}"`, 'danger')}${save()}`)}</form>`;
 }
@@ -217,12 +235,13 @@ function prospectSheet(c, {id, date = ''}) {
 export function prospect({book, now}, id, date) {
     const pots = id ? [findPot(book, id)] : openPots(book), {today} = book;
     if (!(date > today)) return notice('Choose a day that still has to come.');
-    const {pots: each, put, interest, spent, short, left} = savedOn(book, now, date, pots), taxed = !id && taxedInterest(book, now, date);
+    const {pots: each, put, interest, spent, short, left} = savedOn(book, now, date, pots), taxed = !id && taxedInterest(book, now, date), undated = withoutDay(pots);
     const row = (name, amount) => amount !== 0 && plainRow(name, rand(amount));
     return html`${top(html`${headline(whole(left), 'saved', 'yours')}${lead(day(date, today))}${growth(savingsLine(book, now, date, pots), today, date)}`)}
         ${sums(html`${plainRow('In it now', rand(sum(pots, pot => pot.saved)))}${row('You put away', put)}${row('Interest', interest)}${row('You spend', -spent)}${plainRow('Together', rand(left), 'sum')}`)}
         ${each.length > 1 && block(each.map(one => openRow(html`data-open="prospect" data-id="${one.pot.id}" data-date="${date}"`, one.pot.name, '', whole(one.left))), 'In each')}
         ${short > 0 && notice(`Before that day you are ${shortBy(short)} short for what you plan to buy.`, true)}
+        ${undated.length > 0 && notice(`${plural(undated.length, 'thing')} you will buy did not come off, because there is no day yet: ${about(sum(undated, item => item.amount))}.`)}
         ${taxed && notice(`In the tax year from ${shortDay(taxed.year)} ${taxed.year.slice(0, 4)} you earn more than ${whole(UNTAXED)} interest. Above that you pay tax, and that is not taken off here.`)}
         ${interest > 0 && notice('With the interest rates of today. Your bank can change those.')}`;
 }

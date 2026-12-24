@@ -175,10 +175,10 @@ test('what you plan to buy goes off your savings, and off all of them together',
     const fill = values => FORMS.spend(context(one), form({pot: 'saving', text: 'Couch', amount: '2500', date: '2030-08-01', ...values}));
     assert.ok(fill({amount: ''}).mistake && fill({date: '2030-06-01'}).mistake);
     const {changes} = fill({}), {docs, book} = one.look(), year = '2031-06-03', was = savedOn(book, forecast(book), year).left;
-    assert.match(effectOfSpend({docs, book}, changes, 'saving', '2030-08-01').text, /Then R3,500 is left in Home\. In a year you have R[\d,]+ in all\./);
+    assert.match(effectOfSpend({docs, book}, changes, 'saving', {date: '2030-08-01', amount: R(2500)}).text, /Then R3,500 is left in Home\. In a year you have R[\d,]+ in all\./);
     const after = makeBook(applied(docs, changes), book.today);
     assert.equal(savedOn(after, forecast(after), year).left, was - R(2500));
-    assert.match(effectOfSpend({docs, book}, fill({amount: '9000'}).changes, 'saving', '2030-08-01').text, /On 1 Aug you are R3,000 short/);
+    assert.match(effectOfSpend({docs, book}, fill({amount: '9000'}).changes, 'saving', {date: '2030-08-01', amount: R(9000)}).text, /On 1 Aug you are R3,000 short/);
     // Buying it ticks it off, whatever it cost in the end.
     one.do(() => changes);
     const {id} = findPot(one.on(), 'saving').spends[0];
@@ -186,6 +186,38 @@ test('what you plan to buy goes off your savings, and off all of them together',
     one.do(book => readEntry(book, form({kind: 'out', account: 'saving', plan: id, text: 'Couch', amount: '2400', category: 'Sport'})).changes);
     assert.equal(findPot(one.on(), 'saving').spends[0].bought.amount, -R(2400));
     assert.match(String(pot(context(one, {id: 'saving'}))), /Bought on 3 Jun/);
+});
+
+test('something for your list needs a name and a price, and the rest only if you want', () => {
+    const one = app({goal: {name: 'Bicycle', target: R(10000), monthly: R(1000), before: R(500), from: '2030-05-01'}});
+    const fill = (values, id = '') => FORMS.spend(context(one), form({pot: 'saving', id, text: 'Bell', amount: '120', note: '', url: '', group: '', date: '', ...values}));
+    const list = () => one.look().docs.settings.goal.spends.map(({id, ...item}) => item), first = () => findPot(one.on(), 'saving').spends[0].id;
+    const page = () => String(pot(context(one, {id: 'saving'}))), panel = id => String(DRAWERS.spend(context(one), {pot: 'saving', id}));
+    one.do(() => fill({}).changes);
+    assert.deepEqual(list(), [{text: 'Bell', amount: R(120)}]);
+    one.do(() => fill({note: ' Brass, 5 cm ', url: 'www.bikes.example/bell?size=5&colour=brass', group: 'Extras'}, first()).changes);
+    assert.deepEqual(list(), [{text: 'Bell', amount: R(120), note: 'Brass, 5 cm', url: 'https://www.bikes.example/bell?size=5&colour=brass', group: 'Extras'}]);
+    assert.match(page(), /Extras[^]*1 thing[^]*Bell[^]*Brass, 5 cm[^]*R120/);
+    assert.match(panel(first()), /<a class="line" href="https:\/\/www\.bikes\.example\/bell\?size=5&amp;colour=brass" target="_blank" rel="noopener noreferrer">[^]*See it in the shop[^]*>bikes\.example</);
+    one.do(() => fill({}, first()).changes);
+    assert.deepEqual(list(), [{text: 'Bell', amount: R(120)}], 'an empty box takes it away again');
+    // However you pay for it, it is bought. Only what you pay from these savings comes off them.
+    for (const [account, left] of [['bank', 500], ['card', 500], ['saving', 390]]) {
+        const id = first(), sheet = String(DRAWERS.entry(context(one), {kind: 'out', from: 'saving', plan: id}));
+        assert.match(sheet, new RegExp(`<fieldset class="only-out" >(?:(?!</fieldset>)[^])*name="account" value="${account}"`), 'you can choose ' + account);
+        const undo = one.do(book => readEntry(book, form({kind: 'out', account, plan: id, text: 'Bell', amount: '110', category: 'Sport'})).changes), {saved, spends} = findPot(one.on(), 'saving');
+        assert.deepEqual([saved, spends[0].bought?.amount], [R(left), -R(110)], account);
+        undo();
+    }
+    // What is not the address of a page is never saved, and never drawn if it came in with a backup.
+    for (const url of ['javascript:alert(1)', 'data:text/html,hello', 'file:///C:/bell.txt', 'a nice bell', 'bell']) assert.match(fill({url}).mistake, /not a link/, url);
+    one.do(() => [{doc: 'settings', id: 'goal', value: {...one.look().docs.settings.goal, spends: [{id: 's9', text: 'Bell', amount: R(120), url: 'javascript:alert(1)'}]}}]);
+    assert.doesNotMatch(panel('s9'), /<a /);
+    // Before you save it you see when there is enough, and whether all of it still fits in your goal.
+    const says = (amount, values = {}) => { const {docs, book} = one.look(); return effectOfSpend({docs, book}, fill({amount: String(amount), ...values}).changes, 'saving', {date: '', amount: R(amount)}).text; };
+    assert.equal(says(400), 'There is enough for just this: Now. Your list is R520 then.');
+    assert.equal(says(2400), 'There is enough for just this: June 2030. Your list is R2,520 then.'); // R500, R1,000 before payday and R1,000 on it
+    assert.equal(says(10000), 'There is enough for just this: February 2031. Your list is R10,120 then. That is R120 more than your goal.');
 });
 
 test('spending from a budget you left out has no budget', () => {
@@ -214,7 +246,8 @@ test('nothing is saved without a value, because the database refuses all of it t
         pots: {potOld: {name: 'By hand', before: R(500), from: '2030-05-01', order: 1, spends: [{id: 's1', text: 'Bell', amount: R(20), date: '2030-07-01'}]}}}), c = context(one), tried = [];
     for (const {id, name} of c.book.pots) for (const kind of ['normal', 'notice', 'fixed', 'tax-free']) for (const keep of ['yes', 'no'])
         tried.push(FORMS.pot(c, form({id, name, saved: '700', keep, target: '', by: '', kind, notice: '32', until: '2031-01-01', rate: '', always: 'no', putIn: ''})));
-    for (const id of ['s1', '']) tried.push(FORMS.spend(c, form({pot: 'potOld', id, text: 'Bell', amount: '30', date: '2030-07-01'})));
+    for (const id of ['s1', '']) for (const more of [{date: '2030-07-01'}, {}, {note: '', url: '', group: '', date: ''}, {note: 'Brass', url: 'bikes.example/bell', group: 'Extras'}])
+        tried.push(FORMS.spend(c, form({pot: 'potOld', id, text: 'Bell', amount: '30', ...more})));
     for (const more of [{kind: 'out', account: 'potOld'}, {kind: 'out', account: 'card'}, {kind: 'move', from: 'potOld', to: 'card'}, {kind: 'move', from: 'bank', to: 'saving'}, {kind: 'in', source: 'Interest', into: 'potOld'}])
         tried.push(FORMS.entry(c, form({date: TODAY, amount: '5', category: 'Fuel', ...more})));
     for (const [name, data] of [['gave-notice', {pot: 'potOld', id: 's1'}], ['gave-notice', {pot: 'potOld', id: 'rest'}], ['remove-spend', {pot: 'potOld', id: 's1'}], ['close-pot', {id: 'potOld'}], ['empty-pot', {id: 'potOld'}]]) tried.push(BUTTONS[name](c, data));

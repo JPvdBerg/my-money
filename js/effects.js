@@ -17,7 +17,7 @@ import {budgetsFor, covers, nameOf, usualOn} from './plan.js';
 import {keptFor} from './warnings.js';
 import {dayOrMonth, FAR} from './pages.js';
 import {cardAhead, isRepayment, nextMinimum} from './card.js';
-import {findPot, firstShort, goalDate, isSavings, isTooEarly, neededFor, paidFrom, savedOn} from './savings.js';
+import {enoughOn, findPot, firstShort, goalDate, isSavings, isTooEarly, neededFor, paidFrom, savedOn, stillToBuy} from './savings.js';
 import {inMonths, monthOfGoal} from './savings-screens.js';
 import {same} from './rules.js';
 
@@ -159,9 +159,16 @@ export function effectOfPot({docs, book, now}, changes, id) {
     return effect([...potParts({book, now}, after, id), ...(then.free !== now.free ? [{...goesTo(now, then), over: then.free < 0}] : [])]);
 }
 
-/** And while you plan to buy something from them. */
-export function effectOfSpend({docs, book}, changes, potId, date) {
+/** And while you plan to buy something from them. Without a day it changes nothing yet, but you want to know when there is enough. */
+export function effectOfSpend({docs, book}, changes, potId, {date, amount}) {
     const after = makeBook(applied(docs, changes), book.today), then = forecast(after), pot = findPot(after, potId), short = firstShort(after, then, pot);
+    if (!date) {
+        const enough = enoughOn(after, then, pot, amount), when = enough === book.today ? 'Now' : monthOfGoal(enough);
+        const [was, {cost, leaves}] = [findPot(book, potId), pot].map(stillToBuy);
+        return effect([{says: `There is enough for just this: ${when}.`, name: 'Enough for just this', is: when},
+            {says: `Your list is ${about(cost)} then.`, name: 'All on your list', was: was.cost === cost ? '' : about(was.cost), is: about(cost)},
+            ...(leaves < 0 ? [{says: `That is ${shortBy(leaves)} more than your goal.`, name: 'More than your goal', is: shortBy(leaves), over: true}] : [])]);
+    }
     const year = inMonths(book.today, 12), left = savedOn(after, then, date, [pot]).left;
     return effect([short ? {says: `On ${shortDay(short.date)} you are ${shortBy(short.short)} short.`, name: 'Short on ' + shortDay(short.date), is: shortBy(short.short), over: true}
         : {says: `Then ${whole(left)} is left in ${pot.name}.`, name: `Left on ${shortDay(date)}`, is: whole(left)},

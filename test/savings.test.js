@@ -6,7 +6,7 @@ import {closePot, emptyPot, gaveNotice, readBackup, removeSpend, reopenPot, save
 import {planImport} from '../js/bank.js';
 import {addDays} from '../js/dates.js';
 import {billsIn, budgetsIn, forecast, planFor, spendingIn, unsorted} from '../js/engine.js';
-import {askBy, firstShort, goalDate, neededFor, noticesDue, openPots, paymentsOf, rateOn, savedOn, savingAhead, savingsLine, savingsTotal, taxedInterest, taxFreeYears, taxYearOf} from '../js/savings.js';
+import {askBy, enoughOn, firstShort, goalDate, groupsOf, neededFor, noticesDue, openPots, paymentsOf, rateOn, savedOn, savingAhead, savingsLine, savingsTotal, stillToBuy, taxedInterest, taxFreeYears, taxYearOf, withoutDay} from '../js/savings.js';
 import {everyday, bill, fromBank, makeDocs, PAID, R, row, smallApp} from './made-up.js';
 
 // Two of them: the bicycle of the other tests, to spend, and something for a rainy day, to keep.
@@ -150,6 +150,38 @@ test('what you plan to buy goes off on its day, and the rest on the last day', (
     assert.deepEqual(at('2030-07-01'), [1000, 0, 8600, 12900]); // it is not bought twice
     app.do(book => removeSpend(book, book.pots[0], id));
     assert.deepEqual(pot(app).spends, []);
+});
+
+test('what has no day is on your list, and does not come off until it has one', () => {
+    const app = start({rows: fromBank(-19000, PAID)}), year = '2031-06-03', before = on(app, year).left, there = goalDate(...look(app), pot(app));
+    const put = item => app.do(book => saveSpend(book, book.pots[0], item)), names = () => pot(app).spends.map(item => item.text);
+    for (const item of [{text: 'Bell', amount: R(100), group: 'Extras', note: 'Brass'}, {text: 'Lights', amount: R(400)}, {text: 'Basket', amount: R(300), group: 'extras'}]) put(item);
+    assert.deepEqual([on(app, year).left, goalDate(...look(app), pot(app))], [before, there]);
+    assert.deepEqual([names(), groupsOf(pot(app)), withoutDay(app.on().pots).length], [['Bell', 'Lights', 'Basket'], ['Extras'], 3]);
+    const cost = () => { const {items, cost, leaves} = stillToBuy(pot(app)); return [items.length, cost / 100, leaves / 100]; };
+    assert.deepEqual([cost(), stillToBuy(pot(app, KEEP)).leaves], [[3, 800, 9200], null]);
+    // A change leaves it where it is, and a day puts it first.
+    put({...pot(app).spends[0], amount: R(150)});
+    assert.deepEqual([names(), cost()], [['Bell', 'Lights', 'Basket'], [3, 850, 9150]]);
+    put({...pot(app).spends[2], date: '2030-07-10'});
+    assert.deepEqual([names(), on(app, year).left], [['Basket', 'Bell', 'Lights'], before - R(300)]);
+    // What you said about it stays when something else about these savings changes.
+    app.do(book => savePot(book, {...book.pots[0], name: 'Two bicycles'}));
+    assert.deepEqual(pot(app).spends.map(({note, group}) => [note, group]), [[undefined, 'Extras'], ['Brass', 'Extras'], [undefined, undefined]]);
+    type(app, -90, 'Bell', {account: BIKE, plan: pot(app).spends[1].id});
+    assert.deepEqual([cost(), withoutDay(app.on().pots).length], [[2, 700, 9210], 1]); // it was R60 less than you thought
+    // With a last day, everything goes off on that one.
+    app.do(book => savePot(book, {...book.pots[0], by: '2030-12-31'}));
+    assert.deepEqual(withoutDay(app.on().pots), []);
+});
+
+test('the day there is enough for something counts what you buy before it', () => {
+    const app = start({rows: fromBank(-19000, PAID)}), on = amount => enoughOn(...look(app), pot(app), R(amount)); // R500 now, and R1,000 every payday
+    assert.deepEqual([on(500), on(1500), on(1600)], ['2030-06-03', '2030-06-25', '2030-07-25']);
+    app.do(book => saveSpend(book, book.pots[0], {text: 'Helmet', amount: R(900), date: '2030-07-10'}));
+    assert.deepEqual([on(1500), on(1600), on(1700)], ['2030-06-25', '2030-07-25', '2030-08-25']);
+    app.do(book => saveEvery(book, book.pots[0], 0));
+    assert.equal(on(5000), null);
 });
 
 test('a purchase that comes too early says what is missing, and never makes it less than nothing', () => {

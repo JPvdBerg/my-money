@@ -98,11 +98,11 @@ function everything(today, more = {}) {
             {...by('To savings', -700), chosen: 'Savings', pot: 'potRain'}, {...by('Savings moved', -300), chosen: 'Savings', account: 'saving', pot: 'potSofa'}, {...by('From savings', 150), chosen: 'Savings', pot: 'potRain'},
             {...by('Card', -1000), chosen: 'Card', account: 'potRain'}, by('Card', -500)],
         card: {limit: R(15000), before: R(9000), from: '2030-06-03', rate: null, category: 'Card', statementDay: 28, dueDay: 22, last: {made: '2030-05-28', due: '2030-06-22', least: R(450)}},
-        goal: {name: 'Bicycle', target: R(10000), monthly: R(1000), before: R(1500), from: '2030-05-01', by: '2030-12-01', spends: [{id: 's1', text: 'Helmet', amount: R(900), date: '2030-07-01'}, {id: 's2', text: 'Lights', amount: R(9000), date: '2030-06-20'}]},
+        goal: {name: 'Bicycle', target: R(10000), monthly: R(1000), before: R(1500), from: '2030-05-01', by: '2030-12-01', spends: [{id: 's1', text: 'Helmet', amount: R(900), date: '2030-07-01', group: 'Safe'}, {id: 's2', text: 'Lights', amount: R(9000), date: '2030-06-20', group: 'Safe', note: 'Front and back'}, {id: 's3', text: 'Bell', amount: R(80), url: 'https://bikes.example/bell'}]},
         pots: {
             potSofa: {name: 'Sofa', target: R(20000), monthly: R(500), before: R(6000), from: '2030-06-01', order: 2, by: '2030-08-01', kind: 'notice', notice: 32, rates: {'2030-06-01': 7.5}, spends: [{id: 'sCouch', text: 'Couch', amount: R(2600), date: '2030-06-06'}, {id: 'sLamp', text: 'Lamp', amount: R(500), date: '2030-07-05'}]},
             potRain: {name: 'Rainy day', monthly: R(300), before: R(40000), from: '2030-06-01', order: 3, keep: true, kind: 'tax-free', rates: {'2030-06-01': 6}, putIn: {year: '2030-03-01', amount: R(45500)}},
-            potFixed: {name: 'Locked', before: R(500000), from: '2030-06-01', order: 4, kind: 'fixed', until: '2030-12-31', rates: {'2030-06-01': 8}, spends: [{id: 'sEarly', text: 'Trip', amount: R(5000), date: '2030-09-01'}]},
+            potFixed: {name: 'Locked', before: R(500000), from: '2030-06-01', order: 4, kind: 'fixed', until: '2030-12-31', rates: {'2030-06-01': 8}, spends: [{id: 'sEarly', text: 'Trip', amount: R(5000), date: '2030-09-01'}, ...Array.from({length: 8}, (_, i) => ({id: 'sNo' + i, text: 'Number ' + i, amount: R(10), note: '<b>'}))]},
             potOld: {name: 'Old', before: R(10), from: '2030-05-01', order: 5, closed: '2030-05-20'},
         }, ...more,
     }, today);

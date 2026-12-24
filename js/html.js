@@ -23,6 +23,16 @@ export function html(strings, ...values) {
     return new Html(strings.reduce((text, string, i) => text + write(values[i - 1]) + string));
 }
 
+/** The address of a page on the web, or null. Nothing else, because an address can also be a piece of code. */
+export function webPage(text) {
+    try {
+        const url = new URL(/^https?:/i.test(text) ? text : 'https://' + text);
+        return url.hostname.includes('.') ? url : null;
+    } catch {
+        return null;
+    }
+}
+
 /** An icon: only the lines, style.css gives them their colour. */
 export const icon = path => html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
 

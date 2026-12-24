@@ -10,7 +10,8 @@ R5,000 and that is what goes off, and a tap shows how much of it FNB asks and on
 Bought something with it? Then it counts in its budget at once, and the money for it is kept aside.
 
 Saving for more than one thing? Every savings account has its own balance, goal and interest rate.
-Move money between them, pay from them, plan what you will buy, and see what you will have on any day.
+Move money between them, pay from them, and see what you will have on any day. Make a list of what you
+will buy from each, with a price, a description and a link to the shop, and tick off what you bought.
 
 **All together** adds it all up: your bank account and savings, minus what you owe on your card. Now,
 and at every payday to come if you stick to your plan. A test does everything the plan says and checks
