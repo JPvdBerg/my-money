@@ -235,6 +235,7 @@ export function payAfter(book, pay) {
  * steps   every payday that something goes off: {pay, date, planned, amount, owed}. amount is
  *         all of it, and owed is what the FNB app shows after it
  * bills   every statement and its minimum, also the ones that have been
+ * line    what the FNB app shows after every day that something happens: {date, owed}
  * date    the day it is paid off, or null if that never comes. interest is what it costs until then
  *
  * As long as you did not say which day your statement comes, every payday counts as one.
@@ -243,7 +244,7 @@ export function payAfter(book, pay) {
  */
 export function cardAhead(book, every = null, kept = 0) {
     const card = {...book.card, bills: book.card.bills.map(bill => ({...bill, payments: [...bill.payments]}))};
-    const steps = [], calendar = [];
+    const steps = [], calendar = [], line = [];
     const on = (date, order, happens) => calendar.push({date, order, happens}); // order: what goes first on the same day
     const isOwed = () => card.balance + interestOn(card) > 0;
     let pay = null, planned = 0, rest = 0; // the stretch we are in, what you planned for it, and what is left of that
@@ -298,9 +299,11 @@ export function cardAhead(book, every = null, kept = 0) {
     }
     while (isOwed() && steps.length < TOO_FAR) {
         calendar.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.order - b.order);
-        calendar.shift().happens();
+        const {date, happens} = calendar.shift();
+        happens();
+        line.push({date, owed: Math.max(0, card.balance)});
     }
-    return {steps, bills: card.bills, date: isOwed() ? null : last, interest: sum(steps, step => step.amount) - book.card.owed};
+    return {steps, line, bills: card.bills, date: isOwed() ? null : last, interest: sum(steps, step => step.amount) - book.card.owed};
 }
 
 // Many pages ask the same, and your plan does not change while they are drawn.

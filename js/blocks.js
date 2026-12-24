@@ -129,7 +129,7 @@ export const save = (text = 'Save') => html`<button type="submit">${text}</butto
 export const press = (action, text, data = '', kind = 'quiet') => html`<button type="button" class="${kind}" data-do="${action}" ${data}>${text}</button>`;
 
 /** Rows that add up, with the outcome in the last one. */
-export const sums = rows => html`<section class="block working">${rows}</section>`;
+export const sums = (rows, name = '') => html`<section class="block working">${name && html`<h2>${name}</h2>`}${rows}</section>`;
 
 /** What saving would do. app.js fills it in while you type, see effects.js. */
 const effect = html`<div class="effect" data-effect aria-live="polite" hidden></div>`;

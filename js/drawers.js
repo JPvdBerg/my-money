@@ -6,16 +6,17 @@
 
 import {html} from './html.js';
 import {actions, add, amountInput, block, choose, dateInput, field, fields, fold, foldRow, headline, hidden, lead, nothing, notice, openRow, pill, plainRow, press, radio, save, small, sums, switcher, textInput, title, top, withWord} from './blocks.js';
-import {about, forInput, payment, rand, readAmount, sum, whole} from './money.js';
+import {about, forInput, payment, rand, readAmount, shortBy, sum, whole} from './money.js';
 import {addDays, day, daysBetween, shortDay, when} from './dates.js';
 import {budgetsIn, countsOn, DAYS_FOR_THE_BANK, firstTime, goingOff, planFor, recordsOf, repaymentIn, timesOf, untilOf, usualSpending} from './engine.js';
 import {categoryNames, isIn, isWaitingForPay, lastSalary, nextOrder} from './book.js';
 import {suggestCategory} from './changes.js';
 import {budgetsFor, covers, isShared, kindOf, listOf, membersOf, nameOf, plannedLater, thisTime, usualOn} from './plan.js';
-import {iPaidSome, minimumRow, paidOff, paymentLine, toMinimum, toRepay} from './pages.js';
+import {iPaidSome, inAll, minimumRow, paidOff, paymentLine, toMinimum, toRepay} from './pages.js';
 import {askedIn, CARD, cardAhead, hasMinimum, interestOver, isRepayment, plannedOff, USUAL_RATE} from './card.js';
 import {findPot, INTEREST, isSavings, paidFrom, potsToPick} from './savings.js';
 import {SAVINGS_DRAWERS} from './savings-screens.js';
+import {allAhead, allNow} from './together.js';
 import {containsKeyword, findRule, normalise, same, SAVINGS, shortName, STARTER_BILLS, STARTERS, suggestKeyword, UNSORTED} from './rules.js';
 
 /** What the forms call your current account. In what is saved it is simply no account. */
@@ -65,10 +66,10 @@ function expectedPay(book) {
 }
 
 /** Money you only moved: to or from your savings, or to your card. */
-const isMoved = (book, row) => isSavings(row) || (Boolean(book.card) && row.amount < 0 && row.account !== CARD && same(row.category, book.card.category));
+export const isMoved = (book, row) => isSavings(row) || (Boolean(book.card) && row.amount < 0 && row.account !== CARD && same(row.category, book.card.category));
 
 /** Where a payment that you moved came from, and where it went. */
-const wayOf = row => isSavings(row) ? row.amount > 0 ? {from: row.pot, to: BANK} : {from: row.account ?? BANK, to: row.pot} : {from: row.account ?? BANK, to: CARD};
+export const wayOf = row => isSavings(row) ? row.amount > 0 ? {from: row.pot, to: BANK} : {from: row.account ?? BANK, to: row.pot} : {from: row.account ?? BANK, to: CARD};
 
 /**
  * Made to be quick at the till: amount, what it was, done.
@@ -568,6 +569,21 @@ function workedBefore(book, pay) {
         ${total(unplanned < 0 ? 'Too much' : 'Not planned', Math.abs(unplanned), unplanned < 0)}`;
 }
 
+/** What you have and owe just before a payday to come, and what makes the difference with the one before. */
+function togetherSheet({book, now}, {pay: start}) {
+    const ahead = allAhead(book, now), i = ahead.findIndex(one => one.pay.start === start), one = ahead[i], before = ahead[i - 1];
+    const row = (name, amount) => amount !== 0 && plainRow(name, rand(amount)), [amount, word] = inAll(one.total);
+    return html`${title('By ' + shortDay(one.pay.end))}
+        ${top(html`${headline(amount, word, one.total < 0 ? '' : 'yours')}${lead('If you stick to your plan')}`)}
+        ${one.cash < 0 && notice(`Your account is ${shortBy(one.cash)} short then, so this plan does not fit.`, true)}
+        ${sums(html`${plainRow('On your account', rand(one.cash))}${row('Savings', one.saved)}${row('Credit card', -one.owed)}${total('Together', one.total)}`, 'What you have and owe')}
+        ${sums(html`${plainRow(before ? 'By ' + shortDay(before.pay.end) : 'Now', rand((before ?? allNow(book, now)).total))}
+            ${row('Comes in', one.moneyIn)}${row('Bills', -one.bills)}${row('Budgets', -one.budgets)}${row('Bought from savings', -one.spent)}
+            ${row('Interest you get', one.earned)}${row('Interest on your card', -one.charged)}${total('Together', one.total)}`, 'How you get there')}
+        ${notice('Saving and paying off your card only move your money, so they are not in this sum.')}
+        ${before && actions(html`<button type="button" class="quiet" data-go="${at('planning', {pay: start})}">Open the plan</button>`)}`;
+}
+
 // ---------- One day on the ruler ----------
 
 function oneDay(c, {date}) {
@@ -580,4 +596,4 @@ function oneDay(c, {date}) {
         ${!due.length && !rows.length && block(nothing(date > book.today ? 'Nothing planned.' : 'Nothing on this day.'))}`;
 }
 
-export const DRAWERS = {have, working, day: oneDay, entry, payment: paymentSheet, budget: budgetSheet, 'pick-budget': pickBudget, incomes, paydays, ...SAVINGS_DRAWERS, card: cardSheet, 'kept-card': keptForCard, 'paid-off': paidOffSheet, interest: interestSheet, minimum: minimumSheet, import: importSheet, backup: backupSheet, rule: ruleSheet, start: startSheet, erase: eraseSheet};
+export const DRAWERS = {have, working, together: togetherSheet, day: oneDay, entry, payment: paymentSheet, budget: budgetSheet, 'pick-budget': pickBudget, incomes, paydays, ...SAVINGS_DRAWERS, card: cardSheet, 'kept-card': keptForCard, 'paid-off': paidOffSheet, interest: interestSheet, minimum: minimumSheet, import: importSheet, backup: backupSheet, rule: ruleSheet, start: startSheet, erase: eraseSheet};

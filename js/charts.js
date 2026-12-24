@@ -1,4 +1,4 @@
-// Six small charts in plain HTML and SVG. A chart library would be bigger than the whole
+// Seven small charts in plain HTML and SVG. A chart library would be bigger than the whole
 // rest of the app, and this has to open fast on a phone.
 
 import {html} from './html.js';
@@ -129,6 +129,19 @@ export function growth(points, today, until) {
     return html`<figure class="stairs growth" role="img" aria-label="From ${whole(shown[0].total)} now to ${whole(shown.at(-1).total)} on ${day(until, today)}"><div class="bars">${shown.map(column)}</div>
         <figcaption><span>Now</span><span>${daysBetween(today, until) < 300 ? shortDay(until) : monthLong(monthOf(until))}</span></figcaption>
         ${hasInterest && html`<p class="key"><i></i>Put in <i></i>Interest</p>`}</figure>`;
+}
+
+/**
+ * Everything you have minus what you owe, now and at every payday. Under the line you owe more than
+ * you have, above it it is yours.
+ * @param points a list of {name, total}
+ */
+export function seesaw(points) {
+    const totals = points.map(point => point.total), up = Math.max(0, ...totals), range = up + Math.max(0, ...totals.map(total => -total)) || 1;
+    const part = amount => (amount * 100 / range).toFixed(1) + '%';
+    return html`<figure class="stairs seesaw" role="img" aria-label="${points.map(({name, total}) => name + ' ' + about(total)).join(', ')}"><div class="bars">${points.map(({name, total}) => html`
+        <span><b>${total < 0 && '-'}${short(Math.abs(total))}</b><span class="columns"><i class="${total < 0 ? 'under' : ''}" style="top:${part(up - Math.max(0, total))};height:${part(Math.abs(total))}"></i><u style="top:${part(up)}"></u></span>
+            <span>${name}</span></span>`)}</div></figure>`;
 }
 
 const HIGH = 102; // how high the drawing below is, in its own units

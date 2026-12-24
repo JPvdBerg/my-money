@@ -430,6 +430,11 @@ button.readout { position: absolute; left: 0; top: -0.75rem; min-height: 2.25rem
 .growth .stack i, .growth .key i { background: var(--accent); border-color: var(--accent); }
 .growth .stack .slice, .growth .key i + i { background: var(--tick); border-color: var(--tick); }
 .growth .key { margin: 0.6rem 0; }
+/* All you have minus what you owe. The line is nothing at all: under it you owe more than you have. */
+.seesaw .columns { position: relative; border-bottom: 0; }
+.seesaw .columns i { position: absolute; left: 0; width: 100%; min-height: 2px; border-radius: 2px 2px 0 0; background: var(--accent); }
+.seesaw .columns .under { border-radius: 0 0 2px 2px; background: var(--tick); }
+.seesaw u { position: absolute; left: -2px; right: -2px; height: 1px; background: var(--edge); }
 .stairs figcaption { display: flex; justify-content: space-between; font-size: 0.875rem; color: var(--muted); }
 
 .pace { margin: 0.75rem 0 0.75rem; }

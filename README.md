@@ -12,6 +12,10 @@ Bought something with it? Then it counts in its budget at once, and the money fo
 Saving for more than one thing? Every savings account has its own balance, goal and interest rate.
 Move money between them, pay from them, plan what you will buy, and see what you will have on any day.
 
+**All together** adds it all up: your bank account and savings, minus what you owe on your card. Now,
+and at every payday to come if you stick to your plan. A test does everything the plan says and checks
+that you then really have what it promised.
+
 It runs in the browser, on your phone and your PC. Plain HTML, CSS and JavaScript: no framework,
 no build step, and no chart library.
 
@@ -83,6 +87,7 @@ saved. Everything else is worked out again each time, so it can't disagree with 
 | `js/engine.js` | What is left, bills, budgets, the daily plan, looking back |
 | `js/card.js` | Your credit card: what each statement asks, the interest, and when it is paid off |
 | `js/savings.js` | Your savings: what is in each, the interest, and what you will have later |
+| `js/together.js` | Your bank account, savings and card as one, now and at every payday |
 | `js/warnings.js` | When you spend too much or too fast |
 | `js/bank.js` | Reads FNB's CSV or zip, and replaces what you typed with the bank's version |
 | `js/changes.js` | Everything that can change your data, as lists of changes |

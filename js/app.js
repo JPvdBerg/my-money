@@ -22,12 +22,12 @@ import * as pages from './pages.js';
 import {finish, goal, pot, prospect} from './savings-screens.js';
 import {findPot, rateOn} from './savings.js';
 
-const {home, spending, budget, bills, flow, paidWith, income, others, unplanned, category, payments, ahead, planning, card, sort, settings, rules, totals} = pages;
-const PAGES = {home, spending, budget, goal, pot, bills, flow, with: paidWith, income, others, unplanned, category, payments, ahead, planning, card, sort, settings, rules, totals};
-const TITLES = {home: 'Home', spending: 'Spending', budget: 'Budget', goal: 'Savings', pot: 'Savings', bills: 'Bills', flow: 'In and out', with: 'Paid with', income: 'Came in', others: 'Besides bills', unplanned: 'Without a budget',
+const {home, allTogether, spending, budget, bills, flow, paidWith, income, others, unplanned, category, payments, ahead, planning, card, sort, settings, rules, totals} = pages;
+const PAGES = {home, together: allTogether, spending, budget, goal, pot, bills, flow, with: paidWith, income, others, unplanned, category, payments, ahead, planning, card, sort, settings, rules, totals};
+const TITLES = {home: 'Home', together: 'All together', spending: 'Spending', budget: 'Budget', goal: 'Savings', pot: 'Savings', bills: 'Bills', flow: 'In and out', with: 'Paid with', income: 'Came in', others: 'Besides bills', unplanned: 'Without a budget',
     category: 'Category', payments: 'Payments', ahead: 'Plan ahead', planning: 'Plan', card: 'Credit card', sort: 'To sort', settings: 'Settings', rules: 'Sorting rules', totals: 'What counts'};
 // The pages further in, and where they belong if you open one straight from its address.
-const PARENTS = {pot: 'goal', bills: 'home', flow: 'spending', with: 'flow', income: 'flow', others: 'flow', unplanned: 'budget', category: 'spending', payments: 'spending', ahead: 'budget', planning: 'ahead',
+const PARENTS = {together: 'home', pot: 'goal', bills: 'home', flow: 'spending', with: 'flow', income: 'flow', others: 'flow', unplanned: 'budget', category: 'spending', payments: 'spending', ahead: 'budget', planning: 'ahead',
     card: 'home', sort: 'home', settings: 'home', rules: 'settings', totals: 'settings'};
 
 const main = document.querySelector('main');

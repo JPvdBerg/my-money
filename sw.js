@@ -6,7 +6,7 @@
 // changes, phones fetch everything again and switch over in one go, so they never run half
 // of the old app and half of the new one.
 
-const VERSION = '98de0200c9';
+const VERSION = '057d274a23';
 const CACHE = 'my-money-' + VERSION;
 
 const FILES = [
@@ -15,7 +15,7 @@ const FILES = [
     'js/app.js', 'js/bank.js', 'js/blocks.js', 'js/book.js', 'js/card.js', 'js/changes.js', 'js/charts.js', 'js/cloud.js',
     'js/dates.js', 'js/drawers.js', 'js/effects.js', 'js/engine.js', 'js/feel.js', 'js/firebase-config.js', 'js/forms.js',
     'js/html.js', 'js/money.js', 'js/pages.js', 'js/plan.js', 'js/rules.js', 'js/savings.js',
-    'js/savings-screens.js', 'js/store.js', 'js/theme.js', 'js/voice.js', 'js/warnings.js',
+    'js/savings-screens.js', 'js/store.js', 'js/theme.js', 'js/together.js', 'js/voice.js', 'js/warnings.js',
 ];
 const FIREBASE = 'https://www.gstatic.com/firebasejs/';
 

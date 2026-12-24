@@ -27,10 +27,11 @@ import {budgetsFor, covers, isShared, listOf, membersOf, nameOf, thisTime} from 
 import {categoryNames, isIn, isWaitingForPay, possiblePay} from './book.js';
 import {KNOWN_SHOPS, normalise, SAVINGS, same, shortName, UNSORTED} from './rules.js';
 import {warnings} from './warnings.js';
-import {bars, claims, moneyBar, pace, ruler, stairs} from './charts.js';
+import {bars, claims, moneyBar, pace, ruler, seesaw, stairs} from './charts.js';
 import {askedIn, budgetOfCard, CARD, cardAhead, hasMinimum, interestOver, isPaidOff, nextMinimum, plannedOff} from './card.js';
 import {findPot, isSavings, noticesDue, openPots, paidFrom} from './savings.js';
 import {noticeToGive} from './savings-screens.js';
+import {allAhead, allNow} from './together.js';
 import {oldStatement, remark} from './voice.js';
 
 const NEW_PAY_DAYS = 7; // how long Home looks back at the stretch before
@@ -197,6 +198,15 @@ const isNew = book => !book.hasStatement && !book.start;
 /** The way to your credit card, as long as there is something to pay off. */
 const cardRow = ({card}, says = '') => card?.owed > 0 && goRow('#/card', 'Credit card', says, withWord(about(card.owed), 'owed'));
 
+/** What you have minus what you owe, in words. */
+export const inAll = total => total < 0 ? [shortBy(total), 'in the red'] : [whole(total), 'yours'];
+
+/** The way to the whole picture, as soon as there is more in it than your bank account. */
+function togetherRow({book, now}) {
+    const {saved, owed, total} = allNow(book, now);
+    return (saved > 0 || owed > 0) && goRow('#/together', 'All together', '', withWord(...inAll(total)));
+}
+
 /** The first screen. Three questions are enough to begin, and a statement can come any time. */
 const welcome = ({book}) => html`<section class="block empty"><h1>What do you have until payday?</h1>
     <form class="form" data-form="start">
@@ -221,7 +231,7 @@ export function home(c) {
     if (isNew(book)) return welcome(c);
     const early = possiblePay(book);
     const toSort = unsorted(book);
-    const more = [...nextSteps(book), lastTime(c), cardRow(book, deadline(book)), toSort.length > 0 && goRow('#/sort', 'To sort', '', plural(toSort.length, 'payment'))].filter(Boolean);
+    const more = [...nextSteps(book), lastTime(c), cardRow(book, deadline(book)), togetherRow(c), toSort.length > 0 && goRow('#/sort', 'To sort', '', plural(toSort.length, 'payment'))].filter(Boolean);
     return html`${standing(c)}
         ${early && block(buttons(html`<button type="button" class="quiet" data-do="not-pay" data-id="${early.id}">No</button>
             <button type="button" data-do="paid-early" data-date="${early.date}">Yes, start over</button>`), 'Were you paid early?', '', `${rand(early.amount)} came in on ${day(early.date, book.today)}.`)}
@@ -832,6 +842,26 @@ export function paidOff({book, now}, every = null) {
     const how = every ? ` at ${whole(every)} every payday` : ' with what you plan now';
     return date ? html`<strong>${dayOrMonth(book, date)}</strong>${how}, and about ${about(interest)} interest`
         : html`<strong>Never</strong>${how}. The interest alone is about ${about(interestOver(book.card, book.card.owed, 30))} a month`;
+}
+
+// ---------- Your bank account, savings and card together ----------
+
+const COLUMNS = 6; // more do not fit on a phone, and the rows have them all
+
+/** Everything you have, minus everything you owe. Now, and at every payday if you stick to your plan. */
+export function allTogether(c) {
+    const {book, now} = c, {saved, owed, total} = allNow(book, now), ahead = allAhead(book, now), [amount, word] = inAll(total);
+    return html`${heading(c, 'All together')}
+        ${top(html`${headline(amount, word, total < 0 ? '' : 'yours')}
+            ${lead(total < 0 ? 'You owe more than you have' : owed > 0 ? 'What you have, minus what you owe' : 'Everything you have')}
+            ${ahead.length > 0 && seesaw([{name: 'Now', total}, ...ahead.map(one => ({name: shortDay(one.pay.end), total: one.total}))].slice(0, COLUMNS))}`)}
+        ${isWaitingForPay(book) && notice(stillWaiting)}
+        ${block(html`${openRow(html`data-open="have"`, 'On your account', '', whole(now.balance + now.added))}
+            ${now.toPassOn > 0 && goRow('#/totals', 'Not yours', '', '-' + whole(now.toPassOn))}
+            ${goRow('#/goal', 'Savings', '', whole(saved))}
+            ${owed > 0 && goRow('#/card', 'Credit card', '', withWord(about(owed), 'owed'))}`, 'Now')}
+        ${ahead.length > 0 && block(fold(ahead.map(({pay, total}) => openRow(html`data-open="together" data-pay="${pay.start}"`, 'By ' + shortDay(pay.end), '', withWord(...inAll(total))))),
+            'Just before every payday', '', 'If you use up your budgets and stick to your plan.')}`;
 }
 
 // ---------- To sort ----------

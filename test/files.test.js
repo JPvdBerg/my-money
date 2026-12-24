@@ -5,6 +5,7 @@ import {readdir, readFile} from 'node:fs/promises';
 import {html} from '../js/html.js';
 import * as others from '../js/pages.js';
 import * as savings from '../js/savings-screens.js';
+import {allAhead} from '../js/together.js';
 import {DRAWERS} from '../js/drawers.js';
 import {BUTTONS} from '../js/forms.js';
 import {forecast} from '../js/engine.js';
@@ -13,8 +14,8 @@ import {makeBook} from '../js/book.js';
 import {keptFiles, stamped} from '../stamp.mjs';
 import {bill, daily, everyday, example, fromBank, PAID, R, row} from './made-up.js';
 
-const {ahead, card, home, budget, bills, category, flow, income, others: besides, paidWith, payments, planning, rules, settings, sort, spending, totals, unplanned} = others, {goal, pot, prospect} = savings;
-const pages = {ahead, card, home, budget, bills, category, flow, income, others: besides, with: paidWith, payments, planning, rules, settings, sort, spending, totals, unplanned, goal, pot};
+const {ahead, allTogether, card, home, budget, bills, category, flow, income, others: besides, paidWith, payments, planning, rules, settings, sort, spending, totals, unplanned} = others, {goal, pot, prospect} = savings;
+const pages = {ahead, together: allTogether, card, home, budget, bills, category, flow, income, others: besides, with: paidWith, payments, planning, rules, settings, sort, spending, totals, unplanned, goal, pot};
 const PAYDAYS = ['2030-05-24', '2030-06-25', '2030-07-25'];
 const read = name => readFile(new URL('../' + name, import.meta.url), 'utf8');
 
@@ -68,6 +69,9 @@ test('every page and drawer can be drawn, with and without data', () => {
         for (const data of [{}, {kind: 'payday'}, {kind: 'move'}]) drawn.push(String(DRAWERS.entry(c, data)));
         for (const pay of book.coming) {
             drawn.push(String(planning({...c, params: {pay: pay.start}})), String(DRAWERS.working(c, {pay: pay.start})));
+        }
+        for (const {pay} of allAhead(book, c.now)) drawn.push(String(DRAWERS.together(c, {pay: pay.start})));
+        for (const pay of book.coming) {
             for (const [type, records] of [['budget', book.budgets], ['income', book.incomes], ['saving', book.pots.filter(one => !one.closed)]]) {
                 for (const id of [undefined, ...records.map(record => record.id)]) for (const scope of ['once', 'on']) drawn.push(String(DRAWERS.budget(c, {type, id, scope, pay: pay.start})));
             }
