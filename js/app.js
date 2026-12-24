@@ -16,11 +16,11 @@ import {connect, isCloudReady} from './cloud.js';
 import {notice} from './blocks.js';
 import {DRAWERS, placeOf, preview, shareNote} from './drawers.js';
 import {effectOf, effectOfCard, effectOfPlan, effectOfPot, effectOfSpend} from './effects.js';
-import {BUTTONS, FORMS, readEntry} from './forms.js';
+import {BUTTONS, FORMS, ratesIn, readEntry} from './forms.js';
 import {answer, buzz, changeInside, changeText, glideHeight, listenToCharts, nextNumber, pick, shake, turnPage, watchBars, watchSwitches} from './feel.js';
 import * as pages from './pages.js';
 import {finish, goal, pot, prospect} from './savings-screens.js';
-import {findPot, rateOn} from './savings.js';
+import {findPot, isRateOn} from './savings.js';
 
 const {home, allTogether, spending, budget, bills, flow, paidWith, income, others, unplanned, category, payments, ahead, planning, card, sort, settings, rules, totals} = pages;
 const PAGES = {home, together: allTogether, spending, budget, goal, pot, bills, flow, with: paidWith, income, others, unplanned, category, payments, ahead, planning, card, sort, settings, rules, totals};
@@ -258,6 +258,8 @@ function openDrawer(name, data) {
         drawer.showModal();
     }
     drawerBody.scrollTop = 0;
+    const part = data.at && drawerBody.querySelector(`[name=${data.at}]`).closest('.block'); // what you came for is further down
+    if (part) drawerBody.scrollTop = part.getBoundingClientRect().top - drawerBody.querySelector('h1').getBoundingClientRect().bottom - 12;
 }
 
 // Closing always goes through Back, so the history stays right however you close it.
@@ -373,7 +375,7 @@ function live(form, changed) {
     }
     if (form.dataset.form === 'pot') {
         const since = form.querySelector('[data-new-rate]'), own = findPot(context.book, boxes.id?.value);
-        if (since) since.hidden = Number(boxes.rate.value.replace(',', '.')) === rateOn(own, context.book.today);
+        if (since) since.hidden = isRateOn(own, context.book.today, ratesIn(new FormData(form)));
         const result = FORMS.pot(context, new FormData(form));
         showEffect(form, result.mistake ? {} : effectOfPot(context, result.changes, result.id));
     }

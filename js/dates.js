@@ -45,6 +45,9 @@ export const isRealDate = date => /^\d{4}-\d\d-\d\d$/.test(date) && toText(toNum
 
 // ---------- How dates are written ----------
 
+/** "1st", "20th", "23rd" */
+export const nth = number => number + (number % 100 > 10 && number % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][number % 10] ?? 'th');
+
 // Making a formatter is slow and using it is fast, so every kind is made once and kept.
 const formatters = new Map();
 function formatter(options) {

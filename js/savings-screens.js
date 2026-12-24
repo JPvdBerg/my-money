@@ -7,12 +7,12 @@
 import {html, icon, ICONS, webPage} from './html.js';
 import {actions, add, amountInput, block, buttons, choose, dateInput, edit, field, fields, fold, foldRow, goRow, heading, headline, headlines, hidden, lead, notice, openRow, outRow, pill, plainRow, press, radio, rest, save, small, strip, sums, switcher, textInput, title, top, withWord} from './blocks.js';
 import {about, floorRand, forInput, payment, rand, shortBy, sum, whole} from './money.js';
-import {addDays, addMonths, day, daysBetween, monthLong, monthOf, shortDay} from './dates.js';
+import {addDays, addMonths, day, daysBetween, monthLong, monthOf, nth, shortDay} from './dates.js';
 import {dayIn} from './book.js';
 import {savedIn, usualSpending} from './engine.js';
 import {SAVINGS} from './rules.js';
 import {growth} from './charts.js';
-import {askBy, changeIn, findPot, firstShort, goalDate, goalProgress, groupsOf, INTEREST, isTooEarly, neededFor, noticesDue, openPots, paymentsOf, rateOn, savedOn, savingAhead, savingsLine, savingsTotal, stillToBuy, takenOut, taxedInterest, taxFreeRoom, taxFreeYears, taxYearOf, UNTAXED, withoutDay} from './savings.js';
+import {askBy, changeIn, earns, findPot, firstShort, goalDate, goalProgress, groupsOf, INTEREST, isTooEarly, neededFor, nextInterest, noticesDue, openPots, paymentsOf, rateOn, savedOn, savingAhead, savingsLine, savingsTotal, stepsOn, stillToBuy, takenOut, taxedInterest, taxFreeRoom, taxFreeYears, taxYearOf, UNTAXED, withoutDay} from './savings.js';
 import {dayOrMonth, leftOrShort, link, paymentLine, plural, toCategory} from './pages.js';
 
 const HORIZONS = [[6, 'In 6 months'], [12, 'In a year'], [24, 'In 2 years'], [60, 'In 5 years'], [120, 'In 10 years']];
@@ -70,7 +70,7 @@ export function goal(c) {
 
 /** One of them, with its bar if there is a goal, and in a few words how it goes. */
 function potLine({book, now}, pot) {
-    const {name, saved, target, reached, spent} = pot, {text, over} = howItGoes(book, now, pot), rate = rateOn(pot, book.today);
+    const {name, saved, target, reached, spent} = pot, {text, over} = howItGoes(book, now, pot), rate = rateOn(pot, book.today, saved);
     const more = [reached > saved && about(spent) + ' spent', rate > 0 && rate + '% interest'].filter(Boolean).join(' \u00b7 ');
     return html`<a class="line" href="${toPot(pot)}"><span class="line-main">
         <span class="line-top"><span class="line-name">${name}</span><span class="line-amount">${target && reached === saved ? withWord(whole(saved), 'of ' + whole(target)) : whole(saved)}</span></span>
@@ -134,7 +134,7 @@ export const noticeToGive = ({pot, item, date}, today) => notice(`${pot.name}: $
 
 /** What you put away, when you are there, and what it earns. If your paydays are not all the same you see each of them. */
 function planOf(book, now, pot) {
-    const {id, target, reached, by, keep} = pot, {steps, then} = savingAhead(book, pot), rate = rateOn(pot, book.today);
+    const {id, target, reached, by, keep} = pot, {steps, then} = savingAhead(book, pot);
     const later = pot.usually !== pot.monthly && book.coming[0], date = target > reached ? goalDate(book, now, pot) : null;
     const step = ({pay, amount, skip}) => openRow(html`data-open="budget" data-type="saving" data-id="${id}" data-pay="${pay.start}"`, shortDay(pay.start), '', skip ? small('Left out') : about(amount));
     const inTime = by && !keep && target > reached && date !== null && date <= by, needed = by && !inTime ? neededFor(book, now, pot) : 0;
@@ -143,8 +143,14 @@ function planOf(book, now, pot) {
             ${target > reached && openRow(html`data-open="finish" data-id="${id}"`, by && !keep ? 'To spend by ' + dayOrMonth(book, by) : 'There by',
                 by && !keep && (inTime ? 'There in ' + monthOfGoal(date) : needed ? `Takes ${whole(needed)} every payday` : 'No payday before it'),
                 !by || keep ? (date ? monthOfGoal(date) : small(steps.length ? 'Not with this plan' : 'No plan yet')) : inTime ? small('In time') : html`<span class="over">Too late</span>`)}
-            ${rate > 0 || pot.interest ? openRow(html`data-open="pot-interest" data-id="${id}"`, 'Interest', `${accountOf(book, pot)}${rate}% a year`, withWord(about(pot.interest), 'so far'))
-                : openRow(html`data-open="pot" data-id="${id}"`, 'Interest', '', small('Set the rate'))}`)}`;
+            ${earns(pot, book.today) || pot.interest ? openRow(html`data-open="pot-interest" data-id="${id}"`, 'Interest', accountOf(book, pot) + whatItEarns(book, pot), withWord(about(pot.interest), 'so far'))
+                : openRow(html`data-open="pot" data-id="${id}" data-at="rate"`, 'Interest', '', small('Set the rate'))}`)}`;
+}
+
+/** "4% a year", and what it becomes: "4% a year, 5% from R30 000" */
+function whatItEarns({today}, pot) {
+    const up = stepsOn(pot, today).find(step => step.from > pot.saved);
+    return `${rateOn(pot, today, pot.saved)}% a year${up ? `, ${up.rate}% from ${whole(up.from)}` : ''}`;
 }
 
 /** "32 days notice, " */
@@ -191,7 +197,7 @@ function paymentsList(c, pot) {
 function potSheet({book}, {id}) {
     const pot = findPot(book, id), next = book.coming[0], {today} = book, kind = pot?.kind ?? 'normal';
     const amount = value => value ? forInput(value) : '';
-    const rate = pot ? rateOn(pot, today) : 0;
+    const rate = pot ? rateOn(pot, today) : 0, steps = pot ? stepsOn(pot, today) : [], empty = Array(Math.max(1, 3 - steps.length)).fill({});
     return html`${title(pot ? pot.name : 'New savings')}<form class="form" data-form="pot">${hidden({id: pot?.id})}
         ${fields(html`${field('What is it for?', textInput('name', pot?.name ?? '', html`maxlength="40" placeholder="like Holiday" required`))}
             ${field('In it now (R)', amountInput('saved', pot ? forInput(pot.saved) : ''), pot ? 'Does your bank say something else? Fill that in, and it counts on from there.' : '')}`)}
@@ -203,9 +209,14 @@ function potSheet({book}, {id}) {
         ${fields(html`${choose('Kind', Object.entries(KINDS).map(([value, name]) => radio('kind', value, name, value === kind)), {quiet: true})}
             ${field('Days of notice', html`<input type="number" name="notice" min="1" max="365" inputmode="numeric" value="${pot?.notice ?? 32}">`, 'How long before you need it you have to tell your bank.', 'only-notice')}
             ${field('Free on', dateInput('until', pot?.until), 'Until that day your money stays in.', 'only-fixed')}
-            ${field('Interest a year (%)', html`<input type="text" inputmode="decimal" name="rate" value="${rate || ''}" placeholder="0" autocomplete="off">`, 'The nominal rate, like 7.5. It is on your bank\u2019s page or in its app.')}
-            ${pot && html`<div data-new-rate hidden>${choose('Since when?', html`${radio('always', 'no', 'From today', true)}${radio('always', 'yes', 'It always was', false)}`)}</div>`}
-            ${field('Put in since 1 March (R)', amountInput('putIn', ''), `In all your tax-free savings you may put ${whole(taxFreeRoom(taxYearOf(book.today)))} in a tax year. Empty counts what the app knows.`, 'only-tax-free')}`, '', 'Account and interest')}
+            ${field('Put in since 1 March (R)', amountInput('putIn', ''), `In all your tax-free savings you may put ${whole(taxFreeRoom(taxYearOf(book.today)))} in a tax year. Empty counts what the app knows.`, 'only-tax-free')}
+            ${field('Interest a year (%)', html`<input type="text" inputmode="decimal" name="rate" value="${rate || ''}" placeholder="0" autocomplete="off">`, 'The nominal rate, like 7.5. It is on your statement or your bank\u2019s page.')}
+            ${field('Added on day', html`<input type="number" name="interestDay" min="1" max="31" inputmode="numeric" value="${pot?.interestDay ?? 1}">`, 'The day of every month that your bank adds it, also the months before.')}`, '', 'Account and interest')}
+        ${block(foldRow('A higher rate for more', steps.length ? small(plural(steps.length, 'step')) : '', html`<div class="fields">
+            <div class="pairs"><span>From (R)</span><span>Interest a year (%)</span>${[...steps, ...empty].map((step, i) => html`${amountInput('stepFrom', forInput(step.from), html`aria-label="Step ${i + 1}, from how much"`)}
+                <input type="text" inputmode="decimal" name="stepRate" value="${step.rate ?? ''}" placeholder="0" autocomplete="off" aria-label="Step ${i + 1}, interest a year">`)}</div>
+            <p class="hint">From that amount on, the rate counts for everything in it.</p></div>`))}
+        ${pot && html`<div class="block fields" data-new-rate hidden>${choose('Since when is that the interest?', html`${radio('always', 'no', 'From today', true)}${radio('always', 'yes', 'It always was', false)}`)}</div>`}
         ${actions(html`${pot && html`<button type="button" class="danger" data-open="close-pot" data-id="${id}">Close it</button>`}${save()}`)}</form>`;
 }
 
@@ -285,16 +296,19 @@ export function finish({book, now}, pot, monthly) {
 
 /** What it earned, what it earns now, and how to say what your bank really gave you. */
 function interestSheet({book, now}, {id}) {
-    const pot = findPot(book, id), {today} = book, rate = rateOn(pot, today), next = addMonths(monthOf(today), 1) + '-01';
+    const pot = findPot(book, id), {today} = book, rate = rateOn(pot, today, pot.saved), steps = stepsOn(pot, today), coming = nextInterest(pot, today);
+    const next = pot.told.has(coming) ? nextInterest(pot, coming) : coming; // that one you typed in already
     const soon = savedOn(book, now, next, [pot]).interest, year = pot.kind === 'tax-free' && taxFreeYears(book, now)[0];
     return html`${title('Interest', pot.name)}
         ${top(headline(about(pot.interest), 'so far', 'yours'))}
-        ${rate > 0 && sums(html`${plainRow('Every day now', rand(Math.round(pot.saved * rate / 36500)))}${plainRow('Added on ' + shortDay(next), rand(soon))}
+        ${earns(pot, today) && sums(html`${plainRow('Every day now', rand(Math.round(pot.saved * rate / 36500)))}${plainRow('Added on ' + shortDay(next), rand(soon))}
             ${plainRow('In the next year', rand(savedOn(book, now, inMonths(today, 12), [pot]).interest))}`)}
-        ${notice(rate > 0 ? `Worked out at ${rate}% a year, every day, and added on the 1st of the month.` : pot.until && pot.until <= today ? `It was fixed until ${shortDay(pot.until)}. Say what it earns now.` : 'It earns nothing now.')}
-        ${notice('What your bank gave you is always right. Type it in, and it takes the place of what the app worked out for that month.', false, pill(html`data-open="entry" data-kind="in" data-into="${id}" data-source="${INTEREST}"`, 'Type it in'))}
+        ${steps.length > 0 && sums(html`<p class="intro">It counts for everything in it, and not only for the part above.</p>${plainRow('Up to ' + whole(steps[0].from), rateOn(pot, today) + '%')}
+            ${steps.map(step => plainRow('From ' + whole(step.from), step.rate + '%'))}`, 'A higher rate for more')}
+        ${notice(earns(pot, today) ? `Worked out ${steps.length ? '' : `at ${rate}% a year, `}every day, and added on the ${nth(pot.interestDay)} of the month.` : pot.until && pot.until <= today ? `It was fixed until ${shortDay(pot.until)}. Say what it earns now.` : 'It earns nothing now.')}
+        ${notice('What your bank gave you is always right. Type it in, and it takes the place of what the app worked out.', false, pill(html`data-open="entry" data-kind="in" data-into="${id}" data-source="${INTEREST}"`, 'Type it in'))}
         ${year && notice(`Tax-free savings: you put in ${whole(year.used)} of the ${whole(year.limit)} that SARS allows in this tax year.`)}
-        ${actions(html`<button type="button" class="quiet" data-open="pot" data-id="${id}">Change the rate</button>`)}`;
+        ${actions(html`<button type="button" class="quiet" data-open="pot" data-id="${id}" data-at="rate">Change it</button>`)}`;
 }
 
 /** The money that you planned to put away before payday, and did not yet. */

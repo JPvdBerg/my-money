@@ -9,7 +9,7 @@ import {addDays, daysBetween, monthOf} from './dates.js';
 import {detectPaydays, existingSpelling, isMonth, lastSalary, nextOrder, makeBook} from './book.js';
 import {categorise, normalise, same, SAVINGS, UNSORTED} from './rules.js';
 import {activeIn, covers, isPlannedFor, kindOf, makesWay, membersOf, plannedLater, sameMembers, thisTime, withAmountFrom, withEarlierStart, withPaydayMoved, withThisTime} from './plan.js';
-import {changeIn, findPot, FIRST, putInSince, rateOn, savedAs, savingAhead, taxYearOf} from './savings.js';
+import {changeIn, findPot, FIRST, isRateOn, putInSince, savedAs, savingAhead, taxYearOf} from './savings.js';
 import {CARD} from './card.js';
 import {sum} from './money.js';
 
@@ -269,30 +269,34 @@ const isEmpty = value => value == null || value === false || value === '' || (ty
 const filled = record => Object.fromEntries(Object.entries(record).filter(([, value]) => !isEmpty(value)));
 
 /** What is saved of one of your savings. What is as usual is left out, and the rest is worked out, see savings.js. */
-function potRecord({name, target, before, from, began, amount, once, later, skipped, starts, order, keep, by, asked, closed, since, kind, notice, until, rates, putIn, spends = []}) {
+function potRecord({name, target, before, from, began, amount, once, later, skipped, starts, order, keep, by, asked, closed, since, kind, notice, until, rates, steps, interestDay, putIn, spends = []}) {
     return filled({name, target, before, from, began: began === from ? null : began, monthly: amount, once, later, skipped, starts, order, keep, by, asked, closed, since,
-        kind: kind === 'normal' ? null : kind, notice, until, rates, putIn,
+        kind: kind === 'normal' ? null : kind, notice, until, rates, steps: filled(steps), interestDay: interestDay === 1 ? null : interestDay, putIn,
         spends: spends.map(({id, text, amount, note, url, group, date, asked}) => filled({id, text, amount, note, url, group, date, asked}))});
 }
 const savePlan = (book, pot) => saveRecord(book, 'saving', pot);
 
 /**
  * New savings, or what you changed about them.
- * @param filledIn {id, name, target, saved, keep, by, kind, notice, until, rate, always, putIn}, and
- *        for new ones monthly and startsNow. saved is what is in it now. rate is in % a year, and it
- *        counts from today unless it always was that. putIn is what you put in it this tax year
+ * @param filledIn {id, name, target, saved, keep, by, kind, notice, until, rate, higher, always,
+ *        interestDay, putIn}, and for new ones monthly and startsNow. saved is what is in it now.
+ *        rate is in % a year and higher its steps, see stepsOn() in savings.js. They count from today,
+ *        unless it always was that. putIn is what you put in it this tax year
  */
-export function savePot(book, {id, name, target, saved, keep, by, kind = 'normal', notice, until, rate = 0, always = false, putIn = null, monthly = 0, startsNow = true}) {
+export function savePot(book, {id, name, target, saved, keep, by, kind = 'normal', notice, until, rate = 0, higher = [], always = false, interestDay = 1, putIn = null, monthly = 0, startsNow = true}) {
     const {today} = book, old = findPot(book, id), next = startsNow ? null : book.coming[0];
-    const pot = old ?? {id: book.pots.some(other => other.id === FIRST) ? newId('pot') : FIRST, order: nextOrder(book.pots), began: today, rates: {},
+    const pot = old ?? {id: book.pots.some(other => other.id === FIRST) ? newId('pot') : FIRST, order: nextOrder(book.pots), began: today, rates: {}, steps: {},
         amount: next ? 0 : monthly, later: next && monthly ? {[next.start]: monthly} : {}};
     // The same balance again changes nothing. Another one counts from today, and what you did today is already in it.
     const {before, from} = old?.saved === saved ? old : {before: saved - sum(book.rows.filter(row => row.date === today), row => changeIn(pot, row)), from: today};
-    const about = {kind, notice: kind === 'notice' ? notice : null, until: kind === 'fixed' ? until : null};
-    const rates = rate === rateOn({...pot, ...about}, today) ? pot.rates : !old || always ? (rate ? {[pot.began]: rate} : {}) : {...pot.rates, [today]: rate};
+    const about = {kind, notice: kind === 'notice' ? notice : null, until: kind === 'fixed' ? until : null, interestDay};
+    // The steps belong to the rate of that day, so they are saved under the same one.
+    const isSame = isRateOn({...pot, ...about}, today, {rate, higher}), isAllNew = !old || always, since = isAllNew ? pot.began : today;
+    const rates = isSame ? pot.rates : {...(isAllNew ? {} : pot.rates), ...(rate || higher.length || !isAllNew ? {[since]: rate} : {})};
+    const steps = isSame ? pot.steps : {...(isAllNew ? {} : pot.steps), [since]: Object.fromEntries(higher.map(one => [one.from, one.rate]))};
     // You set a new goal after you reached the old one. What you bought for that one is not for this one.
     const isNext = old?.target > 0 && old.reached >= old.target && old.target !== target;
-    const changed = {...pot, name, target, before, from, keep, by: keep ? null : by, asked: by === old?.by ? old?.asked : null, ...about, rates, ...(isNext && {since: addDays(today, 1)}),
+    const changed = {...pot, name, target, before, from, keep, by: keep ? null : by, asked: by === old?.by ? old?.asked : null, ...about, rates, steps, ...(isNext && {since: addDays(today, 1)}),
         putIn: kind !== 'tax-free' ? null : putIn === null ? pot.putIn : {year: taxYearOf(today), amount: putIn - (old ? putInSince(book, {...old, putIn: null}, taxYearOf(today)) : 0)}};
     // The first savings can be a guess, from payments that went somewhere. With a second one it has to be real.
     return [...(old ? [] : book.pots.filter(other => other.isGuess).flatMap(other => savePlan(book, other))), ...savePlan(book, changed)];

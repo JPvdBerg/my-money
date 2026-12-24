@@ -16,18 +16,19 @@
 // day is only on your list: nobody knows when it goes off, so the app says that it did not.
 //
 // Interest goes the way South African banks do it: counted every day over what is in the pot, and
-// added once a month. The rate is the nominal one, because that is what a bank counts with. If you
-// type in what you really got for a month, that takes the place of what the app worked out.
+// added once a month, on the day your bank does that. The rate is the nominal one, because that is
+// what a bank counts with, and it can go up in steps when there is more in it. If you type in what
+// you really got, that takes the place of what the app worked out, and it grows again from that day.
 
 import {CARD, payAfter} from './card.js';
-import {isIn, isWaitingForPay} from './book.js';
+import {dayIn, isIn, isWaitingForPay} from './book.js';
 import {addDays, addMonths, daysBetween, monthOf} from './dates.js';
 import {round, sum} from './money.js';
 import {thisTime, usualOn} from './plan.js';
 import {same, SAVINGS} from './rules.js';
 
 const TOO_FAR = 1200;     // paydays, so a hundred years
-const LATE = 5;           // days: interest that lands this early in a month is for the month before
+const LATE = 5;           // days: interest that comes this soon after the day it should, is still that one
 /** What to put the interest under that you type in yourself. */
 export const INTEREST = 'Interest';
 /** Interest a year that you pay no tax on, if you are under 65. From SARS. */
@@ -55,18 +56,29 @@ const byDate = ({date: a = '9999'}, {date: b = '9999'}) => a < b ? -1 : a > b ? 
 
 // ---------- Interest ----------
 
-/** The interest in % a year on this day. A new rate counts from the day you said. */
-export function rateOn({rates, kind, until}, date) {
-    if (kind === 'fixed' && until && date >= until) return 0; // nobody knows yet what it does after that
-    const from = Object.keys(rates).filter(day => day <= date).sort().at(-1);
-    return from ? rates[from] : 0;
-}
+/** Since when the rate of this day counts. Nobody knows yet what a fixed account does after its last day. */
+const rateSince = ({rates, kind, until}, date) => kind === 'fixed' && until && date >= until ? '' : Object.keys(rates).filter(day => day <= date).sort().at(-1) ?? '';
 
-/** What this much earns from one day to another. Not rounded, because that is only done once a month. */
+/** The steps in the rate on this day: from this many cents in it on, it is this rate. The lowest first. */
+export const stepsOn = (pot, date) => Object.entries(pot.steps?.[rateSince(pot, date)] ?? {}).map(([from, rate]) => ({from: Number(from), rate})).sort((a, b) => a.from - b.from);
+
+/**
+ * The interest in % a year on this day, with this much in it. A higher rate counts for all of it.
+ * Without an amount it is the rate that it starts with.
+ */
+export const rateOn = (pot, date, amount = 0) => stepsOn(pot, date).findLast(step => step.from <= amount)?.rate ?? pot.rates[rateSince(pot, date)] ?? 0;
+
+/** Whether this is what counts on this day: the rate it starts with, and the steps after it. */
+export const isRateOn = (pot, date, {rate, higher}) => rate === rateOn(pot, date) && JSON.stringify(higher) === JSON.stringify(stepsOn(pot, date));
+
+/** Whether it earns anything, now or once there is more in it. */
+export const earns = (pot, date) => rateOn(pot, date) > 0 || stepsOn(pot, date).length > 0;
+
+/** What this much earns from one day to another. Not rounded, because that is only done when it is added. */
 function earned(pot, amount, from, to) {
     let total = 0;
     for (const end of [...[...Object.keys(pot.rates), pot.until].filter(day => day > from && day < to).sort(), to]) {
-        total += Math.max(0, amount) * rateOn(pot, from) / 100 * daysBetween(from, end) / 365;
+        total += Math.max(0, amount) * rateOn(pot, from, amount) / 100 * daysBetween(from, end) / 365;
         from = end;
     }
     return total;
@@ -82,20 +94,24 @@ class Counter {
         this.since = date;
         this.left += amount;
     }
-    /** On the first of a month, the interest of the month before is added. */
+    /** On the day of the bank, all of it is added. Unless you typed in what you got: then that is in it already. */
     addInterest(date) {
         this.change(date, 0);
-        const amount = this.pot.told.has(monthOf(addDays(date, -1))) ? 0 : round(this.grown);
+        if (this.pot.told.has(date)) return 0;
+        const amount = round(this.grown);
         this.grown = 0;
         this.left += amount;
         return amount;
     }
 }
 
-/** The first days of the months after one day, and before another. */
-function newMonths(after, before) {
+/** The next day that your bank adds the interest, after this one. Day 31 is the last day of a shorter month. */
+export const nextInterest = ({interestDay}, after) => [monthOf(after), addMonths(monthOf(after), 1)].map(month => dayIn(month, interestDay)).find(day => day > after);
+
+/** All those days, after one day and before another. */
+function interestDays(pot, after, before) {
     const days = [];
-    for (let month = addMonths(monthOf(after), 1); month + '-01' < before; month = addMonths(month, 1)) days.push(month + '-01');
+    for (let day = nextInterest(pot, after); day < before; day = nextInterest(pot, day)) days.push(day);
     return days;
 }
 
@@ -119,32 +135,34 @@ export function savingsPots(book, settings = {}) {
  * before    what you said is in it on the day from. The app follows it since began
  * saved     what is in it now
  * interest  how much of that is interest, and added is the list of what the app worked out itself
- * grown     the interest since the first of this month, which is not in it yet
+ * grown     the interest since the last time, which is not in it yet
+ * told      the days on which nothing is added, because you typed in what you got
  * spent     what you bought from it for this goal
  * reached   how far you are: for something you spend, what you already bought counts too
  * monthly   what you plan to put away before the next payday, and usually after everything you planned
  */
 function withBalance(book, {name = 'My goal', target = 0, monthly = 0, before = 0, from = book.today, began = from, keep = false, by = null, closed = null,
-    kind = 'normal', notice = null, until = null, rates = {}, spends = [], ...record}) {
-    const pot = {...record, name, target, before, from, began, keep, by, closed, kind, notice, until, rates, amount: monthly, category: /savings/i.test(name) ? name : 'Savings for ' + name};
+    kind = 'normal', notice = null, until = null, rates = {}, steps = {}, interestDay = 1, spends = [], ...record}) {
+    const pot = {...record, name, target, before, from, began, keep, by, closed, kind, notice, until, rates, steps, interestDay, amount: monthly, category: /savings/i.test(name) ? name : 'Savings for ' + name};
     const rows = book.rows.filter(row => row.date >= from && changeIn(pot, row) !== 0).toReversed(); // the oldest first
     const typedIn = rows.filter(row => row.account === pot.id && isInterest(row));
-    pot.told = new Set(typedIn.map(row => monthOf(addDays(row.date, -LATE)))); // the months of which you typed in the interest
+    pot.told = new Set(typedIn.map(row => nextInterest(pot, addDays(row.date, -LATE))));
 
     const counter = new Counter(pot, before, from);
     pot.added = [];
-    const months = newMonths(from, addDays(book.today, 1));
-    const monthsUntil = date => {
-        while (months[0] <= date) {
-            const first = months.shift(), amount = counter.addInterest(first);
-            if (amount) pot.added.unshift({date: first, amount});
+    const days = interestDays(pot, from, addDays(book.today, 1));
+    const addUntil = date => {
+        while (days[0] <= date) {
+            const day = days.shift(), amount = counter.addInterest(day);
+            if (amount) pot.added.unshift({date: day, amount});
         }
     };
     for (const row of rows) {
-        monthsUntil(row.date);
+        addUntil(row.date);
         counter.change(row.date, changeIn(pot, row));
+        if (typedIn.includes(row)) counter.grown = 0; // this was all of it, up to this day
     }
-    monthsUntil(book.today);
+    addUntil(book.today);
     counter.change(book.today, 0);
     pot.saved = Math.max(0, counter.left);
     pot.grown = counter.grown;
@@ -238,10 +256,10 @@ function* calendar(book, now, {pots = openPots(book), until = '9999', then = nul
     const still = stillToSave(book, now);
     let start = today, putOf = one => still.find(item => item.pot.id === one.pot.id)?.left ?? 0;
     for (let i = 0, next = payAfter(book, book.pay); i <= TOO_FAR && start <= until; i++, next = payAfter(book, next)) {
-        const months = newMonths(addDays(start, start === today ? 0 : -1), next.start);
+        const after = addDays(start, start === today ? 0 : -1); // what is added today is in it already
         const happens = all.flatMap(one => [
             {one, kind: 'put', date: start, wanted: putOf(one)},
-            ...months.map(date => ({one, kind: 'interest', date})),
+            ...interestDays(one.pot, after, next.start).map(date => ({one, kind: 'interest', date})),
             ...one.todo.filter(({date}) => date >= start && date < next.start).map(what => ({one, ...what})),
         ]).filter(({date}) => date <= until).sort((a, b) => byDate(a, b) || ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
         for (const {one, kind, date, item = null, wanted = 0} of happens) {
@@ -270,7 +288,7 @@ function* calendar(book, now, {pots = openPots(book), until = '9999', then = nul
 export function goalDate(book, now, pot, then = pot.usually) {
     if (pot.reached >= pot.target) return book.today;
     for (const {date, reached} of calendar(book, now, {pots: [pot], then})) if (reached >= pot.target) return date;
-    return then > 0 || rateOn(pot, book.today) > 0 ? Infinity : null;
+    return then > 0 || earns(pot, book.today) ? Infinity : null;
 }
 
 /** What happens to your savings is one of three things: put, interest or spent. */

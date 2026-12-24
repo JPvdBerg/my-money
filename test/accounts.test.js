@@ -22,7 +22,8 @@ const buy = (app, amount, category = 'Fuel', date = TODAY) => app.do(book => sav
 const repay = (app, amount, date = TODAY, account = null) => app.do(book => saveEntry(book, {date, text: 'Card', amount: -R(amount), category: 'Card', account}));
 const now = (app, day) => forecast(app.on(day));
 const lineOf = (book, name) => budgetsIn(book, book.pay).everyday.find(line => line.budget.category === name);
-const form = values => { const data = new FormData(); Object.entries({when: TODAY, text: '', newCategory: '', incomeText: '', ...values}).forEach(pair => data.append(...pair)); return data; };
+/** What you filled in. A list is for boxes with the same name. */
+const form = values => { const data = new FormData(); Object.entries({when: TODAY, text: '', newCategory: '', incomeText: '', ...values}).forEach(([name, value]) => [value].flat().forEach(one => data.append(name, one))); return data; };
 const context = (app, params = {}) => { const {docs, book} = app.look(); return {docs, book, now: forecast(book), params, view: 0, search: {text: ''}, store: {name: null}, back: {href: '#/home', title: 'Home'}, fresh: null}; };
 /** Both sides of every rand: where it came from is where it went. */
 const isEven = (book, pay = book.pay) => { const {moneyIn, withCard, fromPots, moneyOut, saved, paidOff, change} = flowIn(book, pay); assert.equal(moneyIn + withCard + fromPots, moneyOut + saved + paidOff + change); };
@@ -166,6 +167,20 @@ test('savings from the form: a name, a goal, a kind and a rate, and what they be
     assert.match(effectOfPot(context(one), second.changes, second.id).text, /In a year there is R2,\d+ in Rainy day\. R\d+ of that is interest\./);
     one.do(() => second.changes);
     // Not enough in time: then it says so, and what it would take.
+    // A higher rate for more, and the day it is added.
+    const steps = more => fill({id: 'saving', name: 'Holiday', saved: '1000', rate: '7.5', interestDay: '18', stepFrom: ['60 000', '30000', ''], stepRate: ['8,25', '8%', ''], ...more});
+    assert.match(steps({stepRate: ['8.25', '', '']}).mistake, /from how much/);
+    assert.match(steps({stepFrom: ['60000', '', ''], stepRate: ['8', '9', '']}).mistake, /from how much/);
+    assert.match(steps({interestDay: '32'}).mistake, /1 to 31/);
+    one.do(() => steps({}).changes);
+    const {rates, steps: saved, interestDay} = one.on().pots[0], panel = () => String(DRAWERS['pot-interest'](context(one), {id: 'saving'}));
+    assert.deepEqual([rates, saved, interestDay], [{[TODAY]: 7.5}, {[TODAY]: {3000000: 8, 6000000: 8.25}}, 18]);
+    assert.match(String(pot(context(one, {id: 'saving'}))), /7\.5% a year, 8% from R30,000/);
+    assert.match(panel(), /Up to R30,000.*7\.5%.*From R30,000.*8%.*From R60,000.*8\.25%.*18th of the month/s);
+    assert.match(String(DRAWERS.pot(context(one), {id: 'saving'})), /name="stepFrom" value="30000".*name="stepRate" value="8"/s);
+    one.do(() => steps({stepFrom: '', stepRate: '', interestDay: ''}).changes); // all of it away again
+    assert.deepEqual([one.on().pots[0].steps, one.on().pots[0].interestDay], [{}, 1]);
+    assert.doesNotMatch(panel(), /Up to/);
     const late = FORMS.pot(context(one), form({id: 'saving', name: 'Holiday', saved: '1000', keep: 'no', target: '50000', by: '2030-12-01', kind: 'normal', rate: '7.5', always: 'no'}));
     assert.match(effectOfPot(context(one), late.changes, 'saving').text, /short\. It takes R[\d,]+ every payday to have it in time\./);
 });

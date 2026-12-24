@@ -282,6 +282,84 @@ test('the interest you type in takes the place of what the app worked out, never
     assert.ok(pot(app, BIKE, '2030-08-01').added[0].date === '2030-08-01'); // July itself is worked out again
 });
 
+test('what you typed in is all of it up to that day, so from there it grows again', () => {
+    const app = at({'2030-05-01': 7}, {}, '2030-07-02');
+    type(app, 50, 'Interest', {account: BIKE, date: '2030-06-23'}); // your bank adds it on another day than the app thinks
+    assert.deepEqual(pot(app).added.map(one => one.date), ['2030-06-01']);
+    const {saved, added: [first]} = pot(app, BIKE, '2030-08-01');
+    assert.deepEqual([first.date, first.amount], ['2030-08-01', Math.round((saved - first.amount) * 0.07 * 39 / 365)]); // 23 June to 1 August
+});
+
+test('the interest is added on the day of your bank, also in a short month', () => {
+    const days = (interestDay, today, from = '2030-12-15') => pot(at({'2030-12-15': 7}, {from, interestDay}, today)).added.map(one => one.date.slice(5)).toReversed();
+    assert.deepEqual(days(18, '2031-02-18'), ['12-18', '01-18', '02-18']);
+    assert.deepEqual(days(31, '2031-04-29'), ['12-31', '01-31', '02-28', '03-31']);
+    assert.deepEqual(days(30, '2031-03-30'), ['12-30', '01-30', '02-28', '03-30']);
+    assert.deepEqual(days(29, '2032-03-01', '2032-01-01'), ['01-29', '02-29']); // a leap year
+    assert.deepEqual(days(undefined, '2031-02-18'), ['01-01', '02-01']); // you never said it: the first
+    const app = at({'2030-05-01': 7}, {interestDay: 18}, '2030-06-23');
+    assert.deepEqual(pot(app).added.map(one => one.amount), [31, 17].map((days, i) => Math.round((R(10000) + (i ? 0 : 3260)) * 0.07 * days / 365)));
+    // Typed in a day early or a few days late, it is still that one. A week later it is not.
+    for (const [date, wanted] of [['2030-06-17', ['05-18']], ['2030-06-18', ['05-18']], ['2030-06-22', ['05-18']], ['2030-06-23', ['06-18', '05-18']]]) {
+        const undo = type(app, 60, 'Interest', {account: BIKE, date});
+        assert.deepEqual(pot(app).added.map(one => one.date.slice(5)), wanted, date);
+        undo();
+    }
+    assert.deepEqual(on(at({'2030-05-01': 7}, {interestDay: 18}, '2030-05-10'), '2030-06-23').interest, pot(app).interest); // what it was, and what it will be
+});
+
+test('a higher rate for more: it counts for all of it, from the moment that there is enough', () => {
+    const steps = {'2030-05-01': {3000000: 5, 6000000: 5.5, 12000000: 6}}, app = at({'2030-05-01': 4}, {before: R(29999), steps});
+    assert.deepEqual([0, 29999.99, 30000, 60000, 119999, 120000, 2500000].map(rands => rateOn(pot(app), '2030-05-01', R(rands))), [4, 4, 5, 5.5, 5.5, 6, 6]);
+    assert.equal(rateOn(pot(app), '2030-04-30', R(60000)), 0); // before you had it
+    assert.equal(rateOn(pot(app), '2030-05-01'), 4); // without an amount: where it starts
+    // R29,999 for ten days, and R1 more for the other 21.
+    const day = at({'2030-05-01': 4}, {before: R(29999), steps}, '2030-05-31');
+    type(day, -1, 'Savings', {pot: BIKE, date: '2030-05-11'});
+    assert.equal(pot(day, BIKE, '2030-06-01').added[0].amount, Math.round((R(29999) * 4 * 10 + R(30000) * 5 * 21) / 36500));
+});
+
+test('years of saving over every step: the same as counting it by hand, day by day', () => {
+    const table = [[0, 4], [3000000, 5], [6000000, 5.5], [12000000, 6]];
+    const app = at({'2030-05-01': 4}, {before: R(1000), monthly: R(8000), interestDay: 18, steps: {'2030-05-01': Object.fromEntries(table.slice(1))}}, '2030-05-10');
+    const [book, now] = look(app), until = '2032-05-10', line = savingsLine(book, now, until), puts = new Map(line.slice(1).map((point, i) => [point.date, point.put - line[i].put]));
+    let left = R(1000), grown = 0;
+    for (let date = '2030-05-01'; date <= until; date = addDays(date, 1)) {
+        if (date.endsWith('-18')) [left, grown] = [left + Math.round(grown), 0];
+        left += puts.get(date) ?? 0;
+        if (date < until) grown += left * table.findLast(([from]) => from <= left)[1] / 36500;
+    }
+    assert.ok(left > R(200000));
+    assert.equal(on(app, until).left, left);
+});
+
+test('the steps and the day stay, whatever else you change', () => {
+    const steps = {'2030-05-01': {2500000: 8}}, app = at({'2030-05-01': 7}, {interestDay: 18, steps}, '2030-08-15');
+    const same = (rates, wanted) => assert.deepEqual([pot(app).rates, pot(app).steps, pot(app).interestDay], [rates, wanted, 18]);
+    app.do(book => saveSpend(book, book.pots[0], {text: 'Bell', amount: R(20)}));
+    app.do(book => saveFromNowOn(book, {type: 'saving', record: book.pots[0], pay: book.pay, due: null}, R(300)));
+    app.do(book => closePot(book, book.pots[0]));
+    app.do(book => reopenPot(book, book.pots[0]));
+    app.do(book => savePot(book, {...book.pots[0], rate: 7, higher: [{from: 2500000, rate: 8}]}));
+    same({'2030-05-01': 7}, steps); // the same again changes nothing
+    app.do(book => savePot(book, {...book.pots[0], rate: 7, higher: [{from: 2500000, rate: 8.5}]})); // only the step is new
+    same({'2030-05-01': 7, '2030-08-15': 7}, {...steps, '2030-08-15': {2500000: 8.5}});
+    assert.deepEqual(['2030-08-14', '2030-08-15'].map(day => rateOn(pot(app), day, R(30000))), [8, 8.5]);
+    app.do(book => savePot(book, {...book.pots[0], rate: 7})); // no steps any more
+    same({'2030-05-01': 7, '2030-08-15': 7}, steps);
+    assert.deepEqual(['2030-08-14', '2030-08-15'].map(day => rateOn(pot(app), day, R(30000))), [8, 7]);
+    app.do(book => savePot(book, {...book.pots[0], rate: 0, higher: [{from: 4500000, rate: 9}], always: true})); // nothing at first
+    same({'2030-05-01': 0}, {'2030-05-01': {4500000: 9}});
+    assert.equal(goalDate(...look(app), {...pot(app), target: R(20000)}, 0), Infinity); // it could still earn something
+});
+
+test('savings from before there were steps and days look the same when you save them again', () => {
+    const app = at({'2030-05-01': 7}, {}, '2030-08-15');
+    app.do(book => savePot(book, {...book.pots[0], rate: 7}));
+    const {goal} = app.look().docs.settings;
+    assert.deepEqual([goal.rates, goal.steps, goal.interestDay], [{'2030-05-01': 7}, undefined, undefined]);
+});
+
 test('say what is really in it: from then on it counts from there, and the payments before it stay', () => {
     const app = at({'2030-05-01': 7}, {}, '2030-06-10');
     type(app, -200, 'Savings', {pot: BIKE});

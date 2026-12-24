@@ -9,7 +9,8 @@ plan says when it is paid off. What you pay off is one amount with the minimum i
 R5 000 and that is what goes off, and a tap shows how much of it FNB asks and on which day.
 Bought something with it? Then it counts in its budget at once, and the money for it is kept aside.
 
-Saving for more than one thing? Every savings account has its own balance, goal and interest rate.
+Saving for more than one thing? Every savings account has its own balance, goal and interest: the rate,
+higher rates for more money, and the day your bank adds it.
 Move money between them, pay from them, and see what you will have on any day: tap the big number
 for what it becomes, or press a bar to see what that is made of. Make a list of what you will buy from
 each, with a price, a description and a link to the shop, and tick off what you bought.

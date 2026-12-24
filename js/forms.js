@@ -72,6 +72,16 @@ export function readEntry(book, form) {
     return {changes, payday, row: {...saved.value, id: saved.id, category: saved.value.chosen ?? UNSORTED}};
 }
 
+/** "7.5", "7,5" or "7.5%" */
+const percent = text => Number((text ?? '').replace(',', '.').replace('%', '').trim() || 0);
+
+/** The interest that is filled in: the rate, and its steps. See stepsOn() in savings.js. */
+export function ratesIn(form) {
+    const rates = form.getAll('stepRate').map(percent);
+    const higher = form.getAll('stepFrom').map((from, i) => ({from: readAmount(from) ?? 0, rate: rates[i]})).filter(({from, rate}) => from || rate).sort((a, b) => a.from - b.from);
+    return {rate: percent(form.get('rate')), higher};
+}
+
 export const FORMS = {
     entry({docs, book}, form) {
         const result = readEntry(book, form);
@@ -180,18 +190,20 @@ export const FORMS = {
     /** New savings, or a change of the ones with this id. */
     pot({book}, form) {
         const id = form.get('id'), {today} = book;
-        const read = name => form.get(name)?.trim() ? readAmount(form.get(name)) : 0, count = name => Number((form.get(name) ?? '').replace(',', '.').replace('%', '').trim() || 0);
+        const read = name => form.get(name)?.trim() ? readAmount(form.get(name)) : 0, count = name => percent(form.get(name));
         const name = form.get('name').trim(), keep = form.get('keep') === 'yes', kind = form.get('kind') ?? 'normal';
         const [saved, target, monthly, putIn] = ['saved', 'target', 'monthly', 'putIn'].map(read);
-        const [rate, notice, by, until] = [count('rate'), count('notice'), keep ? null : form.get('by') || null, form.get('until') || null];
+        const [notice, by, until, interestDay] = [count('notice'), keep ? null : form.get('by') || null, form.get('until') || null, count('interestDay') || 1], {rate, higher} = ratesIn(form);
         if (!name) return mistake('Give it a name, such as Holiday.');
         if (book.pots.some(other => other.id !== id && !other.isGuess && same(other.name, name))) return mistake(`You already have savings with the name ${name}.`);
         if ([saved, target, monthly, putIn].includes(null)) return mistake('Those amounts are not all numbers, such as 5000.');
         if (!(rate >= 0 && rate <= 50)) return mistake('The interest is a number a year, such as 7.5.');
+        if (!higher.every(step => step.from > 0 && step.rate > 0 && step.rate <= 50)) return mistake('Say from how much you get another rate, and which one, such as 30000 and 5.');
+        if (!(Number.isInteger(interestDay) && interestDay >= 1 && interestDay <= 31)) return mistake('The day your bank adds the interest is a number from 1 to 31.');
         if (by && !(isRealDate(by) && by > today)) return mistake('The day you want to spend it still has to come.');
         if (kind === 'notice' && !(Number.isInteger(notice) && notice >= 1 && notice <= 365)) return mistake('Say how many days of notice your bank wants, such as 32.');
         if (kind === 'fixed' && !(until && isRealDate(until))) return mistake('Say on which day your money is free again.');
-        const changes = change.savePot(book, {id, name, target, saved, keep, by, kind, notice, until, rate, always: form.get('always') === 'yes',
+        const changes = change.savePot(book, {id, name, target, saved, keep, by, kind, notice, until, rate, higher, interestDay, always: form.get('always') === 'yes',
             putIn: form.get('putIn')?.trim() ? putIn : null, monthly, startsNow: form.get('starts') !== 'later'});
         const place = changes.at(-1).id;
         return {id: place === savedAs(FIRST) ? FIRST : place, changes, message: id ? `${name} is saved.` : `${name} is one of your savings now.`};
