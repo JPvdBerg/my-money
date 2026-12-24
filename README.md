@@ -67,7 +67,7 @@ saved. Everything else is worked out again each time, so it can't disagree with 
 | File | What it does |
 |---|---|
 | `index.html` | The frame: menu, an empty page, an empty drawer. Also says which code may run |
-| `css/style.css` | How it looks, in nine parts. The colours are at the top |
+| `css/style.css` | How it looks. The rules and the colours are at the top |
 | `js/app.js` | Ties everything together: draws pages, opens the drawer, saves, goes back |
 | **The sums** | |
 | `js/money.js` | Amounts, in whole cents. Reading and writing them |
@@ -82,6 +82,7 @@ saved. Everything else is worked out again each time, so it can't disagree with 
 | `js/changes.js` | Everything that can change your data, as lists of changes |
 | **The screen** | |
 | `js/html.js` | Makes safe HTML, so a name can never become code |
+| `js/blocks.js` | The building blocks: every page and every drawer is made of these |
 | `js/pages.js` | The pages |
 | `js/drawers.js` | What slides in when you add or edit something |
 | `js/forms.js` | What happens when you save a form or press a button |
@@ -108,13 +109,20 @@ A good order to read them: `money.js`, `dates.js`, `book.js`, `engine.js`, `page
 - **The number you tap is the big number on the page it opens.** A test follows the rows
   to check it.
 - **A tap shows, a button edits.** Rows, bars and figures go further in: overview, category, payment. Never deeper.
+- **Nothing floats.** Everything stands in a white block with its heading inside it, on every page and
+  in every drawer. A test looks for words outside a block.
+- **You can see what you can press.** A button has a filled shape, an outline is something to choose or
+  fill in, and a row with an arrow goes further. Words alone are never a button. A test checks that too.
+- **You see what it does before you save.** Next to the button it says what changes, from what to what.
 - **Easy to read.** Text has a contrast of at least 7 to 1, in light and dark. A test checks it.
 - **Small when you do it daily, bigger when it is rare.** Adding a payment gets two words. Payday
   gets a new ruler.
 - **Honest.** It does not call a day "without spending" unless your statement covers it, and bad
   news is always plain.
 
-Ideas came from [progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/),
+Ideas came from [common regions](https://www.nngroup.com/articles/common-region/),
+[buttons that look like buttons](https://www.nngroup.com/articles/flat-ui-less-attention-cause-uncertainty/),
+[progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/),
 [Family Values](https://benji.org/family-values),
 [Invisible Details of Interaction Design](https://rauno.me/craft/interaction-design),
 [You Don't Need Animations](https://emilkowal.ski/ui/you-dont-need-animations) and

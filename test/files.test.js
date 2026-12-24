@@ -66,9 +66,34 @@ test('every page and drawer can be drawn, with and without data', () => {
         for (const b of book.budgets) drawn.push(String(DRAWERS.budget(c, {id: b.id})), String(DRAWERS.entry(c, {bill: b.id, due: ''})));
         for (const text of drawn) {
             assert.doesNotMatch(text, /undefined|NaN|\[object|<img/);
+            assert.deepEqual(outOfPlace(text), []);
         }
     }
 });
+
+/**
+ * Words that lie loose on the background, and buttons that do not look like one. What a page is
+ * made of is in blocks.js, and this finds what somebody wrote without it.
+ */
+function outOfPlace(drawn) {
+    const found = [], open = [];
+    const isIn = (...kinds) => open.some(({kind}) => kinds.some(one => kind.includes(one)));
+    for (const [, end, tag, attributes, words] of drawn.matchAll(/<(\/?)([a-z][a-z0-9]*)([^>]*)>([^<]*)/g)) {
+        const kind = (attributes.match(/class="([^"]*)"/)?.[1] ?? '').split(' ');
+        if (end) open.pop();
+        else if (!attributes.endsWith('/') && !['input', 'br'].includes(tag)) open.push({tag, kind: attributes.includes('id="sheet-title"') ? ['drawer-name'] : kind});
+        if (end) continue;
+        const looks = {
+            button: () => !attributes.includes('class=') || ['quiet', 'danger', 'money', 'tick-box', 'readout', 'figure', 'small'].some(one => kind.includes(one)) || kind[0] === ''
+                || (kind.includes('line') && (kind.includes('go') || /role="switch"|data-do=/.test(attributes))), // an arrow, a switch, or an icon
+            a: () => kind.includes('line') || kind.includes('round') || isIn('bars', 'money'),
+            summary: () => kind.includes('line') || ['rest', 'more-choices'].some(one => open.at(-2).kind.includes(one)),
+        }[tag];
+        if (looks && !looks()) found.push('does not look like a button: ' + attributes);
+        if (words.trim() && !isIn('block', 'strip', 'heading', 'notice', 'actions', 'switcher', 'hidden', 'drawer-name')) found.push('lies loose: ' + words.trim());
+    }
+    return found;
+}
 
 test('on payday, before the salary is in, nothing says that you are over', () => {
     const {docs} = example();

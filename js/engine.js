@@ -2,7 +2,7 @@
 // function takes the book (see book.js) and gives back an answer, which makes it easy to test.
 
 import {addDays, addMonths, daysBetween, monthOf, shortDay} from './dates.js';
-import {perDay, round, roundRand, sum} from './money.js';
+import {perDay, roundRand, sum} from './money.js';
 import {same, SAVINGS, suggestKeyword, UNSORTED} from './rules.js';
 import {dayIn, daysIn, isIn, isWaitingForPay} from './book.js';
 import {leastAt} from './card.js';

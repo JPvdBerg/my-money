@@ -22,13 +22,13 @@ const contrast = (a, b) => {
 for (const [name, start] of [['light', ':root {'], ['dark', ':root[data-theme=dark] {']]) {
     test(`everything is easy to read in ${name}`, () => {
         const colours = coloursOf(start);
-        for (const behind of ['page', 'soft', 'sheet']) {
+        for (const behind of ['page', 'card', 'soft']) {
             for (const text of ['text', 'muted', 'accent', 'over']) atLeast(7, text, behind);
             for (const shape of ['edge', 'tick']) atLeast(3, shape, behind);
         }
-        atLeast(7, 'text', 'picked');       // the tab you are on
-        atLeast(3, 'accent', 'picked');     // and its icon
-        atLeast(7, 'on-accent', 'accent');  // the words on a button
+        for (const text of ['text', 'accent']) atLeast(7, text, 'tint');    // on a button, and what you picked
+        for (const text of ['text', 'over']) atLeast(7, text, 'over-tint'); // on a warning, and on Delete
+        atLeast(7, 'on-accent', 'accent');  // the words on the main button
         atLeast(3, 'accent', 'line');       // the filled part of a bar next to the empty part
         atLeast(3, 'over', 'line');
 

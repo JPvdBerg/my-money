@@ -9,13 +9,14 @@ import {makeBook} from './book.js';
 import {forecast} from './engine.js';
 import {reversed, suggestCategory} from './changes.js';
 import {today} from './dates.js';
-import {html, logo} from './html.js';
+import {html, icon, ICONS, logo} from './html.js';
 import {centsPart, readAmount, whole} from './money.js';
 import {localStore} from './store.js';
 import {connect, isCloudReady} from './cloud.js';
+import {notice} from './blocks.js';
 import {DRAWERS, effectOf, effectOfCard, effectOfPlan, preview, shareNote} from './drawers.js';
 import {BUTTONS, FORMS, readEntry} from './forms.js';
-import {answer, buzz, changeText, glideHeight, listenToRuler, nextNumber, pick, shake, turnPage, watchBars, watchSwitches} from './feel.js';
+import {answer, buzz, changeInside, changeText, glideHeight, listenToRuler, nextNumber, pick, shake, turnPage, watchBars, watchSwitches} from './feel.js';
 import * as pages from './pages.js';
 
 const {home, spending, budget, goal, bills, flow, income, others, unplanned, category, payments, ahead, planning, card, sort, settings, rules, totals} = pages;
@@ -99,7 +100,7 @@ history.scrollRestoration = 'manual';
 const places = new Map(); // id -> {scroll, open}
 
 /** What you had folded open. By its name without numbers, because "2 done" can become "3 done". */
-const nameOf = fold => (fold.querySelector('summary .line-name') ?? fold.querySelector('summary')).textContent.replace(/\d+/g, '');
+const nameOf = fold => (fold.querySelector('summary :is(.line-name, .closed)') ?? fold.querySelector('summary')).textContent.replace(/\d+/g, '');
 const unfolded = () => [...main.querySelectorAll('details[open]')].map(nameOf);
 
 /** Without a place you were there for the first time: then everything is as the page made it. */
@@ -347,23 +348,24 @@ function live(form, changed) {
         const row = context.book.rows.find(other => other.id === boxes.id.value);
         // As long as it stays where it is, there is nothing to ask and nothing to save. Unless you
         // sorted it by hand: then you may still want the same for others like it.
-        form.querySelector('[data-then]').hidden = !row.byHand && !boxes.newCategory.value.trim() && (boxes.category.value || row.category) === row.category;
+        const asIs = !row.byHand && !boxes.newCategory.value.trim() && (boxes.category.value || row.category) === row.category;
+        form.querySelectorAll('[data-then]').forEach(part => part.hidden = asIs);
         form.querySelector('[data-preview]').innerHTML = preview(context,
             {row, keyword: boxes.keyword.value, scope: boxes.scope.value, margin: Number(boxes.margin.value)});
     }
     if (['budget', 'once'].includes(form.dataset.form)) {
         const result = FORMS[form.dataset.form](context, new FormData(form));
-        showEffect(form, result.mistake ? {text: ''} : effectOfPlan(context, result.changes, result.plan));
+        showEffect(form, result.mistake ? {} : effectOfPlan(context, result.changes, result.plan));
         const note = form.querySelector('[data-share]');
         if (note) changeText(note, shareNote(context, new FormData(form)));
     }
     if (form.dataset.form === 'card') {
         const result = FORMS.card(context, new FormData(form));
-        showEffect(form, result.mistake ? {text: ''} : effectOfCard(context, result.changes));
+        showEffect(form, result.mistake ? {} : effectOfCard(context, result.changes));
     }
     if (form.dataset.form === 'what-if' && changed) {
         document.getElementById('finish').innerHTML = pages.finish(context, Number(boxes.monthly.value) * 100);
-        form.querySelector('button').hidden = false;
+        form.querySelector('[type=submit]').hidden = false;
     }
 }
 
@@ -392,15 +394,16 @@ function liveEntry(form, boxes, changed) {
         form.querySelector('[data-add]').textContent = words.join(' ');
     }
     const result = readEntry(context.book, new FormData(form));
-    showEffect(form, result.mistake ? {text: ''} : effectOf(context, result.changes, result.row));
+    showEffect(form, result.mistake ? {} : effectOf(context, result.changes, result.row));
 }
 
-/** What saving this would do, just above the button. */
-function showEffect(form, effect) {
+/** What saving this would do, just above the button: what it is now, and what it becomes. */
+function showEffect(form, {rows = []}) {
     const box = form.querySelector('[data-effect]');
-    box.hidden = !effect.text;
-    changeText(box, effect.text);
-    box.classList.toggle('is-over', Boolean(effect.over));
+    const line = ({says, name, was, is, over}) => !name ? html`<p>${says}</p>`
+        : html`<p class="becomes"><span>${name}</span><span>${was && was !== is && html`<span class="was">${was}</span>${icon(ICONS.becomes)}`}<strong class="${over ? 'over' : ''}">${is}</strong></span></p>`;
+    box.hidden = !rows.length;
+    changeInside(box, String(html`${rows.map(line)}`));
 }
 
 // ---------- Listening ----------
@@ -523,7 +526,7 @@ function use(newStore) {
         redraw();
     }, error => {
         console.error(error);
-        show(html`<section class="empty"><h1>This account can't open it</h1><p>${error.code === 'permission-denied'
+        show(html`<section class="block empty"><h1>This account can't open it</h1><p>${error.code === 'permission-denied'
             ? 'This account has no access. Ask whoever runs the app, or sign in with another one.' : 'The database did not answer. Try again in a moment.'}</p>
             <button type="button" data-do="leave">Sign out</button></section>`);
     });
@@ -531,9 +534,9 @@ function use(newStore) {
 
 function askToSignIn(cloud) {
     document.body.classList.add('signed-out');
-    show(html`<section class="empty">${logo}<h1>Vasbyt</h1><p>What you have left until payday, the same on every device.</p>
+    show(html`<section class="block empty">${logo}<h1>Vasbyt</h1><p>What you have left until payday, the same on every device.</p>
         <button type="button" id="sign-in">Sign in with Google</button><p class="mistake" role="alert" hidden></p>
-        <p class="muted">Other people who use the app can't see your numbers. Whoever runs it can, in the database.</p></section>`);
+        ${notice('Other people who use the app can\u2019t see your numbers. Whoever runs it can, in the database.')}</section>`);
     document.getElementById('sign-in').onclick = () => cloud.signIn().catch(error => {
         if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(error.code)) return;
         const box = main.querySelector('.mistake');
@@ -546,7 +549,7 @@ function askToSignIn(cloud) {
 if (isCloudReady) {
     connect().then(cloud => cloud.whoIsThere(found => found ? use(found) : askToSignIn(cloud))).catch(error => {
         console.error(error);
-        show(html`<section class="empty"><h1>No connection</h1><p>The first time, the app needs the internet. Try again in a moment.</p></section>`);
+        show(html`<section class="block empty"><h1>No connection</h1><p>The first time, the app needs the internet. Try again in a moment.</p></section>`);
     });
 } else {
     use(localStore());

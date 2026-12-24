@@ -75,22 +75,19 @@ function say(book, now, {date, when: time}) {
 const short = cents => cents >= 99950 ? 'R' + (cents / 100000).toFixed(cents >= 995000 ? 0 : 1).replace('.0', '') + 'k' : about(cents);
 
 /**
- * One or two bars for every stretch between paydays. Tap one to open it. With two bars each
- * has its own address, a tap anywhere above or beside a bar counts too, and the number is the first.
+ * One or two bars for every stretch between paydays. A tap on it opens that stretch. With two
+ * bars the number is the first.
  * @param history a list of {pay, values}
- * @param linkTo  gets the payday, and which of the two bars. That is null for the date
+ * @param linkTo  gets the payday, and returns the address
  */
 export function bars(history, selected, linkTo, names = null) {
     const most = Math.max(1, ...history.flatMap(h => h.values));
-    if (names) return html`<div class="bars">${history.map(({pay, values}) => html`
-        <div aria-current="${pay === selected ? 'true' : 'false'}"><b>${short(values[0])}</b>
-            <span class="columns two">${values.map((value, i) => html`<a href="${linkTo(pay, i)}" aria-label="${shortDay(pay.start)}, ${names[i]}: ${rand(value)}"><i style="height:${value * 100 / most}%"></i></a>`)}</span>
-            <a class="date" href="${linkTo(pay, null)}" data-replace>${shortDay(pay.start)}</a></div>`)}</div>
-        <p class="key"><i></i>${names[0]} <i></i>${names[1]}</p>`;
+    const says = values => values.map((value, i) => (names ? names[i] + ' ' : '') + rand(value)).join(', ');
     return html`<div class="bars">${history.map(({pay, values}) => html`
-        <a href="${linkTo(pay)}" data-replace aria-current="${pay === selected ? 'true' : 'false'}" aria-label="${shortDay(pay.start)}: ${rand(values[0])}">
-            <b>${short(values[0])}</b><span class="columns"><i style="height:${values[0] * 100 / most}%"></i></span>
-            <span>${shortDay(pay.start)}</span></a>`)}</div>`;
+        <a href="${linkTo(pay)}" data-replace aria-current="${pay === selected ? 'true' : 'false'}" aria-label="${shortDay(pay.start)}: ${says(values)}">
+            <b>${short(values[0])}</b><span class="columns ${names ? 'two' : ''}">${values.map(value => html`<i style="height:${value * 100 / most}%"></i>`)}</span>
+            <span>${shortDay(pay.start)}</span></a>`)}</div>
+        ${names && html`<p class="key"><i></i>${names[0]} <i></i>${names[1]}</p>`}`;
 }
 
 const NAMED = 6; // more columns than this are too narrow to say something about each

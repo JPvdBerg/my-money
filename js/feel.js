@@ -23,7 +23,8 @@ let oldPage = null; // the page that is on its way out
  *
  *   aside   another tab: a short step to the left or the right
  *   deeper  something inside this page: on a phone it slides over it, and Back slides it off
- *   step    the same page for another payday: everything moves except its name and the arrows
+ *   step    the same page for another payday: the name, the arrows and the white blocks stay, and
+ *           only what is in them changes
  *
  * The old page moves in a layer of its own, and <main> cuts off what sticks out. Without that
  * a phone zooms out for a moment to show what is past the edge, and everything jumps.
@@ -64,10 +65,9 @@ export function turnPage(main, {kind, direction}, drawNew) {
         }
     } else {
         const comes = [{opacity: 0, transform: `translateX(${direction * 28}px)`}, {opacity: 1, transform: 'none'}];
-        const stays = '.heading, .stepper';
-        const parts = kind === 'step' ? [...page.children].filter(part => !part.matches(stays)) : [page];
+        const parts = kind === 'step' ? page.querySelectorAll('.block > *, .page > .notice') : [page];
         for (const part of parts) part.animate(comes, timing);
-        if (kind === 'step') old.querySelectorAll(stays).forEach(part => part.style.visibility = 'hidden');
+        if (kind === 'step') layer.classList.add('bare');
         if (box.top < 0) for (const part of top) part.animate([{opacity: 0}, {opacity: 1}], timing); // it was scrolled away
         gone = layer.animate([{opacity: 1, transform: 'none'}, {opacity: 0, transform: `translateX(${direction * -18}px)`}], {duration: 90, easing: 'ease-out', fill: 'forwards'});
     }
@@ -132,7 +132,7 @@ export function answer(button) {
 /** The next number comes up: its word, the sentence below it and its dot come with it. */
 export function nextNumber(box) {
     if (still.matches) return;
-    box.querySelectorAll('.figure em, .figure .note').forEach(part => part.animate([{opacity: 0, transform: 'translateY(0.35rem)'}, {opacity: 1, transform: 'none'}], {duration: 240, easing: SOFT}));
+    box.querySelectorAll('.figure em, .figure .says').forEach(part => part.animate([{opacity: 0, transform: 'translateY(0.35rem)'}, {opacity: 1, transform: 'none'}], {duration: 240, easing: SOFT}));
     box.querySelector('.dots .on')?.animate([{transform: 'scale(0.4)'}, {transform: 'scale(1.35)', offset: 0.5}, {transform: 'none'}], {duration: 300, easing: 'ease-out'});
 }
 
@@ -188,6 +188,13 @@ export function watchBars(box) {
 export function changeText(box, text) {
     if (box.textContent === text) return;
     box.textContent = text;
+    if (!still.matches) box.animate([{opacity: 0.3}, {opacity: 1}], {duration: 160});
+}
+
+/** The same for something with more in it than words. */
+export function changeInside(box, content) {
+    if (box.lastContent === content) return;
+    box.lastContent = box.innerHTML = content;
     if (!still.matches) box.animate([{opacity: 0.3}, {opacity: 1}], {duration: 160});
 }
 
