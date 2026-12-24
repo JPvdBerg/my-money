@@ -67,7 +67,7 @@ export const doRow = (action, name, amount, path) => html`<button type="button" 
 export const plainRow = (name, amount, kind = '') => html`<div class="line ${kind}">${inRow(name, '', amount)}</div>`;
 
 /** A row that opens right where it is. */
-export const foldRow = (name, amount, content, before = '', kind = '') => html`<details class="part ${kind}"><summary class="line">${before}${inRow(name, '', amount)}</summary>${content}</details>`;
+export const foldRow = (name, amount, content, before = '', kind = '', note = '') => html`<details class="part ${kind}"><summary class="line">${before}${inRow(name, note, amount)}</summary>${content}</details>`;
 
 /** The rest of a list, behind a button that stays at the end of it. */
 export const rest = (text, rows) => html`<details class="rest"><summary><span class="closed">${text}</span><span class="opened">Show less</span></summary>${rows}</details>`;

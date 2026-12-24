@@ -11,6 +11,7 @@ import {afterEntry} from './voice.js';
 import {isIn, makeBook} from './book.js';
 import {countsOn, recordsOf, timesOf} from './engine.js';
 import {budgetsFor, covers, isShared, kindOf, nameOf, plannedLater, sameMembers} from './plan.js';
+import {hasMinimum} from './card.js';
 
 const mistake = text => ({mistake: text});
 const findTime = (book, type, id, key) => timesOf(book, type, recordsOf(book, type).find(record => record.id === id)).find(time => time.key === key);
@@ -124,9 +125,10 @@ export const FORMS = {
         const {record, pay} = time;
         const category = nameOf(record);
         const plan = {pay, category: record.category, id: record.id};
-        if (form.get('use') === 'no') return {plan, changes: change.saveThisTime(book, time, {skip: true}), message: `${category} is left out ${timeIn(time)}.`};
+        const asked = time.type === 'budget' && hasMinimum(book, record, pay);
+        if (form.get('use') === 'no') return {plan, changes: change.saveThisTime(book, time, {skip: true}), message: `${asked ? 'Only the minimum of your card,' : category + ' is left out'} ${timeIn(time)}.`};
         const typed = readAmount(form.get('amount'));
-        if (!typed) return mistake('Type an amount above zero, or choose Leave it out.');
+        if (!typed) return mistake(`Type an amount above zero, or choose ${asked ? 'Only the minimum' : 'Leave it out'}.`);
         const from = form.get('from') || null;
         if (from && !(isRealDate(from) && isIn(pay, from))) return mistake(`Choose a day from ${shortDay(pay.start)} up to ${shortDay(addDays(pay.end, -1))}.`);
         const once = typed === countsOn(book, time) ? null : typed; // nothing to remember

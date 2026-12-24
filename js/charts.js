@@ -4,7 +4,7 @@
 import {html} from './html.js';
 import {about, rand, sum, whole} from './money.js';
 import {addDays, day, daysBetween, monthLong, monthOf, shortDay, when} from './dates.js';
-import {daysUntilPay, inAndOut} from './engine.js';
+import {daysUntilPay, goingOff, inAndOut} from './engine.js';
 
 /**
  * Money as one bar, cut into what it went to or is for. What is left over is in colour at the
@@ -63,7 +63,7 @@ export function ruler(book, now, arriving) {
 function say(book, now, {date, when: time}) {
     const tell = text => day(date, book.today) + ', ' + text;
     if (date === book.pay.end) return tell('payday');
-    const bills = now.toPay.filter(bill => bill.due === date);
+    const bills = goingOff(book, now, date);
     if (bills.length) return tell(bills.map(bill => bill.name + ' ' + about(bill.left)).join(' and '));
     if (time === 'coming') return tell(when(date, book.today));
     const spent = inAndOut(book.rows.filter(row => row.date === date && book.counts(row))).moneyOut;

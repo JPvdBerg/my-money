@@ -69,6 +69,11 @@ body {
     /* room for the bottom menu, and for the line at the bottom of newer phones */
     padding-bottom: calc(var(--bar) + env(safe-area-inset-bottom));
 }
+/* Chrome on a phone looks up a word that you can select as soon as you tap it, and opens Google. Not in here. */
+@media (pointer: coarse) {
+    body { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+    input { user-select: text; -webkit-user-select: text; }
+}
 /* <main> stays where it is and cuts off what sticks out. The page in it is what moves. */
 main { max-width: 34rem; margin: 0 auto; overflow-x: clip; }
 .page { padding: var(--gap); }
@@ -165,7 +170,6 @@ button.tool { min-height: 0; border: 0; }
 .shell nav a, .shell nav button {
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.1rem; height: var(--bar); min-height: 0; padding: 0;
     background: none; border: 0; border-radius: 0; font-size: 0.8125rem; font-weight: 500; color: var(--muted); text-decoration: none;
-    -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; /* holding it down is not selecting text */
 }
 .shell nav a[aria-current] { color: var(--text); }
 .shell nav a[aria-current] svg { color: var(--accent); }
@@ -296,12 +300,14 @@ details[open] > summary::after { transform: translateY(1px) rotate(-135deg); }
 }
 /* The line is between two rows, so the first one has none */
 :is(.block, .claims, .working) > .line:first-child, :is(h2, h3, .intro) + .line, .block > .part:first-child > summary, :is(h2, .intro) + .part > summary { border-top-color: transparent; }
-.line-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+/* A name keeps its room, whatever is next to it. If it gets too tight, the word behind an amount goes under it. */
+.line-main { flex: 1; min-width: 35%; display: flex; flex-direction: column; }
 .line-top { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
-.line-name { overflow-wrap: anywhere; }
+.line-top .line-name { flex-shrink: 99999; }
+.line-name { overflow-wrap: break-word; }
 .line-note:empty { display: none; }
 .line-note.over { color: var(--over); }
-.line-amount { white-space: nowrap; }
+.line-amount { text-align: right; }
 .line-amount small { font-size: 0.9375rem; color: var(--muted); }
 .money-in { color: var(--accent); }
 small.once { color: var(--muted); font-weight: 400; }
@@ -337,8 +343,6 @@ button.line > svg { width: 1.1rem; height: 1.1rem; color: var(--edge); stroke-wi
 
 .line.bill { padding: 0; }
 .bill > .line { flex: 1; min-width: 0; border: 0; }
-.bill .line-note { white-space: nowrap; }
-.bill .line-amount { min-width: 4rem; text-align: right; }
 button.tick-box { width: 1.6rem; height: 1.6rem; min-height: 0; padding: 0; flex: none; position: relative; background: none; border: 1.5px solid var(--edge); border-radius: 50%; color: var(--on-accent); }
 .tick-box::after { content: ""; position: absolute; inset: -0.9rem -0.6rem; } /* easier to hit */
 .tick-box svg { width: 0.95rem; stroke-width: 3; opacity: 0; }
@@ -434,7 +438,7 @@ button.readout { position: absolute; left: 0; top: -0.75rem; min-height: 2.25rem
 .working .line { min-height: 2.85rem; padding: 0.4rem 0; }
 .working .line-main { color: var(--muted); }
 .working .line:not(.go) { padding-right: 1.35rem; }
-.working .sum { margin: 0 calc(-1 * var(--pad)); padding-inline: var(--pad) calc(var(--pad) + 1.35rem); width: auto; background: var(--soft); font-weight: 650; }
+.working .line.sum { margin: 0 calc(-1 * var(--pad)); padding-inline: var(--pad) calc(var(--pad) + 1.35rem); width: auto; background: var(--soft); font-weight: 650; }
 .working .sum .line-main { color: var(--text); }
 .working .sum:last-child { margin-bottom: -0.25rem; }
 .working .over { color: var(--over); }

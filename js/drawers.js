@@ -8,13 +8,13 @@ import {html} from './html.js';
 import {actions, add, amountInput, block, field, fields, fold, foldRow, headline, lead, nothing, notice, openRow, pill, plainRow, small, top, withWord} from './blocks.js';
 import {about, forInput, payment, rand, readAmount, shortBy, sum, whole} from './money.js';
 import {addDays, day, daysBetween, monthLong, monthOf, shortDay, when} from './dates.js';
-import {billsIn, budgetsIn, countsOn, DAYS_FOR_THE_BANK, dailyPlan, everydayLine, firstTime, forecast, goalProgress, planFor, recordsOf, timesOf, usualSpending} from './engine.js';
+import {billsIn, budgetsIn, countsOn, DAYS_FOR_THE_BANK, dailyPlan, everydayIn, everydayLine, firstTime, forecast, goalProgress, goingOff, planFor, recordsOf, timesOf, untilOf, usualSpending} from './engine.js';
 import {categoryNames, isIn, isWaitingForPay, lastSalary, makeBook, nextOrder} from './book.js';
 import {applied} from './changes.js';
 import {budgetsFor, covers, isShared, kindOf, listOf, membersOf, nameOf, plannedLater, thisTime, usualOn} from './plan.js';
 import {keptFor} from './warnings.js';
-import {FAR, finish, paidOff, paymentLine, toMinimum, toRepay} from './pages.js';
-import {askedIn, cardAhead, interestOver, nextMinimum, plannedOff, USUAL_RATE} from './card.js';
+import {FAR, finish, minimumRow, paidOff, paymentLine, toMinimum, toRepay} from './pages.js';
+import {askedIn, cardAhead, hasMinimum, interestOver, isRepayment, nextMinimum, plannedOff, USUAL_RATE} from './card.js';
 import {containsKeyword, findRule, normalise, same, SAVINGS, shortName, STARTER_BILLS, STARTERS, suggestKeyword, UNSORTED} from './rules.js';
 
 const QUICK_CHOICES = 6;  // the ones you see at once: about two rows on a phone
@@ -77,8 +77,8 @@ function expectedPay(book) {
     return salary ? thisTime(salary, early ? next : book.pay).amount || salary.amount : null;
 }
 
-/** What you still plan to pay off on your card before payday, or the minimum if that is more. */
-const toPayOff = book => Math.max(plannedOff(book, book.pay), sum(askedIn(book, book.pay), bill => bill.left));
+/** What you pay off on your card between two paydays, with the minimum in it: the line you also see on the Budget tab. */
+const repaymentIn = (book, pay) => everydayIn(book, pay).find(line => line.repays);
 
 /**
  * Made to be quick at the till: amount, what it was, done.
@@ -93,7 +93,7 @@ export function entry({book, now}, data) {
     const saving = old && same(old.category, SAVINGS);
     const kind = old ? (saving && old.amount < 0 ? 'save' : old.amount > 0 ? 'in' : 'out') : data.kind === 'payday' ? 'in' : repays ? 'out' : data.kind ?? 'out';
     const salary = lastSalary(book);
-    const amount = old ? Math.abs(old.amount) : bill ? bill.left : data.kind === 'payday' ? expectedPay(book) : repays ? toPayOff(book) || null : null;
+    const amount = old ? Math.abs(old.amount) : bill ? bill.left : data.kind === 'payday' ? expectedPay(book) : repays ? repaymentIn(book, book.pay)?.left || null : null;
     const date = old?.date ?? book.today;
     const yesterday = addDays(book.today, -1);
     const names = choices(book);
@@ -101,7 +101,7 @@ export function entry({book, now}, data) {
     const incomes = [...new Set(book.rows.filter(row => row.amount > 0 && ![UNSORTED, SAVINGS].includes(row.category)
         && !same(row.category, salary?.category)).map(row => row.category))].slice(0, 5);
     const pick = name => radio('category', name, name, chosen && same(chosen, name));
-    return html`${title(old ? 'Change this payment' : bill ? bill.name : repays ? 'Paid off on my card' : 'Add a payment')}
+    return html`${title(old ? 'Change this payment' : bill ? sure : repays ? 'Paid off on my card' : 'Add a payment')}
         <form class="form entry" data-form="entry">
             ${old && html`<input type="hidden" name="id" value="${old.id}">`}
             ${bill && html`<input type="hidden" name="due" value="${bill.due ?? ''}">`}
@@ -150,7 +150,7 @@ export function effectOf({docs, book, now}, changes, row) {
         const [was, is] = [book, after].map(nextMinimum);
         if (was && (!is || is.due !== was.due || is.left < was.left)) {
             const paid = !is || is.due !== was.due;
-            parts.push({says: paid ? 'That is the minimum for this month too.' : `Of the minimum, ${about(is.left)} is still open.`, name: was.name, was: about(was.left), is: paid ? 'Paid' : about(is.left)});
+            parts.push({says: paid ? 'That is the minimum for this month too.' : `Of the minimum, ${about(is.left)} is still open.`, name: 'The minimum', was: about(was.left), is: paid ? 'Paid' : about(is.left)});
         }
     } else if (budget && !budget.fixed) {
         const name = nameOf(budget);
@@ -193,8 +193,16 @@ export function effectOfPlan({docs, book, now}, changes, {pay, category, id}) {
         && (change.value === null || (change.value.ends === pay.start && budget.ends !== pay.start))))
         .map(budget => ({says: `This replaces the ${whole(usualOn(budget, budget.begins > pay.start ? budget.begins : pay.start))}${budget.perDay ? ' a day' : ''} you had for ${nameOf(budget)}${budget.begins > pay.start ? ' from ' + shortDay(budget.begins) : ''}.`}));
     const [was, is] = [book, after].map(one => one.card?.owed && same(one.card.category, category) ? cardEnds(one) : null);
-    return effect([...replaced, ...whatItDoes({book, now}, after, pay, category),
+    return effect([...replaced, ...(is ? onTopOfMinimum(book, after, pay) : []), ...whatItDoes({book, now}, after, pay, category),
         ...(is && is.says !== was?.says ? [{says: `Your card is then ${is.says}.`, name: 'Card paid off', was: was?.short, is: is.short}] : [])]);
+}
+
+/** The minimum is in what you pay off on your card, so another amount only changes the rest of it. */
+function onTopOfMinimum(book, after, pay) {
+    const [was, is] = [repaymentIn(book, pay), repaymentIn(after, after.pay.start === pay.start ? after.pay : after.coming.find(other => other.start === pay.start))];
+    if (!is?.least) return [];
+    const [before, onTop] = [was, is].map(line => line?.cost > line?.least ? about(line.cost - line.least) : 'Nothing');
+    return before === onTop ? [] : [{says: `${about(is.least)} of it is the minimum.`, name: 'On top of the minimum', was: before, is: onTop}];
 }
 
 /** When your card is paid off: to use in a sentence, and short. */
@@ -228,7 +236,7 @@ function whatItDoes({book, now}, after, pay, category) {
     if (then.free === now.free && before?.limit === line?.limit) return [];
     const parts = [], until = book.pay.known ? shortDay(book.pay.end) : 'payday';
     if (line?.over) parts.push({says: `You already spent ${about(line.spent)}, so this is ${about(line.over)} over.`, name: 'Spent already', is: `${about(line.spent)}, ${about(line.over)} over`, over: true});
-    else if (line) parts.push({says: `${line.spent > 0 ? `You spent ${about(line.spent)} of it. The other ` : ''}${whole(line.left)} is set aside until ${until}.`, name: 'Kept until ' + until, was: before && !before.over ? whole(before.left) : '', is: whole(line.left)});
+    else if (line?.left || before?.left) parts.push({says: `${line.spent > 0 ? `You ${line.repays ? 'paid' : 'spent'} ${about(line.spent)} of it. The other ` : ''}${whole(line.left)} is set aside until ${until}.`, name: 'Kept until ' + until, was: before && !before.over ? whole(before.left) : '', is: whole(line.left)});
     const say = ({free}) => free < 0 ? shortBy(free) + ' short' : whole(free) + ' to spend';
     if (!isWaitingForPay(book)) parts.push(then.free === now.free ? {says: 'What you have left stays the same.', name: 'To spend', is: 'Stays the same'}
         : {...goesTo(now, then), says: `You go from ${say(now)} to ${say(then)}.`, over: then.free < 0 && then.free < now.free});
@@ -302,9 +310,10 @@ export function budgetSheet({book}, {type = 'budget', id, category, kind = 'ever
     const wanted = known.find(pay => pay.start === from) ?? book.pay;
     if (!record && type === 'budget' && category === undefined) return pickCategory(book, wanted, kind);
     const heading = (record && nameOf(record)) ?? (category || null) ?? (type === 'income' ? 'Add income' : kind === 'bill' ? 'Add a bill' : 'Add a budget');
+    const parts = pay => type === 'budget' && isRepayment(book, record ?? {category}) && madeOf(book, pay);
     if (!record) {
         const ahead = type === 'budget' && category && plannedLater(book.budgets, category, wanted);
-        return html`${title(heading, category && (kind === 'bill' ? 'new bill' : 'new budget'))}
+        return html`${title(heading, parts(wanted) ? untilOf(book, wanted) : category && (kind === 'bill' ? 'new bill' : 'new budget'))}${parts(wanted)}
             ${ahead && notice(`You planned ${whole(usualOn(ahead, ahead.begins))}${ahead.perDay ? ' a day' : ''}${isShared(ahead) ? ' for ' + nameOf(ahead) : ''} from ${shortDay(ahead.begins)}. Save it here and it starts ${wanted === book.pay ? 'now' : 'on ' + shortDay(wanted.start)}. It stays one budget.`)}
             ${fromThenOn(book, {type, pay: wanted, due: null, ahead}, ahead ? kindOf(ahead) : kind, category)}`;
     }
@@ -313,15 +322,22 @@ export function budgetSheet({book}, {type = 'budget', id, category, kind = 'ever
 
     const times = timesOf(book, type, record);
     const time = times.find(other => other.key === key) ?? times.find(other => other.pay.start === from) ?? (from ? null : firstTime(book, type, record));
-    if (!time) return html`${title(heading)}${fromThenOn(book, {type, record, pay: wanted, due: null}, kindOf(record))}`;
+    if (!time) return html`${title(heading)}${parts(wanted)}${fromThenOn(book, {type, record, pay: wanted, due: null}, kindOf(record))}`;
     // Open where the number you see comes from, or you would change one that does nothing now.
     const once = scope ? scope === 'once' : thisTime(record, time.pay, time.due).any;
     const fixed = from && !scope; // you came from that payday, so there is nothing to choose
-    return html`${title(heading, (fixed || times.length === 1) && time.label)}
+    return html`${title(heading, (fixed || times.length === 1) && time.label)}${parts(time.pay)}
         ${!fixed && times.length > 1 && fields(choose('When', times.map(other => radio('time', other.key, start(other.label), other.key === time.key)), {quiet: true}))}
         ${switcher('For how long?', 'scope', [['once', 'Just this time'], ['on', time.pay === book.pay ? 'From now on' : 'From ' + shortDay(time.pay.start) + ' on']], once ? 'once' : 'on', 'scope')}
         <div class="scope-once">${justOnce(book, time)}</div>
         <div class="scope-on">${fromThenOn(book, time, kindOf(record))}</div>`;
+}
+
+/** What goes off your card in one stretch, and what that is made of. You change it right under this. */
+function madeOf(book, pay) {
+    const line = repaymentIn(book, pay);
+    return line?.least > 0 && sums(html`${line.asked.map(bill => minimumRow(pay, bill, bill.expected))}
+        ${plainRow('On top of it', about(line.cost - line.least))}${plainRow('Together', about(line.cost), 'sum')}`);
 }
 
 /**
@@ -398,11 +414,12 @@ function justOnce(book, time) {
     const kind = kindOf(record);
     const aDay = kind === 'daily' ? ' a day' : '';
     const guess = countsOn(book, time);
-    const note = once !== null ? `Usually ${whole(usual)}${aDay}.` : guess !== usual ? `That is what it was the last time. Your plan says ${whole(usual)}.` : '';
+    const asked = type === 'budget' && hasMinimum(book, record, pay);
+    const note = [once !== null ? `Usually ${whole(usual)}${aDay}.` : guess !== usual && `That is what it was the last time. Your plan says ${whole(usual)}.`, asked && 'The minimum is in it.'].filter(Boolean).join(' ');
     return html`<form class="form" data-form="once">${hidden({type, id: record.id, key})}
-        ${fields(html`${choose('Does it count?', html`${radio('use', 'yes', 'It counts', !skip)}${radio('use', 'no', 'Leave it out', skip)}`, {quiet: true})}
+        ${fields(html`${choose('Does it count?', html`${radio('use', 'yes', asked ? 'This much' : 'It counts', !skip)}${radio('use', 'no', asked ? 'Only the minimum' : 'Leave it out', skip)}`, {quiet: true})}
             ${field(`Amount${aDay} (R)`, amountInput('amount', forInput(once ?? guess)), note, 'only-used')}
-            ${type === 'budget' && kind !== 'bill' && field('Starts on', html`<input type="date" name="from" min="${pay.start}" max="${addDays(pay.end, -1)}" value="${from ?? pay.start}">`, 'Spending before this day does not count.', 'only-used')}`)}
+            ${type === 'budget' && kind !== 'bill' && !asked && field('Starts on', html`<input type="date" name="from" min="${pay.start}" max="${addDays(pay.end, -1)}" value="${from ?? pay.start}">`, 'Spending before this day does not count.', 'only-used')}`)}
         ${actions(html`${any && press('as-usual', 'Back to usual', html`data-type="${type}" data-id="${record.id}" data-key="${key}"`)}${save()}`)}</form>`;
 }
 
@@ -417,11 +434,12 @@ function fromThenOn(book, {type, record, pay, due, ahead}, kind, category = '') 
     const seen = [...new Set(book.rows.filter(row => row.amount < 0 && same(row.category, record?.category)).map(row => row.date))].slice(0, 4);
     const nameBox = !record && name ? hidden({category: name})
         : field(type === 'budget' && record ? 'Category' : 'What is it?', textInput('category', name, html`required maxlength="50"`), type === 'budget' && !record && 'A new category, to choose when you add a payment.');
-    const isBill = kind === 'bill';
+    const isBill = kind === 'bill', forCard = type === 'budget' && isRepayment(book, record ?? ahead ?? {category: name});
     const guess = isBill && record ? countsOn(book, {record, pay, due}) : null;
     const last = isBill && !record && book.rows.find(row => row.amount < 0 && same(row.category, name));
     const note = before && before !== amount ? whole(before) + ' before that.'
         : type === 'income' ? record?.last && `${rand(record.last.amount)} came in on ${shortDay(record.last.date)}.`
+        : forCard ? hasMinimum(book, {category: name}, pay) && 'The minimum is in it.'
         : isBill ? guess !== null && guess !== amount ? `It was ${about(guess)} the last time, so the app counts on that.` : last && `It was ${about(-last.amount)} on ${shortDay(last.date)}.`
         : !isShared(record ?? ahead ?? {category: name}) && [spent > 0 && `You spent ${about(spent)} since ${shortDay(pay.start)}.`, usual !== null && `Usually about ${about(usual)} a month.`].filter(Boolean).join(' ');
     const amountBox = field('Amount (R)', amountInput('amount', forInput(amount), 'required'), note);
@@ -443,7 +461,7 @@ function fromThenOn(book, {type, record, pay, due, ahead}, kind, category = '') 
         ? press('undo-from', 'Undo this change', html`data-type="${type}" data-id="${record.id}" data-pay="${pay.start}"`)
         : press('stop', now || record.only ? 'Delete' : 'Stop from ' + shortDay(pay.start), html`data-type="${type}" data-id="${record.id}" data-pay="${pay.start}"`, 'danger'));
     return html`<form class="form" data-form="budget">${hidden({type, id: record?.id, pay: pay.start, due})}
-        ${type === 'saving' ? fields(amountBox) : record ? html`${fields(html`${amountBox}${howLong}`)}<div class="block">${share}${more(what, html`${nameBox}${kindBox}${dayBox}${small}`)}</div>`
+        ${type === 'saving' ? fields(amountBox) : forCard ? fields(html`${hidden({category: name, kind: isBill ? 'everyday' : kind})}${amountBox}${howLong}`) : record ? html`${fields(html`${amountBox}${howLong}`)}<div class="block">${share}${more(what, html`${nameBox}${kindBox}${dayBox}${small}`)}</div>`
             : html`${fields(html`${nameBox}${amountBox}${kindBox}${dayBox}${howLong}`)}${type === 'budget' && html`<div class="block not-bill">${share}${more('Small buys', small, 'only-everyday')}</div>`}`}
         ${actions(html`${stop}${save()}`)}</form>`;
 }
@@ -518,7 +536,7 @@ export function cardSheet({book}) {
         ${notice('Your repayments bring it down by themselves. What you buy with the card does not, so fill in the balance again now and then.')}
         ${fields(html`${field('Statement date', dayBox('made', last?.made, book.today))}
             ${field('Minimum payment (R)', amountInput('least', last?.stated ? forInput(last.least) : ''), last && !last.stated ? `The app counts on ${about(last.least)}. Your statement knows it better.` : '')}
-            ${field('Pay it before', dayBox('due', last?.due))}`, '', 'On your last statement', 'With these the minimum is a bill on the right day, every month.')}
+            ${field('Pay it before', dayBox('due', last?.due))}`, '', 'On your last statement', 'With these the app knows what FNB asks, and on which day.')}
         ${block(foldRow('Interest and category', '', html`<div class="fields">
             ${field('Interest a year (%)', html`<input type="text" inputmode="decimal" name="rate" value="${card?.ownRate ?? ''}" placeholder="${USUAL_RATE}" autocomplete="off">`, `It is on your statement. Empty counts on ${USUAL_RATE}%, the most a bank may ask.`)}
             ${field('Your repayments go under', textInput('category', category, html`list="card-names" maxlength="50"`))}
@@ -550,9 +568,9 @@ function interestSheet({book}) {
 function minimumSheet({book}, {pay: start, due}) {
     const pay = [...book.pays, ...book.coming].find(other => other.start === start), {today} = book;
     const bill = askedIn(book, pay).find(other => (other.due ?? '') === due);
-    const {made, stated, closing, least} = bill.card, before = least - bill.left;
+    const {made, stated, closing, least} = bill.statement, before = least - bill.left;
     const mayFillIn = !stated && (!bill.due || made <= today);
-    return html`${title(bill.name)}
+    return html`${title('Card minimum')}
         ${top(html`${headline(about(bill.paid ? bill.spent : bill.left), bill.paid ? 'paid' : pay.end <= today ? 'not paid' : 'to pay')}
             ${lead(bill.paid ? 'Paid on ' + day(bill.paidOn, today) : bill.due ? `Due ${day(bill.due, today)}, ${when(bill.due, today)}` : 'At your payday')}`)}
         ${sums(html`${stated ? plainRow('On your statement of ' + shortDay(made), about(least))
@@ -618,10 +636,8 @@ function have(c) {
 // ---------- How the number on Home is worked out ----------
 
 /** A row of the sum. It takes you to what that amount is made of: a page, or another drawer. */
-const step = (name, amount, go, open) => html`<button type="button" class="line go" ${open ? html`data-open="${open}"` : html`data-go="${go}"`}><span class="line-main">${name}</span><span class="line-amount">${rand(amount)}</span></button>`;
-/** The same for a bill. That of your card has a drawer, the others have a page. */
-const billStep = (pay, bill, name, amount) => bill.card ? html`<button type="button" class="line go" ${toMinimum(pay, bill)}><span class="line-main">${name}</span><span class="line-amount">${rand(amount)}</span></button>`
-    : step(name, amount, at('category', {name: bill.budget.category, pay: pay.start}));
+const step = (name, amount, go, open) => openLine(name, amount, open ? html`data-open="${open}"` : html`data-go="${go}"`);
+const openLine = (name, amount, to) => html`<button type="button" class="line go" ${to}><span class="line-main">${name}</span><span class="line-amount">${rand(amount)}</span></button>`;
 const total = (name, amount, short = false) => plainRow(name, html`<span class="${short ? 'over' : ''}">${rand(amount)}</span>`, 'sum');
 const sums = rows => html`<section class="block working">${rows}</section>`;
 const at = (page, params) => page + '?' + new URLSearchParams(params);
@@ -635,7 +651,7 @@ function working(c, {pay: start}) {
     return html`${title('How this is worked out')}
         ${sums(html`${atStart(c)}
             ${now.typed.length > 0 && step('Added by you since', now.added, null, 'have')}
-            ${now.toPay.map(bill => billStep(book.pay, bill, bill.name + (bill.due ? ', ' + shortDay(bill.due) : ''), -bill.left))}
+            ${now.toPay.map(bill => step(bill.budget.category + (bill.due ? ', ' + shortDay(bill.due) : ''), -bill.left, at('category', {name: bill.budget.category})))}
             ${now.toPassOn > 0 && step('Received for someone else', -now.toPassOn, 'totals')}
             ${now.setAside > 0 && total('Until payday', now.afterBills)}
             ${now.kept.map(item => step('Kept for ' + item.name.toLowerCase(), -item.left, at('category', {name: item.category, ...(item.members.length > 1 && {together: 'yes'})})))}
@@ -647,15 +663,12 @@ function working(c, {pay: start}) {
 /** The plan for a payday still to come. Every row opens what it is about. */
 function workedAhead(book, pay) {
     const {incomes, bills, everyday, saving, left} = planFor(book, pay);
-    const row = (type, record, amount, name = nameOf(record)) => html`<button type="button" class="line go" data-open="budget" data-type="${type}" data-id="${record.id}" data-pay="${pay.start}">
+    const row = (type, record, amount, name = nameOf(record), open = html`data-open="budget" data-type="${type}" data-id="${record.id}" data-pay="${pay.start}"`) => html`<button type="button" class="line go" ${open}>
         <span class="line-main">${name}</span><span class="line-amount">${rand(amount)}</span></button>`;
     return html`${title('How this is worked out')}${sums(html`
         ${incomes.map(({record, amount}) => row('income', record, amount))}
-        ${bills.filter(bill => !bill.skipped).map(bill => {
-            const name = bill.name + (bill.due ? ', ' + shortDay(bill.due) : '');
-            return bill.card ? billStep(pay, bill, name, -bill.expected) : row('budget', bill.budget, -bill.expected, name);
-        })}
-        ${everyday.filter(line => !line.skipped).map(line => row('budget', line.budget, -line.limit))}
+        ${bills.filter(bill => !bill.skipped).map(bill => row('budget', bill.budget, -bill.expected, bill.budget.category + (bill.due ? ', ' + shortDay(bill.due) : '')))}
+        ${everyday.filter(line => !line.skipped).map(line => row('budget', line.budget, -line.limit, line.name, line.repays ? toRepay(book, pay) : undefined))}
         ${saving.amount > 0 && row('saving', saving.record, -saving.amount)}
         ${total(left < 0 ? 'Too much' : 'Not planned', Math.abs(left), left < 0)}`)}`;
 }
@@ -665,8 +678,8 @@ function workedBefore(book, pay) {
     const {moneyIn, bills, everyday, unbudgeted, saved, unplanned} = budgetsIn(book, pay);
     const to = name => at('category', {name, pay: pay.start});
     return html`${step('Came in', moneyIn, at('income', {pay: pay.start}))}
-        ${bills.filter(bill => !bill.skipped && bill.cost > 0).map(bill => billStep(pay, bill, bill.name, -bill.cost))}
-        ${everyday.filter(line => !line.skipped).map(line => step(line.name + ', the budget', -line.limit, to(line.budget.category)))}
+        ${bills.filter(bill => !bill.skipped && bill.cost > 0).map(bill => step(bill.budget.category, -bill.cost, to(bill.budget.category)))}
+        ${everyday.filter(line => !line.skipped).map(line => step(line.name + (line.repays ? '' : ', the budget'), -line.cost, to(line.budget.category)))}
         ${unbudgeted.map(item => step(item.category, -item.spent, to(item.category)))}
         ${saved !== 0 && step(SAVINGS, -saved, to(SAVINGS))}
         ${total(unplanned < 0 ? 'Too much' : 'Not planned', Math.abs(unplanned), unplanned < 0)}`;
@@ -677,9 +690,9 @@ function workedBefore(book, pay) {
 function oneDay(c, {date}) {
     const {book, now} = c;
     const rows = book.rows.filter(row => row.date === date);
-    const due = now.toPay.filter(bill => bill.due === date || (date === book.today && bill.due && bill.due < date));
+    const due = goingOff(book, now, date);
     return html`${title(day(date, book.today), date === book.pay.end && 'payday')}
-        ${sums(due.map(bill => billStep(book.pay, bill, bill.name + (bill.due < book.today ? ', late' : ' goes off'), bill.left)))}
+        ${sums(due.map(bill => openLine(bill.name + (bill.due < book.today ? ', late' : ' goes off'), bill.left, bill.budget ? html`data-go="${at('category', {name: bill.budget.category})}"` : toMinimum(book.pay, bill))))}
         ${block(rows.map(row => paymentLine(c, row, row.category === UNSORTED ? 'To sort' : row.category)))}
         ${!due.length && !rows.length && block(nothing(date > book.today ? 'Nothing planned.' : 'Nothing on this day.'))}`;
 }

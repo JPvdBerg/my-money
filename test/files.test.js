@@ -116,11 +116,11 @@ test('the number you tap is the big number on the page it opens', () => {
     const {docs} = example({
         rows: fromBank(1000, ['2030-04-20', 'KIOSK', -40.4], ['2030-04-25', 'ACME SALARY', 20000], ['2030-04-26', 'FLAT RENT', -8100], ['2030-05-02', 'ENGEN', -1700.6], ['2030-05-04', 'TOY', -80], PAID,
             ['2030-05-25', 'FLAT RENT', -8000.45], ['2030-05-26', 'ENGEN', -1600.55], ['2030-05-27', 'PURCH CORNER SPAR', -250.49], ['2030-05-28', 'TOY', -300.6], ['2030-05-29', 'KIOSK', -120.7],
-            ['2030-05-30', 'AUNT', 900.4], ['2030-05-31', 'AUNT', -500.6], ['2030-06-01', 'POT', -750.5], ['2030-06-02', 'HAT', -99.99]),
-        rules: [['FLAT RENT', 'Rent'], ['ENGEN', 'Fuel'], ['KIOSK', 'Snacks'], ['TOY', 'Games'], ['AUNT', 'Aunt'], ['POT', 'Savings'], ['HAT', 'Clothes']],
-        budgets: [bill('Rent', 8000), bill('Wifi', 700.5, 5), everyday('Fuel', 1500), daily('Groceries', 100), {...everyday('Games', 1000), shared: ['Snacks']}],
+            ['2030-05-29', 'CARDPAY', -700.4], ['2030-05-30', 'AUNT', 900.4], ['2030-05-31', 'AUNT', -500.6], ['2030-06-01', 'POT', -750.5], ['2030-06-02', 'HAT', -99.99]),
+        rules: [['FLAT RENT', 'Rent'], ['ENGEN', 'Fuel'], ['KIOSK', 'Snacks'], ['TOY', 'Games'], ['AUNT', 'Aunt'], ['POT', 'Savings'], ['HAT', 'Clothes'], ['CARDPAY', 'Card']],
+        budgets: [everyday('Card', 3000), bill('Rent', 8000), bill('Wifi', 700.5, 5), everyday('Fuel', 1500), daily('Groceries', 100), {...everyday('Games', 1000), shared: ['Snacks']}],
         leftOut: ['Aunt'], paydays: ['2030-04-25', ...PAYDAYS],
-        card: {limit: 1500000, before: 1200050, from: '2030-05-20', rate: null, category: 'Games', statementDay: 12, dueDay: 7, last: {made: '2030-05-12', due: '2030-06-07', least: 60000}},
+        card: {limit: 1500000, before: 1200050, from: '2030-05-20', rate: null, category: 'Card', statementDay: 12, dueDay: 7, last: {made: '2030-05-12', due: '2030-06-07', least: 60000}},
     });
     let followed = 0, minimums = 0;
     for (const today of ['2030-06-03', '2030-06-25']) { // halfway, and on payday before the salary is in
@@ -129,6 +129,7 @@ test('the number you tap is the big number on the page it opens', () => {
         const drawn = [home, goal, card, ahead, planning, settings, totals].map(page => String(page({...c, params: {}})));
         for (const pay of book.pays) for (const page of [spending, budget, bills, flow, income, others, unplanned]) drawn.push(String(page({...c, params: {pay: pay.start}})));
         drawn.push(String(category({...c, params: {name: 'Games', together: 'yes'}})));
+        for (const pay of book.pays) drawn.push(String(category({...c, params: {name: 'Card', pay: pay.start}})));
         for (const [page, params, amount] of drawn.flatMap(taps)) {
             if (page === 'spending') continue; // Last time on Home is about what was left
             assert.equal(String(pages[page]({...c, params})).match(/class="figure"[^>]*><span>([^<]*)/)?.[1], amount, today + ' ' + page + ' ' + JSON.stringify(params));
@@ -140,7 +141,7 @@ test('the number you tap is the big number on the page it opens', () => {
             minimums++;
         }
     }
-    assert.ok(followed > 100 && minimums > 5);
+    assert.ok(followed > 100 && minimums > 4);
 });
 
 test('a stretch that is only half on the statement is not in the charts, unless you look at it', () => {

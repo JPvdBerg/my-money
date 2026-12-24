@@ -8,8 +8,9 @@
 //     pay after it counts towards that. What is still missing on the due day, FNB takes from your
 //     account by itself.
 //
-// So that minimum is a bill like any other (see askedIn), and what you plan to pay off is a budget
-// on top of it. Together they are what you planned, or the minimum if that is more.
+// What you plan to pay off and that minimum are one pot. You say R5,000 and that is what goes off,
+// with the minimum in it. Only if the minimum is more, or if you planned nothing, it is the minimum.
+// See everydayLine() in engine.js: everywhere in the app your card is that one line.
 //
 // What you will still buy with the card is not in here, because nobody knows that yet.
 
@@ -94,7 +95,7 @@ function repay(card, date, amount, real, bill = card.bills.findLast(other => oth
 export function creditCard({rows, today}, saved) {
     if (!saved) return null;
     const card = {...saved, rate: saved.rate ?? USUAL_RATE, ownRate: saved.rate, balance: saved.before, grown: 0, since: saved.from, bills: [],
-        budget: {id: 'card', category: saved.category, fixed: true}}; // so that the minimum looks like a bill of yours
+        budget: {id: 'card', category: saved.category, amount: 0, fixed: false}}; // for when you planned nothing yourself
     const repayments = rows.filter(row => same(row.category, saved.category)).toReversed(); // the oldest first
     let next = null;
     if (saved.statementDay) {
@@ -229,9 +230,9 @@ const known = new WeakMap();
 const ahead = book => known.get(book) ?? known.set(book, cardAhead(book)).get(book);
 
 /**
- * What FNB asks for your card between two paydays, as a bill like any other (see billsIn). card
- * is the statement it is on. early is what you already paid of it before this payday, so expected
- * is what this payday still has to pay.
+ * The least FNB asks for your card between two paydays: usually one minimum, sometimes two.
+ * statement is the one it is on. early is what you already paid of it before this payday, so
+ * expected is what this payday still has to pay.
  */
 export function askedIn(book, pay) {
     if (!book.card) return [];
@@ -241,10 +242,12 @@ export function askedIn(book, pay) {
         const real = bill.payments.filter(payment => payment.real), before = payment => payment.date < pay.start;
         const early = sum(real.filter(before), payment => payment.amount), spent = sum(real, payment => payment.amount);
         const expected = bill.least - sum(bill.payments.filter(before), payment => payment.amount), left = Math.max(0, expected - spent + early);
-        return {name: 'Card minimum', budget: book.card.budget, card: bill, due: bill.due, early, spent, expected, cost: expected, once: null, usual: bill.least, guess: expected,
-            skipped: false, paid: left === 0, paidOn: real.at(-1)?.date ?? null, left};
+        return {statement: bill, due: bill.due, early, spent, expected, left, paid: left === 0, paidOn: real.at(-1)?.date ?? null};
     }).filter(bill => bill.expected > 0 || bill.spent > 0);
 }
+
+/** Then you can leave out what you planned, but never all of it: FNB takes the minimum. */
+export const hasMinimum = (book, budget, pay) => isRepayment(book, budget) && askedIn(book, pay).length > 0;
 
 /** The first minimum that you still have to pay, and before which payday. Or null. */
 export const nextMinimum = book => [book.pay, ...book.coming].flatMap(pay => askedIn(book, pay).map(bill => ({...bill, pay}))).find(bill => bill.left > 0) ?? null;

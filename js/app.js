@@ -410,6 +410,10 @@ function showEffect(form, {rows = []}) {
 
 listenToRuler(main);
 document.addEventListener('touchstart', () => {}, {passive: true}); // without this an iPhone does not show what you press
+// Holding your finger on something is not a question for the browser. In a box it still is, to paste.
+document.addEventListener('contextmenu', event => {
+    if (matchMedia('(pointer: coarse)').matches && !event.target.closest('input')) event.preventDefault();
+});
 
 document.addEventListener('input', event => {
     if (event.target.matches('[type=radio], [type=checkbox], [type=range]')) buzz('tick');

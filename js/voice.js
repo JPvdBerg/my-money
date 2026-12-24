@@ -7,7 +7,7 @@
 
 import {about, whole, centsPart, shortBy} from './money.js';
 import {addDays, day, daysBetween} from './dates.js';
-import {forecast, goalProgress, noSpendDays} from './engine.js';
+import {forecast, goalProgress, goingOff, noSpendDays} from './engine.js';
 import {daysIn, isWaitingForPay} from './book.js';
 import {same, SAVINGS} from './rules.js';
 import {keptFor, warnings} from './warnings.js';
@@ -36,7 +36,7 @@ export function remark(book, now) {
     const old = oldStatement(book, now);
     if (old && pay.start === today) return old;
     for (const [date, word] of [[today, 'today'], [tomorrow, 'tomorrow']]) {
-        const bill = now.toPay.find(other => other.due === date);
+        const bill = goingOff(book, now, date).find(other => other.due === date); // what is late is said elsewhere
         if (bill) return `${bill.name} goes off ${word}.`;
     }
     if (old) return old;

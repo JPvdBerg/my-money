@@ -5,8 +5,8 @@ spend as it happens. You can begin by typing what is on your account. When you i
 from FNB, the bank's version takes over.
 
 Have a credit card? Say what you owe and what your limit is. Every repayment slices it down, and your
-plan says when it is paid off. The minimum FNB asks is a bill like any other: it follows what you owe,
-and what you pay off counts towards it.
+plan says when it is paid off. What you pay off is one amount with the minimum in it: say
+R5,000 and that is what goes off, and a tap shows how much of it FNB asks and on which day.
 
 It runs in the browser, on your phone and your PC. Plain HTML, CSS and JavaScript: no framework,
 no build step, and no chart library.
