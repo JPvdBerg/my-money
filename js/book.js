@@ -4,10 +4,11 @@
 // worked out, such as which category a rule gives, is worked out here every time. So it can
 // never be out of date.
 
-import {categorise, same, SAVINGS, UNSORTED} from './rules.js';
-import {membersOf, thisTime, usualOn} from './plan.js';
+import {ruleFor, same, SAVINGS, UNSORTED} from './rules.js';
+import {membersOf, thisTime} from './plan.js';
 import {addDays, addMonths, daysBetween, lengthOfMonth, monthOf} from './dates.js';
-import {asRepayment, creditCard, isRepayment} from './card.js';
+import {asRepayment, CARD, creditCard, isPaidOff, isRepayment} from './card.js';
+import {savingsPots} from './savings.js';
 
 const GUESS_FROM = 0.6; // an amount of at least 60% of your usual salary looks like a salary
 
@@ -21,11 +22,13 @@ export function makeBook(docs, today) {
     for (const [name, records] of Object.entries(docs)) {
         if (!isMonth(name)) continue;
         for (const [id, row] of Object.entries(records)) {
+            const rule = row.chosen ? null : ruleFor(row.text, row.amount, rules);
             rows.push({
                 ...row, id,
                 typed: row.balance === null,           // by you, not by the bank
                 byHand: Boolean(row.chosen),           // you chose the category yourself
-                category: row.chosen || categorise(row.text, row.amount, rules),
+                category: row.chosen || (rule?.category ?? UNSORTED),
+                pot: row.pot ?? rule?.pot,             // for savings: which of them, see savings.js
             });
         }
     }
@@ -34,16 +37,20 @@ export function makeBook(docs, today) {
     const hasStatement = rows.some(row => !row.typed);
     const book = {
         today, rules, rows, leftOut, hasStatement,
+        // What went over your current account. The rest was with your credit card, or straight from
+        // your savings: then row.account says so. The bank's file only knows your current account.
+        cash: rows.filter(row => !row.account),
         // What you said you had when you began without a statement: {date, amount, order, since}.
         // As soon as there is a statement, that knows better.
         start: hasStatement ? null : docs.settings?.start ?? null,
         budgets: inOrder('budgets'),
-        // Whether a payment counts as income or spending. Money that is not yours does not,
-        // and neither does moving your own money to savings. Both do change your balance.
-        counts: row => !same(row.category, SAVINGS) && !leftOut.some(name => same(name, row.category)),
+        // Whether a payment counts as income or spending. Money that is not yours does not, and
+        // neither does moving your own money to savings, or paying off what you bought with your
+        // card. They do change your balance. Without a card nothing can be bought with it.
+        counts: row => !same(row.category, SAVINGS) && !leftOut.some(name => same(name, row.category))
+            && !(row.account === CARD && !book.card) && !isPaidOff(book, row),
         notPay: docs.settings?.notPay ?? {},
     };
-    book.goal = savingsGoal(book, docs.settings?.goal);
     book.card = creditCard(book, docs.settings?.card);
     book.budgets = book.budgets.map(budget => isRepayment(book, budget) ? asRepayment(budget) : budget);
     book.paydays = knownPaydays(book, docs.settings?.paydays?.dates ?? []);
@@ -51,22 +58,8 @@ export function makeBook(docs, today) {
     book.pay = book.pays.at(-1);
     book.coming = comingPeriods(book);
     book.incomes = incomes(book, inOrder('income'));
-    // What you put away every payday is planned like a budget. It is saved with the goal.
-    book.saving = {...docs.settings?.goal, id: 'saving', category: SAVINGS, amount: book.goal.monthly};
-    book.goal.usually = usualOn(book.saving, '9999'); // after everything you planned
-    book.goal.monthly = thisTime(book.saving, book.pay).amount;
+    book.pots = savingsPots(book, docs.settings);
     return book;
-}
-
-/**
- * The goal follows your payments. What you had saved when you set it up, plus everything that
- * went to savings since, minus what you took back. So a payment you type in, and the same one
- * in the file from FNB, both move it without you doing anything.
- */
-function savingsGoal(book, {name = 'My goal', target = 0, monthly = 0, before = 0, from = book.today} = {}) {
-    const moves = book.rows.filter(row => same(row.category, SAVINGS) && row.date >= from);
-    const moved = moves.reduce((total, row) => total - row.amount, 0); // out of your account is into savings
-    return {name, target, monthly, before, from, moved, saved: Math.max(0, before + moved)};
 }
 
 /**
@@ -159,7 +152,7 @@ export function dayIn(month, day) {
 /** The biggest amount in of every month on the statement is taken to be the salary. Oldest first. */
 export function detectPaydays(book) {
     const biggest = {};
-    for (const row of book.rows) {
+    for (const row of book.cash) {
         const month = monthOf(row.date);
         if (!row.typed && row.amount > 0 && book.counts(row) && !(biggest[month]?.amount > row.amount)) biggest[month] = row;
     }
@@ -175,8 +168,8 @@ export function lastSalary(book) {
 }
 
 /** Salaries can land a day or two before or after the date you gave. */
-function salaryIn(book, pay) {
-    const near = book.rows.filter(row => row.amount > 0 && book.counts(row) && Math.abs(daysBetween(pay.start, row.date)) <= 3);
+export function salaryIn(book, pay) {
+    const near = book.cash.filter(row => row.amount > 0 && book.counts(row) && Math.abs(daysBetween(pay.start, row.date)) <= 3);
     return near.length ? near.reduce((a, b) => b.amount > a.amount ? b : a) : null;
 }
 
@@ -184,14 +177,14 @@ function salaryIn(book, pay) {
 export function isWaitingForPay(book) {
     // Before your first salary in the app we go by what you said you get.
     const usual = lastSalary(book)?.amount ?? (book.pay.cut ? 0 : book.incomes.find(income => income.id === 'salary')?.amount);
-    return Boolean(usual) && !book.rows.some(row => row.amount >= usual * GUESS_FROM && book.counts(row)
+    return Boolean(usual) && !book.cash.some(row => row.amount >= usual * GUESS_FROM && book.counts(row)
         && row.date >= addDays(book.pay.start, -3));
 }
 
 /** A salary-sized amount in the middle of a stretch: perhaps you were paid early. Or null. */
 export function possiblePay(book) {
     const usual = lastSalary(book);
-    return usual && book.rows.find(row => row.amount >= usual.amount * GUESS_FROM && book.counts(row)
+    return usual && book.cash.find(row => row.amount >= usual.amount * GUESS_FROM && book.counts(row)
         && !book.notPay[row.id] && row.date > addDays(book.pay.start, 7) && isIn(book.pay, row.date)) || null;
 }
 

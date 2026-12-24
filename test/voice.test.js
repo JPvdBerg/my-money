@@ -51,12 +51,12 @@ test('too much: plain, without "got it"', () => {
 test('short for the bills: that comes before any good news', () => {
     const {book, ...rest} = on('2030-06-03'); // R12,750 at the bank, R700 still to go off
     assert.equal(adding({book, ...rest}, 'new', {amount: '12500', text: 'Trip', category: 'Fun'}).text, 'Trip, R12,500. You are now R450 short for the bills before payday.');
-    assert.match(adding({book, ...rest}, 'new', {kind: 'save', amount: '12500'}).text, /You are now R450 short/);
+    assert.match(adding({book, ...rest}, 'new', {kind: 'move', from: 'bank', to: 'saving', amount: '12500'}).text, /You are now R450 short/);
 });
 
 test('spending or saving money that a budget needs is no good news either', () => {
     const now = on('2030-06-03'); // R12,050 after the bills, and R4,450 of that is for groceries and fuel
-    for (const fields of [{amount: '11000', text: 'Trip', category: 'Fun'}, {kind: 'save', amount: '11000'}]) {
+    for (const fields of [{amount: '11000', text: 'Trip', category: 'Fun'}, {kind: 'move', from: 'bank', to: 'saving', amount: '11000'}]) {
         assert.match(adding(now, 'new', fields).text, /, R11,000\. You are now R3,400 short for fuel and groceries\.$/);
     }
 });
@@ -75,7 +75,7 @@ test('one payment you typed says nothing about the days before it', () => {
 });
 
 test('the goal: every quarter once, and the end', () => {
-    const save = amount => adding(on('2030-06-03', {budgets: []}), 'new', {kind: 'save', amount}); // R500 of R10,000 is there
+    const save = amount => adding(on('2030-06-03', {budgets: []}), 'new', {kind: 'move', from: 'bank', to: 'saving', amount}); // R500 of R10,000 is there
     assert.equal(save('500').text, 'R500 closer to Bicycle.');
     assert.equal(save('2000').text, 'A quarter of the way to Bicycle.');
     assert.equal(save('5000').text, 'Halfway to Bicycle.');

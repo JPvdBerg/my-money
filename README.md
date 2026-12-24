@@ -7,6 +7,10 @@ from FNB, the bank's version takes over.
 Have a credit card? Say what you owe and what your limit is. Every repayment slices it down, and your
 plan says when it is paid off. What you pay off is one amount with the minimum in it: say
 R5,000 and that is what goes off, and a tap shows how much of it FNB asks and on which day.
+Bought something with it? Then it counts in its budget at once, and the money for it is kept aside.
+
+Saving for more than one thing? Every savings account has its own balance, goal and interest rate.
+Move money between them, pay from them, plan what you will buy, and see what you will have on any day.
 
 It runs in the browser, on your phone and your PC. Plain HTML, CSS and JavaScript: no framework,
 no build step, and no chart library.
@@ -58,7 +62,7 @@ your data (docs)  ->  makeBook()  ->  a page  ->  the screen
 ```
 
 There is no other way for a number to reach the screen. That is why one payment changes your
-balance, its budget, the warnings and the goal at the same time. Only what you or the bank said is
+balance, its budget, the warnings and your savings at the same time. Only what you or the bank said is
 saved. Everything else is worked out again each time, so it can't disagree with itself.
 
 **Undo** is the same list of changes, the other way around.
@@ -73,11 +77,12 @@ saved. Everything else is worked out again each time, so it can't disagree with 
 | **The sums** | |
 | `js/money.js` | Amounts, in whole cents. Reading and writing them |
 | `js/dates.js` | Days and months, as text like `2026-06-12` |
-| `js/book.js` | Turns the saved documents into one "book": payments, paydays, budgets, goal |
+| `js/book.js` | Turns the saved documents into one "book": payments, paydays, budgets, savings |
 | `js/plan.js` | Budgets, income and savings: as usual, just this time, or from a payday on |
 | `js/rules.js` | Which words put a payment in which category |
 | `js/engine.js` | What is left, bills, budgets, the daily plan, looking back |
 | `js/card.js` | Your credit card: what each statement asks, the interest, and when it is paid off |
+| `js/savings.js` | Your savings: what is in each, the interest, and what you will have later |
 | `js/warnings.js` | When you spend too much or too fast |
 | `js/bank.js` | Reads FNB's CSV or zip, and replaces what you typed with the bank's version |
 | `js/changes.js` | Everything that can change your data, as lists of changes |
@@ -85,7 +90,9 @@ saved. Everything else is worked out again each time, so it can't disagree with 
 | `js/html.js` | Makes safe HTML, so a name can never become code |
 | `js/blocks.js` | The building blocks: every page and every drawer is made of these |
 | `js/pages.js` | The pages |
+| `js/savings-screens.js` | The pages and drawers about your savings |
 | `js/drawers.js` | What slides in when you add or edit something |
+| `js/effects.js` | What a change would do, shown before you save it |
 | `js/forms.js` | What happens when you save a form or press a button |
 | `js/charts.js` | The ruler, the bars and the daily pace |
 | `js/voice.js` | What the app says, and when it keeps quiet |

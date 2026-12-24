@@ -7,7 +7,8 @@ import {askedIn, cardAhead, leastOf, nextMinimum, plannedOff} from '../js/card.j
 import {budgetsIn, daysUntilPay, forecast, planFor, timesOf} from '../js/engine.js';
 import {planImport} from '../js/bank.js';
 import {FORMS} from '../js/forms.js';
-import {DRAWERS, effectOfCard, effectOfPlan} from '../js/drawers.js';
+import {DRAWERS} from '../js/drawers.js';
+import {effectOfCard, effectOfPlan} from '../js/effects.js';
 import {ahead, bills as billsPage, budget as budgetPage, card as cardPage, category, home, planning} from '../js/pages.js';
 import {warnings} from '../js/warnings.js';
 import {bill, everyday, example, fromBank, PAID, R} from './made-up.js';

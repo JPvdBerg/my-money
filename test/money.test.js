@@ -2,8 +2,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {makeBook} from '../js/book.js';
-import {billsIn, budgetsIn, closingBalance, dailyPlan, daysUntilPay, forecast, goalProgress, historyOf, isTooFast, noSpendDays, spendingIn, usualSpending} from '../js/engine.js';
+import {billsIn, budgetsIn, closingBalance, dailyPlan, daysUntilPay, forecast, historyOf, isTooFast, noSpendDays, spendingIn, usualSpending} from '../js/engine.js';
 import {readAmount} from '../js/money.js';
+import {goalProgress} from '../js/savings.js';
 import {standings} from '../js/pages.js';
 import {categorise, shortName, suggestKeyword} from '../js/rules.js';
 import {warnings} from '../js/warnings.js';
@@ -17,10 +18,11 @@ test('what is left counts bills to come, and keeps the money for budgets aside',
     assert.equal(now.billsTotal, R(700));                 // rent is paid, wifi is not
     assert.equal(now.afterBills, R(12050));
     assert.deepEqual(now.kept.map(({category, left}) => ({category, left})), [{category: 'Fuel', left: R(1500)}, {category: 'Groceries', left: R(100 * 32 - 250)}]);
-    assert.equal(now.free, R(12050 - 1500 - 2950));
+    assert.equal(now.forSavings, R(1000));                // what you plan to put away has a job too
+    assert.equal(now.free, R(12050 - 1500 - 2950 - 1000));
     assert.equal(now.countedFrom, '2030-06-02');          // the statement ends on 1 June
     assert.equal(now.daysLeft, 23);
-    assert.equal(now.perDay, Math.floor(7600 / 23) * 100);
+    assert.equal(now.perDay, Math.floor(6600 / 23) * 100);
 });
 
 test('something you add changes the balance and its own budget at once', () => {
@@ -90,12 +92,12 @@ test('savings feed the goal, and are neither spending nor income', () => {
     docs['2030-06'].b8 = row('2030-06-02', 'FNB APP TRANSFER TO SAVINGS', -600, {balance: R(12150), order: 8});
     docs['2030-06'].t9 = row('2030-06-03', 'To savings', -400, {chosen: 'Savings', order: 9});
     const after = makeBook(docs, today);
-    assert.equal(after.goal.saved, R(1500)); // 500 before, 600 from the bank, 400 typed in
+    assert.equal(after.pots[0].saved, R(1500)); // 500 before, 600 from the bank, 400 typed in
     assert.equal(spendingIn(after, after.pay).moneyOut, spendingIn(book, book.pay).moneyOut);
     assert.equal(spendingIn(after, after.pay).saved, R(1000));
-    assert.equal(forecast(after).free, forecast(book).free - R(1000));
+    assert.equal(forecast(after).free, forecast(book).free); // that money was kept for it
     docs['2030-06'].b10 = row('2030-06-03', 'FNB APP TRANSFER FROM SAVINGS', 200, {balance: R(12350), order: 10});
-    assert.equal(makeBook(docs, today).goal.saved, R(1300));
+    assert.equal(makeBook(docs, today).pots[0].saved, R(1300));
 });
 
 test('money that is not yours is left out, but what you still have to send on is kept back', () => {
@@ -150,7 +152,7 @@ test('the usual pace needs a month of statement', () => {
 });
 
 test('progress is rounded down, so 100% is really there', () => {
-    assert.equal(goalProgress({target: 100000, saved: 99999, monthly: 1000}).percent, 99);
+    assert.equal(goalProgress({target: 100000, reached: 99999}).percent, 99);
 });
 
 test('categories: longest words win, your rules before the known shops', () => {

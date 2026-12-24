@@ -6,12 +6,13 @@ import {openFile, planImport, FileProblem, readCsv} from './bank.js';
 import {addDays, day, isRealDate, shortDay} from './dates.js';
 import {rand, readAmount, whole} from './money.js';
 import {containsKeyword, normalise, same, SAVINGS, UNSORTED} from './rules.js';
-import {earliestEntry} from './drawers.js';
+import {BANK, earliestEntry} from './drawers.js';
 import {afterEntry} from './voice.js';
 import {isIn, makeBook} from './book.js';
-import {countsOn, recordsOf, timesOf} from './engine.js';
+import {countsOn, forecast, recordsOf, timesOf} from './engine.js';
 import {budgetsFor, covers, isShared, kindOf, nameOf, plannedLater, sameMembers} from './plan.js';
-import {hasMinimum} from './card.js';
+import {CARD, hasMinimum} from './card.js';
+import {changeIn, findPot, FIRST, neededFor, savedAs} from './savings.js';
 
 const mistake = text => ({mistake: text});
 const findTime = (book, type, id, key) => timesOf(book, type, recordsOf(book, type).find(record => record.id === id)).find(time => time.key === key);
@@ -19,26 +20,53 @@ const findTime = (book, type, id, key) => timesOf(book, type, recordsOf(book, ty
 const timeIn = ({due, label}) => due ? 'on ' + label : label.startsWith('until') ? label : 'from ' + label;
 const plural = (count, word) => count + ' ' + word + (count === 1 ? '' : 's');
 
+/** What you spent. account is what you paid it with, and nothing for your current account. */
+function readSpent(book, form, amount) {
+    const account = form.get('account') ?? BANK, category = form.get('newCategory').trim() || form.get('category') || '';
+    if (same(category, SAVINGS)) return mistake('To put money away, choose Moved.');
+    if (account === CARD && same(category, book.card.category)) return mistake('To pay off your card, choose Moved.');
+    return {amount: -amount, account, category, text: form.get('text'), due: form.get('due') || null, plan: form.get('plan')};
+}
+
+/** What you received. Money that lands in your savings or on your card is not looked at by the rules of your bank. */
+function readReceived(book, form, amount) {
+    const payday = form.get('source') === 'payday', account = payday ? BANK : form.get('into') ?? BANK, own = form.get('source') ?? '';
+    const category = payday ? change.salaryCategory(book) : own || ({[BANK]: '', [CARD]: 'Refund'}[account] ?? 'Income');
+    return {amount, account, category, payday, text: form.get('incomeText').trim() || (payday ? 'Salary' : '')};
+}
+
+/** Money that went from one of your own accounts to another. See rowRecord() in changes.js for how that is saved. */
+function readMoved(book, form, amount) {
+    const from = form.get('from') ?? BANK, to = form.get('to');
+    if (!to || from === to) return mistake('Choose where it came from and where it went. Those can\u2019t be the same.');
+    if (to === CARD) return {amount: -amount, account: from, category: book.card.category, text: book.card.category};
+    if (to === BANK) return {amount, account: BANK, category: SAVINGS, pot: from, text: 'From savings'};
+    return {amount: -amount, account: from, category: SAVINGS, pot: to, text: from === BANK ? 'To savings' : 'Savings moved'};
+}
+
 /** Reads the add form. Returns {changes, row, payday}, or a mistake. */
 export function readEntry(book, form) {
-    const amount = readAmount(form.get('amount'));
-    if (!amount) return mistake('Type an amount above zero, such as 24.99.');
-    const kind = form.get('kind');
-    const date = form.get('when') === 'other' ? form.get('date') : form.get('when') ?? book.today;
-    const earliest = earliestEntry(book);
-    if (!isRealDate(date) || date > book.today) return mistake('That day still has to come. Add it once it happens.');
-    if (earliest && date < earliest) return mistake(`Your statement already covers ${day(date, book.today)}, so that is counted.`);
+    const typed = readAmount(form.get('amount')), {today} = book;
+    if (!typed) return mistake('Type an amount above zero, such as 24.99.');
+    const date = form.get('when') === 'other' ? form.get('date') : form.get('when') ?? today;
+    if (!isRealDate(date) || date > today) return mistake('That day still has to come. Add it once it happens.');
 
-    const id = form.get('id');
-    const signed = kind === 'in' ? amount : -amount;
-    if (!id && book.rows.some(row => !row.typed && row.date === date && row.amount === signed)) {
-        return mistake(`Your statement already has ${rand(amount)} on ${day(date, book.today)}.`);
+    const read = {out: readSpent, in: readReceived, move: readMoved}[form.get('kind')](book, form, typed);
+    if (read.mistake) return read;
+    const id = form.get('id'), {payday = false, ...entry} = read, {amount} = entry;
+    if (entry.account === BANK) { // your bank knows about it too
+        const earliest = earliestEntry(book);
+        entry.account = null;
+        if (earliest && date < earliest) return mistake(`Your statement already covers ${day(date, today)}, so that is counted.`);
+        if (!id && book.cash.some(row => !row.typed && row.date === date && row.amount === amount)) return mistake(`Your statement already has ${rand(typed)} on ${day(date, today)}.`);
     }
-    const payday = kind === 'in' && form.get('source') === 'payday';
-    const category = kind === 'save' ? SAVINGS : payday ? change.salaryCategory(book)
-        : kind === 'in' ? form.get('source') ?? '' : form.get('newCategory').trim() || form.get('category') || '';
-    const text = kind === 'save' ? 'To savings' : kind === 'in' ? form.get('incomeText').trim() || (payday ? 'Salary' : same(category, SAVINGS) ? 'From savings' : '') : form.get('text');
-    const changes = [...change.saveEntry(book, {id, date, text, category, amount: signed, due: form.get('due') || null}), ...(payday && !id ? change.wasPaid(book, date) : [])];
+    const own = entry.account === CARD ? {...book.card, name: 'your card'} : findPot(book, entry.account);
+    if (own && date < own.from) return mistake(`You said on ${shortDay(own.from)} what ${own.name} ${entry.account === CARD ? 'owes' : 'has'}. What you did before that is in it already.`);
+    const out = findPot(book, amount < 0 ? entry.account : entry.pot), old = id && book.rows.find(row => row.id === id);
+    const left = out && out.saved - (old && old.date >= out.from ? changeIn(out, old) : 0);
+    if (out && typed > left) return mistake(`There is ${rand(left)} in ${out.name}, so it can\u2019t be more than that.`);
+
+    const changes = [...change.saveEntry(book, {...entry, id, date}), ...(payday && !id ? change.wasPaid(book, date) : [])];
     const saved = changes.find(c => c.value && 'amount' in c.value);
     return {changes, payday, row: {...saved.value, id: saved.id, category: saved.value.chosen ?? UNSORTED}};
 }
@@ -57,17 +85,19 @@ export const FORMS = {
 
     categorise({docs, book}, form) {
         const row = book.rows.find(other => other.id === form.get('id'));
-        const category = form.get('newCategory').trim() || form.get('category') || '';
+        const typed = form.get('newCategory').trim(), place = typed || form.get('category') || '';
+        const pot = !typed && place.startsWith('pot:') ? place.slice(4) : null, category = pot ? SAVINGS : place;
+        const name = findPot(book, pot)?.name ?? category; // which of your savings, or the category
         const scope = form.get('scope');
         const margin = Number(form.get('margin'));
         if (!category || same(category, UNSORTED)) return mistake('Choose a category, or type a new one.');
-        if (scope === 'one') return {changes: change.setCategory(book, row, category), message: `This payment is now ${category}.`};
+        if (scope === 'one') return {changes: change.setCategory(book, row, category, pot), message: `This payment is now ${name}.`};
         if (!containsKeyword(normalise(row.text), normalise(form.get('keyword')))) {
             return mistake("The words must come from this payment's description, from the start of a word.");
         }
         if (!(margin >= 0 && margin <= 50)) return mistake('The margin must be between 0 and 50 percent.');
-        const changes = change.saveRuleFrom(docs, book, row, {keyword: form.get('keyword'), category, margin: scope === 'any' ? null : margin});
-        return {changes, message: `${plural(change.countMoved(docs, book, changes), 'payment')} moved to ${category}. New ones will follow.`};
+        const changes = change.saveRuleFrom(docs, book, row, {keyword: form.get('keyword'), category, margin: scope === 'any' ? null : margin, pot});
+        return {changes, message: `${plural(change.countMoved(docs, book, changes), 'payment')} moved to ${name}. New ones will follow.`};
     },
 
     /** The first screen, and later only the amount: what is on your account now. */
@@ -90,8 +120,9 @@ export const FORMS = {
         const amount = readAmount(form.get('amount'));
         const since = pay === book.pay ? '' : ', from ' + shortDay(pay.start);
         if (type === 'saving') {
+            const pot = findPot(book, form.get('id'));
             if (amount === null) return mistake('Type an amount, or 0 to put nothing away.');
-            return {plan: {pay, category: SAVINGS}, changes: change.saveFromNowOn(book, {type, record: book.saving, pay, due: null}, amount), message: `Savings: ${whole(amount)} every payday${since}.`};
+            return {plan: {pay, category: pot.category, id: pot.id}, changes: change.saveFromNowOn(book, {type, record: pot, pay, due: null}, amount), message: `${pot.name}: ${whole(amount)} every payday${since}.`};
         }
         const kind = form.get('kind') ?? 'everyday';
         const category = form.get('category').trim();
@@ -145,11 +176,33 @@ export const FORMS = {
         return {changes: change.savePayday(book, date, was), stay: true, message: was ? `Payday moved to ${day(date, book.today)}.` : `Payday added: ${day(date, book.today)}.`};
     },
 
-    goal({book}, form) {
-        const read = name => form.get(name).trim() ? readAmount(form.get(name)) : 0;
-        const goal = {name: form.get('name').trim() || 'My goal', target: read('target'), monthly: form.has('monthly') ? read('monthly') : book.goal.usually, saved: read('saved')};
-        if (Object.values(goal).includes(null)) return mistake('Those amounts are not all numbers, such as 5000.');
-        return {changes: change.saveGoal(book, goal), message: 'Goal saved.'};
+    /** New savings, or a change of the ones with this id. */
+    pot({book}, form) {
+        const id = form.get('id'), {today} = book;
+        const read = name => form.get(name)?.trim() ? readAmount(form.get(name)) : 0, count = name => Number((form.get(name) ?? '').replace(',', '.').replace('%', '').trim() || 0);
+        const name = form.get('name').trim(), keep = form.get('keep') === 'yes', kind = form.get('kind') ?? 'normal';
+        const [saved, target, monthly, putIn] = ['saved', 'target', 'monthly', 'putIn'].map(read);
+        const [rate, notice, by, until] = [count('rate'), count('notice'), keep ? null : form.get('by') || null, form.get('until') || null];
+        if (!name) return mistake('Give it a name, such as Holiday.');
+        if (book.pots.some(other => other.id !== id && !other.isGuess && same(other.name, name))) return mistake(`You already have savings with the name ${name}.`);
+        if ([saved, target, monthly, putIn].includes(null)) return mistake('Those amounts are not all numbers, such as 5000.');
+        if (!(rate >= 0 && rate <= 50)) return mistake('The interest is a number a year, such as 7.5.');
+        if (by && !(isRealDate(by) && by > today)) return mistake('The day you want to spend it still has to come.');
+        if (kind === 'notice' && !(Number.isInteger(notice) && notice >= 1 && notice <= 365)) return mistake('Say how many days of notice your bank wants, such as 32.');
+        if (kind === 'fixed' && !(until && isRealDate(until))) return mistake('Say on which day your money is free again.');
+        const changes = change.savePot(book, {id, name, target, saved, keep, by, kind, notice, until, rate, always: form.get('always') === 'yes',
+            putIn: form.get('putIn')?.trim() ? putIn : null, monthly, startsNow: form.get('starts') !== 'later'});
+        const place = changes.at(-1).id;
+        return {id: place === savedAs(FIRST) ? FIRST : place, changes, message: id ? `${name} is saved.` : `${name} is one of your savings now.`};
+    },
+
+    /** Something you are going to buy from your savings. */
+    spend({book}, form) {
+        const pot = findPot(book, form.get('pot')), amount = readAmount(form.get('amount')), text = form.get('text').trim(), date = form.get('date');
+        if (!text || !amount) return mistake('Say what it is and what it costs, such as 1200.');
+        if (!isRealDate(date) || date <= addDays(book.today, -1)) return mistake('Choose a day that still has to come.');
+        if (pot.by && !pot.keep && date > pot.by) return mistake(`You want to have spent ${pot.name} by ${shortDay(pot.by)}. Choose a day before that.`);
+        return {changes: change.saveSpend(book, pot, {id: form.get('id'), text, amount, date}), message: `${text}: ${whole(amount)} from ${pot.name} on ${shortDay(date)}.`};
     },
 
     card({book}, form) {
@@ -164,11 +217,13 @@ export const FORMS = {
         if (!made !== !due || (least !== null && !made)) return mistake('Fill in both days that are on your statement, or none.');
         if (made && !(isRealDate(made) && isRealDate(due) && made <= book.today && due > made && due < addDays(made, 45))) return mistake('Those days can\u2019t be right. The minimum is due a few weeks after the statement.');
         if (form.get('least')?.trim() && least === null) return mistake('The minimum is an amount, such as 450.');
-        return {changes: change.saveCard(book, {limit, owed, rate, category, statement: made && {made, due, least}}), page: 'card', message: 'Your card is saved.'};
+        const bought = form.get('bought') === 'yes' && owed > book.card?.owed;
+        return {bought, changes: change.saveCard(book, {limit, owed, rate, category, statement: made && {made, due, least}, bought}), page: 'card',
+            message: bought ? `${whole(owed - book.card.owed)} added as bought with your card. Tap To sort to say what it was.` : 'Your card is saved.'};
     },
 
     'what-if'({book}, form) {
-        return {changes: change.saveSteady(book, Number(form.get('monthly')) * 100), message: 'That is your plan now.'};
+        return {changes: change.saveSteady(book, findPot(book, form.get('pot')), Number(form.get('monthly')) * 100), message: 'That is your plan now.'};
     },
 
     rule({docs, book}, form) {
@@ -225,6 +280,17 @@ export const BUTTONS = {
     'remove-payday': ({book}, {date}) => ({changes: change.removePayday(book, date), stay: true, message: `${shortDay(date)} is no longer a payday.`}),
     'paid-early': ({book}, {date}) => ({changes: change.wasPaid(book, date), message: 'Everything starts over from ' + shortDay(date) + '.'}),
     'not-pay': ({book}, {id}) => ({changes: change.notPay(book, id), message: 'All right, nothing changes.'}),
+    'close-pot': ({book}, {id}) => ({changes: change.closePot(book, findPot(book, id)), page: 'goal', message: `${findPot(book, id).name} is closed. Everything that happened with it stays.`}),
+    'empty-pot': ({book}, {id}) => ({changes: change.emptyPot(book, findPot(book, id)), page: 'goal', message: `${findPot(book, id).name} is empty and closed. Everything that happened with it stays.`}),
+    'reopen-pot': ({book}, {id}) => ({changes: change.reopenPot(book, findPot(book, id)), message: `${findPot(book, id).name} is open again.`}),
+    'remove-pot': ({book}, {id}) => ({changes: change.removePot(findPot(book, id)), page: 'goal', message: `${findPot(book, id).name} is deleted.`}),
+    'remove-spend': ({book}, {pot, id}) => ({changes: change.removeSpend(book, findPot(book, pot), id), message: 'That is off your list.'}),
+    'gave-notice': ({book}, {pot, id}) => ({changes: change.gaveNotice(book, findPot(book, pot), id), message: 'Good. Your money is free when you need it.'}),
+    /** The amount that gets you there in time, at every payday from the next one on. */
+    'save-needed': ({book}, {pot: id}) => {
+        const pot = findPot(book, id), amount = neededFor(book, forecast(book), pot);
+        return {changes: change.saveEvery(book, pot, amount), message: `${pot.name}: ${whole(amount)} every payday, from ${shortDay((book.coming[0] ?? book.pay).start)}.`};
+    },
     'remove-card': () => ({changes: change.removeCard(), page: 'home', message: 'Your card is gone from the app. Your payments stay.'}),
     'erase': ({docs}) => ({changes: change.restore(docs, {}), page: 'home', message: 'Everything is deleted.'}),
     'remove-rule': ({docs, book}, {id}) => {

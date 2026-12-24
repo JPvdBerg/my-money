@@ -1,7 +1,7 @@
 // Decides which category a payment belongs to, by the words in its description.
 
 export const UNSORTED = 'Uncategorised';
-/** Money you move to your savings. It feeds the goal, and is not spending. */
+/** Money you move to or from your savings, see savings.js. It is not spending. */
 export const SAVINGS = 'Savings';
 
 const SHORT_KEYWORD = 4;
@@ -50,10 +50,9 @@ export const same = (a, b) => (a ?? '').toLowerCase() === (b ?? '').toLowerCase(
 // one such as TRANSFER FROM does not turn your savings into income.
 const FROM_SAVINGS = {keyword: 'TRANSFER FROM SAVING', category: SAVINGS, amount: null, margin: null};
 
-/** Your own rules first. Only if none of them fit does the list above get a say. */
-export function categorise(description, amount, rules) {
-    return (findRule(description, amount, [...rules, FROM_SAVINGS]) ?? findRule(description, amount, KNOWN_RULES))?.category ?? UNSORTED;
-}
+/** Your own rules first. Only if none of them fit does the list above get a say. Null if nothing fits. */
+export const ruleFor = (description, amount, rules) => findRule(description, amount, [...rules, FROM_SAVINGS]) ?? findRule(description, amount, KNOWN_RULES);
+export const categorise = (description, amount, rules) => ruleFor(description, amount, rules)?.category ?? UNSORTED;
 
 /**
  * The rule that wins for this payment, or null. If several fit, the longest keyword wins

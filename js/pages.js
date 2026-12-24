@@ -7,7 +7,7 @@
 //   Home      Am I OK?              ->  Bills, the Budget tab, what is on your account
 //   Spending  Where did it go?      ->  a category, in and out, every payment
 //   Budget    What is left of it?   ->  a budget, Bills, what has no budget, the next paydays
-//   Goal      How far am I?         ->  when you get there, what you put away this time
+//   Savings   What do I have?       ->  one of them, and what you will have. See savings-screens.js
 //
 // A credit card, if you have one, is behind a row on Home and on the Budget tab.
 //
@@ -22,16 +22,19 @@ import {html, icon, ICONS} from './html.js';
 import {add, block, buttons, doRow, edit, field, fields, amountInput, fold, foldRow, goRow, heading, headline, lead, notice, nothing, openRow, patch, pill, rest, small, strip, top, withWord} from './blocks.js';
 import {about, floorRand, payment, rand, roundRand, shortBy, sum, whole} from './money.js';
 import {addDays, day, daysBetween, monthLong, monthOf, shortDay, when} from './dates.js';
-import {billsIn, budgetsIn, changesIn, DAYS_FOR_THE_BANK, dailyPlan, everydayIn, everydayLine, goalDate, goalProgress, historyOf, inAndOut, noSpendDays, planFor, plannedIn, savedIn, savingAhead, spendingIn, unsorted, usualSpending} from './engine.js';
+import {billsIn, budgetsIn, changesIn, DAYS_FOR_THE_BANK, dailyPlan, everydayIn, everydayLine, flowIn, historyOf, inAndOut, leftOf, noSpendDays, planFor, savedIn, spendingIn, unsorted, usualSpending} from './engine.js';
 import {budgetsFor, covers, isShared, listOf, membersOf, nameOf, thisTime} from './plan.js';
 import {categoryNames, isIn, isWaitingForPay, possiblePay} from './book.js';
 import {KNOWN_SHOPS, normalise, SAVINGS, same, shortName, UNSORTED} from './rules.js';
 import {warnings} from './warnings.js';
 import {bars, claims, moneyBar, pace, ruler, stairs} from './charts.js';
-import {askedIn, budgetOfCard, cardAhead, hasMinimum, interestOver, nextMinimum, plannedOff} from './card.js';
+import {askedIn, budgetOfCard, CARD, cardAhead, hasMinimum, interestOver, isPaidOff, nextMinimum, plannedOff} from './card.js';
+import {findPot, isSavings, noticesDue, openPots, paidFrom} from './savings.js';
+import {noticeToGive} from './savings-screens.js';
 import {oldStatement, remark} from './voice.js';
 
 const NEW_PAY_DAYS = 7; // how long Home looks back at the stretch before
+const NOTICE = 7;       // days: how long before you have to tell your bank Home says so
 
 /** An address in the app, such as #/spending?pay=2026-06-12 */
 export function link(page, params = {}) {
@@ -41,17 +44,24 @@ export function link(page, params = {}) {
 
 /**
  * Wherever you see a category, it leads to the same place.
- * @param show 'spent' or 'in' if that is the number you tap. Without it the page opens with what
- *        is left of a budget, or still to pay of a bill
+ * @param show 'spent' or 'in' if that is the number you tap, 'own' for what you spent without your
+ *        savings, and 'paid' for everything you paid off on your card. Without it the page opens with
+ *        what is left of a budget, or still to pay of a bill
  */
-const toCategory = (name, pay, show) => name === UNSORTED ? '#/sort' : link('category', {name, pay: pay?.start, show});
+export const toCategory = (name, pay, show) => name === UNSORTED ? '#/sort' : link('category', {name, pay: pay?.start, show});
 
 const plural = (count, word) => count + ' ' + word + (count === 1 ? '' : 's');
 const upTo = pay => shortDay(addDays(pay.end, -1));
 const stretch = pay => shortDay(pay.start) + ' to ' + upTo(pay);
 const findPay = (book, start) => book.pays.find(pay => pay.start === start) ?? book.pay;
-/** Your own words for what you typed in, a readable name for what the bank wrote. */
-const title = row => row.typed ? row.text : shortName(row.text);
+const potName = (book, id) => findPot(book, id)?.name ?? SAVINGS;
+/** Your own words for what you typed in, a readable name for what the bank wrote. Money you moved says from where to where. */
+const title = (book, row) => !row.typed ? shortName(row.text) : !isSavings(row) ? row.text : row.amount > 0 ? 'From ' + potName(book, row.pot)
+    : row.account ? `${potName(book, row.account)} to ${potName(book, row.pot)}` : 'To ' + potName(book, row.pot);
+/** Which of your accounts it was, if it was not your current account, and whether it counts. */
+const aside = (book, row) => [row.typed && 'added by you',
+    row.account === CARD ? 'with your card' : paidFrom(row) && (row.amount > 0 ? 'into ' : 'from ') + potName(book, paidFrom(row)),
+    isPaidOff(book, row) ? 'paid off' : !book.counts(row) && !isSavings(row) && 'not counted'];
 const categoryLabel = name => name === UNSORTED ? 'To sort' : name;
 const isOut = (book, name) => book.leftOut.some(other => same(other, name));
 
@@ -68,11 +78,12 @@ const meter = (line, name, current) => html`<span class="meter ${line.over ? 'is
         html`<span data-bar="${name} ${part.category}" style="width:${part.spent * 100 / Math.max(line.limit, line.spent)}%"></span>`) : html`<span data-bar="${name}" style="width:${line.percent}%"></span>`}
     ${hasToday(line, current) && html`<i style="left:${line.timePercent}%"></i>`}</span>`;
 
-export const paymentLine = (c, row, note) => html`
+/** @param amount on the page of one of your savings: what it did to that one */
+export const paymentLine = (c, row, note, amount = row.amount) => html`
     <button type="button" class="line go ${c.fresh === row.id ? 'fresh' : ''}" data-open="${row.typed ? 'entry' : 'payment'}" data-id="${row.id}">
-        <span class="line-main"><span class="line-name">${title(row)}</span>
-            <span class="line-note">${[note, row.typed && 'added by you', !c.book.counts(row) && !same(row.category, SAVINGS) && 'not counted'].filter(Boolean).join(' · ')}</span></span>
-        <span class="line-amount ${row.amount > 0 ? 'money-in' : ''}">${payment(row.amount)}</span></button>`;
+        <span class="line-main"><span class="line-name">${title(c.book, row)}</span>
+            <span class="line-note">${[note, ...aside(c.book, row)].filter(Boolean).join(' · ')}</span></span>
+        <span class="line-amount ${amount > 0 ? 'money-in' : ''}">${payment(amount)}</span></button>`;
 
 /** Next to a name: this amount is not the usual one. */
 const thisOnce = html` <small class="once">this time</small>`;
@@ -151,14 +162,19 @@ export const toMinimum = (pay, bill) => html`data-open="minimum" data-pay="${pay
 
 /** The number, the sentence and the bar of its page. It opens with what you paid if that is the number you tapped. */
 function topOfCard({book, params}, pay, line) {
-    const {spent, limit, left, once, usual, skipped} = line, isOpen = pay === book.pay && left > 0, isPaid = !isOpen || params.show === 'spent';
+    const {spent, limit, left, once, usual, skipped} = line, isOpen = pay === book.pay && left > 0, isPaid = !isOpen || ['spent', 'paid'].includes(params.show);
+    // Before the app followed your card, paying it off was all it knew of what you spent. So only that is in your spending.
+    const counted = params.show === 'spent' ? sum(line.rows.filter(book.counts), row => -row.amount) : 0;
+    if (counted > 0 && counted !== spent) return html`${headline(about(counted), 'spent')}${lead(`Paid off before the app knew what you buy with it. ${about(spent)} in all.`)}`;
     const says = skipped ? 'Left out this time.' : isPaid && isOpen ? `${about(left)} of ${whole(limit)} still to pay.` : !spent ? 'Nothing paid yet.'
         : isOpen ? `${about(spent)} of ${whole(limit)} is paid.` : spent !== limit && limit > line.least ? `You planned ${whole(limit)}.` : '';
     return html`${isPaid ? headline(about(spent), 'paid') : headline(about(left), 'to pay')}
         ${lead(says + (isOpen && !skipped && once !== null ? ` Just this time, usually ${whole(usual)}.` : ''))}
         ${!skipped && html`<div class="big-meter">${meter(line, line.budget.category, false)}</div>`}
-        ${isOpen && buttons(html`<button type="button" data-open="entry" data-kind="card">I paid some</button><button type="button" class="quiet" ${toRepay(book, pay)}>Change the amount</button>`)}`;
+        ${isOpen && buttons(html`${iPaidSome}<button type="button" class="quiet" ${toRepay(book, pay)}>Change the amount</button>`)}`;
 }
+
+export const iPaidSome = html`<button type="button" data-open="entry" data-kind="move" data-to="${CARD}">I paid some</button>`;
 
 /** Step from payday to payday. After the last one of the Budget tab come the ones you can plan. */
 const stepper = (book, pay, page, more = {}) => {
@@ -242,13 +258,13 @@ const iWasPaid = buttons(html`<button type="button" data-open="entry" data-kind=
  * bills. Two that are the same number would only be a tap for nothing, so those are left out.
  * yours: which parts of the bar belong to this number. Those get its colour.
  */
-export function standings({balance, added, afterBills, free, toPassOn, setAside, perDay}) {
-    const cash = balance + added;
+export function standings({balance, added, afterBills, free, setAside, perDay}) {
+    const cash = balance + added, kept = ['budgets', 'card', 'savings'], before = 'before ' + (setAside > 0 ? 'your budgets' : 'what is kept aside');
     const all = [{amount: free, word: 'to spend', yours: [],
         note: free >= 0 ? (perDay > 0 ? whole(perDay) + ' a day' : 'until payday') : afterBills >= 0 ? 'if you use up every budget' : setAside > 0 ? 'for your bills and budgets' : 'for your bills'}];
-    if (cash !== free) all.push({amount: cash, word: 'on hand', yours: ['bills', 'others', 'budgets'],
-        note: afterBills === cash ? 'before your budgets' : afterBills === free ? 'before your bills' : 'before bills and budgets'});
-    if (afterBills !== free && afterBills !== cash) all.push({amount: afterBills, word: 'after bills', yours: ['budgets'], note: afterBills < 0 ? 'for your bills' : 'before your budgets'});
+    if (cash !== free) all.push({amount: cash, word: 'on hand', yours: ['bills', 'others', ...kept],
+        note: afterBills === cash ? before : afterBills === free ? 'before your bills' : 'before bills and budgets'});
+    if (afterBills !== free && afterBills !== cash) all.push({amount: afterBills, word: 'after bills', yours: kept, note: afterBills < 0 ? 'for your bills' : before});
     return all;
 }
 
@@ -278,7 +294,9 @@ function claimRows(c, yours = null) {
         ${now.bills.length > 0 && goRow('#/bills', now.toPay.length ? 'Bills to pay' : 'Bills',
             late.length === 1 ? late[0].budget.category + ' is late' : late.length > 1 && late.length + ' are late', now.toPay.length ? about(now.billsTotal) : small('All paid'), colour(now.toPay.length ? 'bills' : ''))}
         ${now.toPassOn > 0 && goRow('#/totals', 'Not yours', '', whole(now.toPassOn), colour('others'))}
-        ${hasBudgets && goRow('#/budget', 'Kept for budgets', budgetTrouble(c), whole(now.setAside), colour('budgets'))}</div>`;
+        ${hasBudgets && goRow('#/budget', 'Kept for budgets', budgetTrouble(c), whole(now.setAside), colour('budgets'))}
+        ${now.forCard > 0 && openRow(html`data-open="kept-card"`, 'Kept for your card', '', about(now.forCard), colour('card'))}
+        ${now.forSavings > 0 && openRow(html`data-open="kept-savings"`, 'Kept for savings', '', whole(now.forSavings), colour('savings'))}</div>`;
 }
 
 /** The worst thing about your budgets, in a few words. Their own rows are on the Budget tab. */
@@ -288,8 +306,9 @@ function budgetTrouble({book, now}) {
     return worst && html`<span class="over">${worst.title.slice(0, -1)}${others.length > 0 && `, and ${others.length} more`}</span>`;
 }
 
-/** What is wrong with the number itself. Nothing here means nothing is wrong. */
-const attention = ({book, now}) => warnings(book, now).filter(w => !w.category).map(w => notice(w.title + ' ' + w.text, w.over));
+/** What is wrong with the number itself, and what you have to tell your bank this week. Nothing here means nothing is wrong. */
+const attention = ({book, now}) => [...warnings(book, now).filter(w => !w.category).map(w => notice(w.title + ' ' + w.text, w.over)),
+    ...noticesDue(book, NOTICE).slice(0, 1).map(one => noticeToGive(one, book.today))];
 
 /** One thing worth knowing today, if there is one. An old statement you can update right there. */
 function closing({book, now}) {
@@ -311,9 +330,8 @@ function lastTime({book, now}) {
         if (oldStatement(book, now)) return ''; // the last line of the page already asks for a new one
         return openRow(html`data-open="import"`, 'Last time', '', small('Update to see how it went'));
     }
-    const {moneyIn, moneyOut} = inAndOut(book.rows.filter(row => isIn(pay, row.date) && book.counts(row)));
-    const left = moneyIn - moneyOut;
-    return goRow(link('spending', {pay: pay.start}), 'Last time', '', left < 0 ? withWord(shortBy(left), 'more out than in') : withWord(whole(left), 'left over'));
+    const left = leftOf(book, pay);
+    return goRow(link('flow', {pay: pay.start}), 'Last time', '', left < 0 ? withWord(shortBy(left), 'more out than in') : withWord(whole(left), 'left over'));
 }
 
 // ---------- Bills ----------
@@ -327,7 +345,7 @@ export function bills(c) {
     const open = all.filter(isOpen), closed = all.filter(bill => !isOpen(bill));
     const spent = sum(spentOn(book, pay, isBill), item => item.spent), paid = about(spent);
     const toPay = current && open.length > 0 && about(now.billsTotal);
-    const history = perPayday(book, pay, isBill);
+    const history = perPayday(book, pay, (book, pay) => spentOn(book, pay, isBill));
     const title = html`${heading(c, 'Bills')}${stepper(book, pay, 'bills', {show: params.show})}`;
     if (current && !all.length) {
         return html`${title}${top(html`${lead('Rent, insurance, a subscription: what goes off every month. The app keeps the money for it aside.')}
@@ -360,36 +378,40 @@ export function spending(c) {
     const {book, params} = c;
     if (isNew(book)) return welcome(c);
     const pay = findPay(book, params.pay);
-    const {categories, moneyIn, moneyOut, saved} = spendingIn(book, pay);
-    const less = moneyIn - moneyOut;
+    const {categories, moneyIn, moneyOut} = spendingIn(book, pay);
+    const saved = sum(book.rows.filter(row => isIn(pay, row.date) && book.counts(row) && row.amount < 0 && paidFrom(row)), row => -row.amount); // that came in long before
+    const less = moneyIn - moneyOut + saved;
     const calm = pay === book.pay ? 0 : noSpendDays(book, pay).length;
     return html`<h1 class="hidden">Spending</h1>${stepper(book, pay, 'spending')}
         ${top(html`${headline(about(moneyOut), 'spent')}
-            ${lead(book.start && pay.cut ? 'since ' + shortDay(pay.start) : pay === book.pay && isWaitingForPay(book) ? stillWaiting : less < 0 ? html`<strong class="over">${shortBy(less)} more</strong> than came in` : whole(less) + ' less than came in')}
-            ${pay === justDone(book) && less - saved >= 10000 && buttons(html`<button type="button" data-open="entry" data-kind="save">Save some for ${book.goal.name}</button>`)}`)}
+            ${lead(book.start && pay.cut ? 'since ' + shortDay(pay.start) : pay === book.pay && isWaitingForPay(book) ? stillWaiting
+                : html`${saved > 0 && `${about(saved)} of it from savings. The rest is `}${less < 0 ? html`<strong class="over">${shortBy(less)} more</strong> than came in` : whole(less) + ' less than came in'}`)}
+            ${pay === justDone(book) && leftOf(book, pay) >= 10000 && buttons(html`<button type="button" data-open="entry" data-kind="move">Save some of it</button>`)}`)}
         ${block(categoryRows(categories, pay, 4), 'Where it went')}
         ${block(html`${goRow(link('flow', {pay: pay.start}), 'In and out', '', withWord(about(moneyIn), 'in'))}
             ${goRow(link('payments', {pay: pay.start}), 'Every payment', calm > 0 && plural(calm, 'day') + ' without spending', book.rows.filter(row => isIn(pay, row.date)).length)}`)}`;
 }
 
-/** What came in, and what it went to, now and at the paydays before. */
+/** What came in, and what it went to, now and at the paydays before. What you paid with your card or from savings came from there. */
 export function flow(c) {
     const {book, params} = c;
     const pay = findPay(book, params.pay);
-    const {moneyIn, moneyOut, saved, history, leftOut} = spendingIn(book, pay);
-    const more = moneyIn - moneyOut;
+    const {history, leftOut} = spendingIn(book, pay), {moneyIn, moneyOut, withCard, fromPots, saved, paidOff, change} = flowIn(book, pay);
     const inBills = sum(spentOn(book, pay, isBill), item => item.spent);
     const to = (page, show) => link(page, {pay: pay.start, show});
     const parts = [
         {name: 'Bills', kind: 'bills', amount: inBills, href: to('bills', 'spent')},
         {name: 'Besides bills', kind: 'budgets', amount: moneyOut - inBills, href: to('others')},
-        {name: 'Saved', kind: 'others', amount: saved, href: toCategory(SAVINGS, pay)}].filter(part => part.amount > 0);
-    const count = book.rows.filter(row => row.amount > 0 && isIn(pay, row.date) && book.counts(row)).length;
+        {name: 'Paid off your card', kind: 'card', amount: paidOff, href: to('with', 'repaid')},
+        {name: 'Saved', kind: 'savings', amount: saved, href: toCategory(SAVINGS, pay)}].filter(part => part.amount > 0);
+    const count = incomeIn(book, pay).length;
     return html`${heading(c, 'In and out')}${stepper(book, pay, 'flow')}
         ${top(html`${headline(about(moneyIn), 'came in')}
-            ${lead(book.start && pay.cut ? 'since ' + shortDay(pay.start) : pay === book.pay && isWaitingForPay(book) ? stillWaiting : more < 0 ? html`<strong class="over">${shortBy(more)} less</strong> than went out` : html`<strong class="yours">${whole(more)} more</strong> than went out`)}
-            ${(moneyIn > 0 || parts.length > 0) && moneyBar({total: moneyIn, parts})}
+            ${lead(book.start && pay.cut ? 'since ' + shortDay(pay.start) : pay === book.pay && isWaitingForPay(book) ? stillWaiting : change < 0 ? html`<strong class="over">${shortBy(change)} more</strong> went off your account` : html`<strong class="yours">${whole(change)}</strong> of it is left`)}
+            ${(moneyIn > 0 || parts.length > 0) && moneyBar({total: moneyIn + withCard + fromPots, parts})}
             <div class="claims">${count > 0 && goRow(to('income'), 'Came in', '', small(plural(count, 'payment')), patch(''))}
+                ${withCard > 0 && goRow(to('with', 'card'), 'With your card', '', about(withCard), patch(''))}
+                ${fromPots > 0 && goRow(to('with', 'pots'), 'From savings', '', about(fromPots), patch(''))}
                 ${parts.map(({name, kind, amount, href}) => goRow(href, name, '', about(amount), patch(kind)))}</div>`)}
         <div class="split"><div>
             ${leftOut.length > 0 && block(leftOut.map(left => goRow(toCategory(left.name, pay), left.name, '', about(left.moneyOut || left.moneyIn))), 'Not counted')}
@@ -398,26 +420,41 @@ export function flow(c) {
         </div></div>`;
 }
 
+/** Every payment in or out that went over one of your other accounts, or that paid off your card. show says which. */
+export function paidWith(c) {
+    const {book, params} = c, pay = findPay(book, params.pay), rows = book.rows.filter(row => isIn(pay, row.date)), {withCard, fromPots, paidOff} = flowIn(book, pay);
+    const own = rows.filter(row => row.amount < 0 && book.counts(row)), moved = savedIn(book, pay) < 0 ? rows.filter(row => !row.account && isSavings(row)) : [];
+    const [name, total, list] = {
+        pots: ['From savings', fromPots, rows.filter(row => (own.includes(row) && row.account && row.account !== CARD) || moved.includes(row))],
+        repaid: ['Paid off your card', paidOff, rows.filter(row => !row.account && isPaidOff(book, row))],
+    }[params.show] ?? ['With your card', withCard, own.filter(row => row.account === CARD)];
+    return html`${heading(c, name)}${stepper(book, pay, 'with', {show: params.show})}
+        ${top(headline(about(total), params.show === 'repaid' ? 'paid' : params.show === 'pots' ? 'used' : 'spent'))}
+        ${block(list.length ? fold(list.map(row => paymentLine(c, row, shortDay(row.date) + ' \u00b7 ' + categoryLabel(row.category)))) : nothingHere, 'Payments')}`;
+}
+
 const isBill = (book, category, pay) => budgetsFor(book, pay).some(b => b.fixed && same(b.category, category));
 const isOther = (...it) => !isBill(...it);
-const isUnplanned = (book, category, pay) => !plannedIn(book, pay)(category);
 
 /** What went to one kind of category, and how much that was at every payday. */
 const spentOn = (book, pay, isKind) => spendingIn(book, pay).categories.filter(item => isKind(book, item.category, pay));
-const perPayday = (book, pay, isKind) => spendingIn(book, pay).history.map(h => ({pay: h.pay, values: [sum(spentOn(book, h.pay, isKind), item => item.spent)]}));
+const perPayday = (book, pay, spent) => spendingIn(book, pay).history.map(h => ({pay: h.pay, values: [sum(spent(book, h.pay), item => item.spent)]}));
 
 /** Categories with a bar behind each, so you see at once which one is big. */
-const categoryRows = (categories, pay, count) => categories.length ? fold(categories.map(item => html`<a class="line" href="${toCategory(item.category, pay, 'spent')}">
+const categoryRows = (categories, pay, count, show = 'spent') => categories.length ? fold(categories.map(item => html`<a class="line" href="${toCategory(item.category, pay, show)}">
     <span class="line-main"><span class="line-top"><span class="line-name">${item.category === UNSORTED ? 'Not sorted yet' : item.category}</span><span class="line-amount">${about(item.spent)}</span></span>
     <span class="meter plain"><span data-bar="spent ${item.category}" style="width:${item.spent * 100 / categories[0].spent}%"></span></span></span></a>`), count) : nothingHere;
 
 // ---------- What one part of a chart is made of ----------
 
+/** What came in on your current account. Money back on your card, or interest in your savings, is not in it. */
+const incomeIn = (book, pay) => book.cash.filter(row => row.amount > 0 && isIn(pay, row.date) && book.counts(row));
+
 /** Everything that came in: which payments, and how it compares with other paydays. */
 export function income(c) {
     const {book, params} = c;
     const pay = findPay(book, params.pay);
-    const rows = book.rows.filter(row => row.amount > 0 && isIn(pay, row.date) && book.counts(row)).sort((a, b) => b.amount - a.amount);
+    const rows = incomeIn(book, pay).sort((a, b) => b.amount - a.amount);
     const {history, leftOut} = spendingIn(book, pay);
     return partOf(c, pay, 'income', {name: 'Came in', word: 'in ' + plural(rows.length, 'payment'), title: 'Payments', total: sum(rows, row => row.amount),
         list: rows.length ? fold(rows.map(row => paymentLine(c, row, shortDay(row.date) + ' · ' + categoryLabel(row.category)))) : nothingHere,
@@ -426,13 +463,13 @@ export function income(c) {
 }
 
 /** What went to everything except bills, and what went to things that are not in your plan at all. */
-export const others = c => part(c, 'others', 'Besides bills', isOther);
-export const unplanned = c => part(c, 'unplanned', 'Without a budget', isUnplanned);
+export const others = c => part(c, 'others', 'Besides bills', (book, pay) => spentOn(book, pay, isOther));
+export const unplanned = c => part(c, 'unplanned', 'Without a budget', (book, pay) => budgetsIn(book, pay).unbudgeted, 'own');
 
-function part(c, page, name, isKind) {
+function part(c, page, name, spent, show) {
     const pay = findPay(c.book, c.params.pay);
-    const categories = spentOn(c.book, pay, isKind);
-    return partOf(c, pay, page, {name, word: 'spent', title: 'Where it went', total: sum(categories, item => item.spent), list: categoryRows(categories, pay), history: perPayday(c.book, pay, isKind)});
+    const categories = spent(c.book, pay);
+    return partOf(c, pay, page, {name, word: 'spent', title: 'Where it went', total: sum(categories, item => item.spent), list: categoryRows(categories, pay, undefined, show), history: perPayday(c.book, pay, spent)});
 }
 
 const partOf = (c, pay, page, {name, word, title, total, list, history, more = []}) => html`${heading(c, name)}${stepper(c.book, pay, page)}${top(headline(about(total), word))}
@@ -466,15 +503,15 @@ export function category(c) {
 /** What you put away in one stretch. What it is all for has its own tab. */
 function putAway(c, pay) {
     const {book} = c;
-    const saved = savedIn(book, pay), plan = thisTime(book.saving, pay).amount;
-    const here = book.rows.filter(row => same(row.category, SAVINGS) && isIn(pay, row.date));
+    const saved = savedIn(book, pay), pots = openPots(book), plan = sum(pots, pot => thisTime(pot, pay).amount);
+    const here = book.rows.filter(row => isSavings(row) && isIn(pay, row.date));
     const history = spendingIn(book, pay).history.map(h => ({pay: h.pay, values: [Math.max(0, savedIn(book, h.pay))]}));
-    return html`${heading(c, SAVINGS, edit(planToSave(book), 'what you plan to save'))}${stepper(book, pay, 'category', {name: SAVINGS})}
+    const plans = pay === book.pay && pots.map(pot => openRow(html`data-open="budget" data-type="saving" data-id="${pot.id}" data-pay="${pay.start}"`, pot.name, '', pot.monthly ? about(pot.monthly) : small('Nothing')));
+    return html`${heading(c, SAVINGS)}${stepper(book, pay, 'category', {name: SAVINGS})}
         ${top(html`${saved < 0 ? headline(about(-saved), 'taken out') : headline(about(saved), 'saved')}${lead(plan > 0 && `of ${whole(plan)} planned`)}
-            ${pay === book.pay && buttons(html`<button type="button" data-open="entry" data-kind="save">Add to savings</button>`)}`)}
-        ${whatWent(c, pay, {here, history, address: {name: SAVINGS}})}`;
+            ${pay === book.pay && buttons(html`<button type="button" data-open="entry" data-kind="move">Move money</button>`)}`)}
+        ${whatWent(c, pay, {here, history, address: {name: SAVINGS}, first: plans?.length > 0 && block(plans, 'What you plan to put away')})}`;
 }
-const planToSave = book => html`data-open="budget" data-type="saving" data-id="saving" data-pay="${book.pay.start}"`;
 
 /** A budget that categories share: how much is left for all of them, and who used what. */
 function together(c, pay, budget) {
@@ -515,7 +552,8 @@ const editButton = (book, budget) => edit(html`data-open="budget" data-id="${bud
 function topOfBudget({book, now, params}, pay, line, here) {
     const {budget, byDay, once, skipped, begun} = line;
     const current = pay === book.pay;
-    const first = params.show === 'spent' || !current || skipped ? 'spent' : line.over ? 'over' : 'left';
+    const first = ['spent', 'own'].includes(params.show) || !current || skipped ? 'spent' : line.over ? 'over' : 'left';
+    const paid = inAndOut(params.show === 'own' ? here.filter(row => !paidFrom(row)) : here).moneyOut;
     const aDay = byDay ? ' a day' : '';
     const limit = whole(line.limit) + (!current ? '' : once !== null ? `, just this time. Usually ${whole(line.usual)}${aDay}` : budget.only ? ', only this payday' : '');
     const says = skipped ? ['Left out this time.'] : !begun ? [`Starts ${shortDay(line.from)}${byDay ? `, at ${whole(line.aDay)} a day` : ''}.`] : [
@@ -523,7 +561,7 @@ function topOfBudget({book, now, params}, pay, line, here) {
         first === 'spent' && (line.over ? html`<strong class="over">${about(line.over)} over.</strong>` : current ? html`<strong>${whole(line.left)} left.</strong>` : whole(line.left) + ' was not used.'),
         current && !line.over && howItGoes(book, now, line)];
     return html`${first === 'left' ? headline(whole(line.left), 'left', 'yours') : first === 'over' ? headline(about(line.over), 'over', 'over')
-            : headline(about(params.show === 'spent' ? inAndOut(here).moneyOut : line.spent), 'spent')}
+            : headline(about(params.show ? paid : line.spent), 'spent')}
         ${lead(inOne(says.filter(Boolean)))}
         ${!byDay && begun && !skipped && html`<div class="big-meter">${meter(line, budget.category, current)}${hasToday(line, current) && html`<span class="today" style="left:clamp(1.25rem, ${line.timePercent}%, 100% - 1.25rem)">today</span>`}</div>`}`;
 }
@@ -560,8 +598,8 @@ function topOfRest({book, params}, name, here, onlyIn) {
         return html`${headline(...first)}${lead(`${moneyIn && moneyOut ? second.join(' ') + '. ' : ''}It does not count in your totals.`)}`;
     }
     if (onlyIn) return headline(about(moneyIn), 'came in');
-    const usual = usualSpending(book).perMonth(name);
-    return html`${headline(about(moneyOut), 'spent')}${lead(usual !== null && `Lately about ${whole(usual)} a month.`)}`;
+    const usual = usualSpending(book).perMonth(name), saved = sum(here.filter(paidFrom), row => Math.max(0, -row.amount)), isOwn = params.show === 'own' && saved > 0;
+    return html`${headline(about(isOwn ? moneyOut - saved : moneyOut), 'spent')}${lead([saved > 0 && (isOwn ? `And ${about(saved)} from savings.` : `${about(saved)} of it from savings.`), usual !== null && `Lately about ${whole(usual)} a month.`].filter(Boolean).join(' '))}`;
 }
 
 /**
@@ -576,7 +614,8 @@ const whatWent = (c, pay, {line = null, here, history, address, first = '', note
         ${history.length > 1 && history.some(h => h.values[0]) && block(bars(history, pay, p => link('category', {...address, pay: p.start})), 'Per payday')}</div></div>`;
 
 /** Which of these payments the budget leaves alone. */
-const notCounted = ({small, earlier, from, skipped}) => !skipped && notice([
+const notCounted = ({small, earlier, from, skipped, repays, fromSavings}) => !skipped && !repays && notice([
+    fromSavings > 0 && `${about(fromSavings)} from savings does not count.`,
     earlier > 0 && `${about(earlier)} before ${shortDay(from)} does not count.`,
     small.length > 0 && `${plural(small.length, 'small buy')}, ${about(sum(small, row => -row.amount))}${small.length > 1 ? ' together' : ''}, ${small.length === 1 ? 'does' : 'do'} not count.`,
 ].filter(Boolean).join(' '));
@@ -610,7 +649,7 @@ export function foundPayments(c) {
     const pay = findPay(book, params.pay);
     const wanted = normalise(search.text);
     const rows = book.rows.filter(row => (search.all || isIn(pay, row.date))
-        && (!wanted || [row.text, title(row), row.category].some(text => normalise(text).includes(wanted))));
+        && (!wanted || [row.text, title(book, row), row.category].some(text => normalise(text).includes(wanted))));
     const out = list => inAndOut(list.filter(book.counts)).moneyOut;
     if (!rows.length) return block(nothing(search.text ? 'Nothing like that' + (search.all ? '.' : ' in these days.') : 'No payments in these days.'));
     const found = list => block(list, plural(rows.length, 'payment'), about(out(rows)) + ' out');
@@ -698,69 +737,31 @@ export function planning(c) {
     const {book, params} = c;
     const pay = book.coming.find(other => other.start === params.pay) ?? book.coming[0];
     if (!pay) return ahead(c); // nothing to plan before the app knows a next payday
-    const {incomes, bills, everyday, saving, moneyIn, inBills, inBudgets, left} = planFor(book, pay);
+    const {incomes, savings, bills, everyday, moneyIn, inBills, inBudgets, inSavings, left} = planFor(book, pay);
     const open = (type, record) => html`data-open="budget" data-type="${type}" data-id="${record.id}" data-pay="${pay.start}"`;
-    const row = item => openRow(item.repays ? toRepay(book, pay) : open(item.type, item.record), html`${nameOf(item.record)}${news(item) && html` <small class="once">${news(item)}</small>`}`,
+    const row = item => openRow(item.repays ? toRepay(book, pay) : open(item.type, item.record), html`${item.name ?? nameOf(item.record)}${news(item) && html` <small class="once">${news(item)}</small>`}`,
         item.note, item.skipped ? small('Left out') : about(item.amount));
-    const group = (name, kind, amount, items, [text, type, addKind]) => {
+    const adds = (type, kind = '') => html`data-open="budget" data-type="${type}" data-kind="${kind}" data-pay="${pay.start}"`;
+    const group = (name, kind, amount, items, text, adding) => {
         const changed = items.filter(item => item.skipped || news(item)).length;
         return foldRow(name, about(amount), html`${items.map(row)}
-            <button type="button" class="quiet under" data-open="budget" data-type="${type}" data-kind="${addKind}" data-pay="${pay.start}">${icon(ICONS.plus)}${text}</button>`, patch(kind), '', changed > 0 && plural(changed, 'change'));
+            <button type="button" class="quiet under" ${adding}>${icon(ICONS.plus)}${text}</button>`, patch(kind), '', changed > 0 && plural(changed, 'change'));
     };
-    const savings = {...saving, skipped: thisTime(saving.record, pay).skip};
     return html`${heading(c, 'Plan', pill(html`data-open="paydays"`, 'Paydays'))}${stepper(book, pay, 'planning')}
         ${top(html`${left < 0 ? headline(shortBy(left), 'too much', 'over') : headline(whole(left), 'not planned', 'yours')}
         ${lead('Payday ' + when(pay.start, book.today))}
         ${moneyBar({open: html`data-open="working" data-pay="${pay.start}"`, total: moneyIn, parts: [
-            {kind: 'bills', amount: inBills}, {kind: 'budgets', amount: inBudgets}, {kind: 'others', amount: saving.amount}]})}
+            {kind: 'bills', amount: inBills}, {kind: 'budgets', amount: inBudgets}, {kind: 'savings', amount: inSavings}]})}
         <div class="claims">
-            ${group('Comes in', '', moneyIn, incomes.map(item => ({type: 'income', ...item, skipped: thisTime(item.record, pay).skip})), ['Add income', 'income', 'everyday'])}
-            ${group('Bills', 'bills', inBills, bills.map(bill => ({type: 'budget', record: bill.budget, amount: bill.expected, was: bill.was, skipped: bill.skipped, note: bill.due && shortDay(bill.due)})), ['Add a bill', 'budget', 'bill'])}
+            ${group('Comes in', '', moneyIn, incomes.map(item => ({type: 'income', ...item, skipped: thisTime(item.record, pay).skip})), 'Add income', adds('income', 'everyday'))}
+            ${group('Bills', 'bills', inBills, bills.map(bill => ({type: 'budget', record: bill.budget, amount: bill.expected, was: bill.was, skipped: bill.skipped, note: bill.due && shortDay(bill.due)})), 'Add a bill', adds('budget', 'bill'))}
             ${group('Budgets', 'budgets', inBudgets, everyday.map(line => ({type: 'budget', record: line.budget, repays: line.repays, amount: line.limit, was: line.was, now: line.aDay ?? line.limit, skipped: line.skipped,
-                note: !line.skipped && [line.byDay && whole(line.aDay) + ' a day', line.from > pay.start && 'from ' + shortDay(line.from)].filter(Boolean).join(', ')})), ['Add a budget', 'budget', 'everyday'])}
-            ${openRow(open('saving', saving.record), 'Savings', '', savings.skipped ? small('Left out') : html`${news(savings) && html`${small(news(savings))} `}${about(saving.amount)}`, patch('others'))}</div>`)}`;
+                note: !line.skipped && [line.byDay && whole(line.aDay) + ' a day', line.from > pay.start && 'from ' + shortDay(line.from)].filter(Boolean).join(', ')})), 'Add a budget', adds('budget', 'everyday'))}
+            ${group('Savings', 'savings', inSavings, savings.map(item => ({type: 'saving', name: item.record.name, ...item, skipped: thisTime(item.record, pay).skip})), 'Add savings', html`data-open="pot"`)}</div>`)}`;
 }
 
 /** "new", or "was R900": what is not the same as it was at the payday before. */
 const news = ({amount, now = amount, was, skipped}) => skipped ? '' : was === null ? 'new' : was === 0 ? 'was left out' : Math.abs(was - now) >= 100 ? 'was ' + about(was) : '';
-
-// ---------- Goal: how far am I? ----------
-
-export function goal(c) {
-    const {book} = c;
-    const {goal} = book;
-    if (!goal.target) {
-        return top(html`<h1>Save for something</h1>${lead('Say what it is and what it costs. Every payment to savings then counts towards it.')}
-            ${buttons(html`<button type="button" data-open="goal">Set a goal</button>`)}`);
-    }
-    const {percent, remaining} = goalProgress(goal);
-    const since = savedIn(book, book.pay);
-    const done = remaining === 0;
-    const {steps, then} = savingAhead(book);
-    const date = goalDate(book, c.now);
-    const from = goal.usually !== goal.monthly && book.coming[0];
-    const step = ({pay, amount, skip}) => openRow(html`data-open="budget" data-type="saving" data-id="saving" data-pay="${pay.start}"`,
-        shortDay(pay.start), '', skip ? small('Left out') : about(amount));
-    return html`${strip(html`<h1>${goal.name}</h1>`, edit(html`data-open="goal"`, 'your goal'))}
-        ${top(html`${headline(whole(goal.saved), 'saved', 'yours', html`data-count="${floorRand(goal.saved)}" data-part="goal"`)}
-            ${lead(done ? 'You made it.' : 'of ' + whole(goal.target))}
-            <div class="money goal" role="img" aria-label="${percent}% of your goal"><span class="money-bar"><i class="yours" data-bar="goal" style="width:${Math.min(100, goal.saved * 100 / goal.target).toFixed(2)}%"></i></span></div>
-            ${buttons(html`<button type="button" data-open="entry" data-kind="save">Add to savings</button>`)}`)}
-        ${block(html`${goRow(toCategory(SAVINGS), 'Since payday', '', withWord(about(Math.abs(since)), since < 0 ? 'taken out' : goal.monthly > 0 && !done ? 'of ' + whole(goal.monthly) : 'saved'))}
-            ${!done && openRow(html`data-open="finish"`, 'Get there by', !steps.length && then > 0 && `at ${whole(then)} a payday${from ? ', from ' + shortDay(from.start) : ''}`, date ? monthOfGoal(date) : small(steps.length ? 'Not with this plan' : 'No plan yet'))}`)}
-        ${!done && steps.length > 0 && block(html`${fold(steps.map(step))}
-            ${openRow(html`data-open="finish"`, 'Every payday after that', '', about(then))}`, 'What you plan to save')}`;
-}
-
-/** "June 2030" */
-const monthOfGoal = date => date === Infinity ? 'More than 100 years' : monthLong(monthOf(date));
-
-/** "June 2030 at R3,000 every payday". The slider behind Get there by asks for this again. */
-export function finish({book, now}, monthly) {
-    if (monthly <= 0) return html`Move the slider to see when.`;
-    const after = savingAhead(book).steps.at(-1);
-    return html`<strong>${monthOfGoal(goalDate(book, now, monthly))}</strong> at ${whole(monthly)} every payday${after && ' after ' + shortDay(after.pay.start)}, ${about(monthly * 12 / 365)} a day`;
-}
 
 // ---------- Your credit card: when is it paid off? ----------
 
@@ -774,25 +775,34 @@ export function card(c) {
         return html`${heading(c, 'Credit card')}${top(html`${lead('Say what you owe and what your limit is. You see how your repayments bring it down, and when it is paid off.')}
             ${buttons(html`<button type="button" data-open="card">Add my card</button>`)}`)}`;
     }
-    const {steps, date, interest} = cardAhead(book), owes = card.owed > 0, over = card.owed - card.limit, minimum = nextMinimum(book);
-    const paid = inAndOut(book.rows.filter(row => same(row.category, card.category) && isIn(book.pay, row.date))).moneyOut;
+    const {forCard} = c.now, {steps, date, interest} = cardAhead(book, null, forCard), owes = card.owed > 0, over = card.owed - card.limit, minimum = nextMinimum(book);
+    const paid = inAndOut(card.moves.filter(row => row.account !== CARD && isIn(book.pay, row.date))).moneyOut, {withCard} = flowIn(book, book.pay);
     return html`${heading(c, 'Credit card', edit(html`data-open="card"`, 'your credit card'))}
         ${top(html`${headline(about(card.owed), 'owed', '', html`data-count="${roundRand(card.owed)}" data-part="card"`)}
             ${lead(!owes ? 'Paid off.' : over > 0 ? html`<strong class="over">${shortBy(over)} over</strong> your limit of ${whole(card.limit)}` : `of your ${whole(card.limit)} limit`)}
             ${owes && stairs(card.owed, steps, book.today)}
-            ${owes && buttons(html`<button type="button" data-open="entry" data-kind="card">I paid some</button>`)}`)}
-        ${owes && daysBetween(card.from, book.today) >= OLD_CARD && notice(`You said this on ${shortDay(card.from)}. Used the card since?`, false, pill(html`data-open="card"`, 'Update'))}
+            ${buttons(html`${owes && iPaidSome}<button type="button" class="${owes ? 'quiet' : ''}" data-open="entry" data-kind="out" data-from="${CARD}">I bought something</button>`)}`)}
+        ${daysBetween(card.from, book.today) >= OLD_CARD && notice(`Counted from what you said on ${shortDay(card.from)}. Does your bank say something else?`, false, pill(html`data-open="card"`, 'Update'))}
+        ${owes && leftBehind(book, steps, date)}
         ${block(html`${owes && openRow(html`data-open="paid-off"`, 'Paid off', '', date ? dayOrMonth(book, date) : small('Not with this plan'))}
             ${minimum && minimumRow(minimum.pay, minimum, minimum.left, 'Next minimum')}
             ${owes && openRow(html`data-open="interest"`, 'Interest', '', date ? withWord(about(interest), 'until then') : withWord(about(interestOver(card, card.owed, 30)), 'a month'))}
-            ${goRow(toCategory(card.category, null, 'spent'), 'Since payday', '', withWord(about(paid), 'paid'))}`)}
+            ${forCard > 0 && openRow(html`data-open="kept-card"`, 'Kept for what you bought', '', about(forCard))}
+            ${goRow(toCategory(card.category, null, 'paid'), 'Paid since payday', '', about(paid))}
+            ${withCard > 0 && goRow(link('with', {show: 'card'}), 'Bought since payday', '', about(withCard))}`)}
         ${owes && repayments(book, steps)}`;
 }
-const OLD_CARD = 7; // days
+/** Your plan leaves a little behind, and paying off only the minimum of that takes years. */
+function leftBehind(book, steps, date) {
+    const step = steps.find(({pay, planned, amount, owed}) => planned > 0 && owed > 0 && owed < amount / 4 && [book.pay, ...book.coming].includes(pay));
+    return step && !(date && daysBetween(step.date, date) < SOON_AFTER) && notice(`After ${shortDay(step.date)} only ${about(step.owed)} is left. Pay that too and you are done.`, false, pill(toRepay(book, step.pay), 'Change'));
+}
+const SOON_AFTER = 62; // days
+const OLD_CARD = 14; // days
 export const FAR = 300; // days: after that the month says enough
 
 /** "19 Feb", or "June 2030" */
-const dayOrMonth = (book, date) => daysBetween(book.today, date) < FAR ? shortDay(date) : monthLong(monthOf(date));
+export const dayOrMonth = (book, date) => daysBetween(book.today, date) < FAR ? shortDay(date) : monthLong(monthOf(date));
 
 /** Opens the drawer with what you plan to pay off at this payday, or to plan something for it. */
 export function toRepay(book, pay) {
@@ -817,8 +827,8 @@ function repayments(book, steps) {
 const start = text => text[0].toUpperCase() + text.slice(1);
 
 /** "19 Feb, with about R463 interest". The slider behind Paid off asks for this again. */
-export function paidOff({book}, every = null) {
-    const {date, interest} = cardAhead(book, every);
+export function paidOff({book, now}, every = null) {
+    const {date, interest} = cardAhead(book, every, now.forCard);
     const how = every ? ` at ${whole(every)} every payday` : ' with what you plan now';
     return date ? html`<strong>${dayOrMonth(book, date)}</strong>${how}, and about ${about(interest)} interest`
         : html`<strong>Never</strong>${how}. The interest alone is about ${about(interestOver(book.card, book.card.owed, 30))} a month`;
@@ -831,7 +841,7 @@ export function sort(c) {
     const groups = unsorted(book);
     if (!groups.length) return html`${heading(c, 'To sort')}${top(lead('All sorted. Every payment has a category.'))}`;
     return html`${heading(c, 'To sort')}${block(groups.map(({newest, count, total}) => html`<button type="button" class="line go" data-open="${newest.typed ? 'entry' : 'payment'}" data-id="${newest.id}">
-            <span class="line-main"><span class="line-name">${shortName(newest.text)}</span>
+            <span class="line-main"><span class="line-name">${title(book, newest)}</span>
                 <span class="line-note">${count === 1 ? day(newest.date, book.today) : count + ' payments, last on ' + shortDay(newest.date)}</span></span>
             <span class="line-amount ${newest.amount > 0 ? 'money-in' : ''}">${count === 1 ? payment(newest.amount) : rand(total)}</span></button>`), 'What were these?', '', 'Payments that look alike are together, so you decide once.')}`;
 }

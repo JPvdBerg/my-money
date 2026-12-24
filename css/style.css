@@ -234,6 +234,7 @@ button.under { width: 100%; margin: 0.6rem 0 0.75rem; }
 span.round { background: none; }
 .buttons { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 0.25rem 0 0.75rem; }
 .top > .buttons { margin: 1rem 0 0; }
+.buttons > :not(:only-child) { flex: 1 1 auto; max-width: 20rem; } /* two of them fill the row, also under each other */
 
 input { font: inherit; color: inherit; }
 input[type=text], input[type=search], input[type=number], input[type=date], input[type=file] {
@@ -378,6 +379,8 @@ button.money.go::before { content: ""; position: absolute; inset: -0.5rem 0; } /
 .money .bills, .patch.bills { background: var(--text); }
 .money .others, .patch.others { box-shadow: inset 0 0 0 2px var(--edge); }
 .money .budgets, .patch.budgets { background: var(--tick); }
+.money .card, .patch.card { background: repeating-linear-gradient(135deg, var(--text) 0 2px, var(--here) 2px 5px); box-shadow: inset 0 0 0 1.5px var(--text); }
+.money .savings, .patch.savings { background: repeating-linear-gradient(135deg, var(--accent) 0 2px, var(--here) 2px 5px); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .money .yours, .patch.yours { background: var(--accent); }
 
 /* A mark for every day from payday to payday */
@@ -423,6 +426,10 @@ button.readout { position: absolute; left: 0; top: -0.75rem; min-height: 2.25rem
 .stack { display: flex; flex-direction: column; gap: 2px; width: 100%; min-height: 2px; }
 .stack i { flex: 1; width: 100%; min-height: 0; border-radius: 2px; }
 .stack .slice { flex: none; background: var(--accent); }
+/* What you will have in your savings. The slice on top is the interest. */
+.growth .stack i, .growth .key i { background: var(--accent); border-color: var(--accent); }
+.growth .stack .slice, .growth .key i + i { background: var(--tick); border-color: var(--tick); }
+.growth .key { margin: 0.6rem 0; }
 .stairs figcaption { display: flex; justify-content: space-between; font-size: 0.875rem; color: var(--muted); }
 
 .pace { margin: 0.75rem 0 0.75rem; }
@@ -503,7 +510,10 @@ html:has(#drawer[open]) { overflow: hidden; scrollbar-gutter: stable; } /* the p
 .big-amount input:focus-visible { outline: none; }
 .scope:has([value=on]:checked) ~ .scope-once, .scope:has([value=once]:checked) ~ .scope-on,
 .form:has([name=use][value=no]:checked) .only-used,
-.entry:not(:has([name=kind][value=out]:checked)) .only-out, .entry:not(:has([name=kind][value=in]:checked)) .only-in,
+.entry:not(:has([name=kind][value=out]:checked)) .only-out, .entry:not(:has([name=kind][value=in]:checked)) .only-in, .entry:not(:has([name=kind][value=move]:checked)) .only-move,
+.entry:has([name=source][value=payday]:checked) .not-payday,
+.form:has([name=keep][value=yes]:checked) .only-spend, .form:not(:has([name=kind][value=notice]:checked)) .only-notice,
+.form:not(:has([name=kind][value=fixed]:checked)) .only-fixed, .form:not(:has([name=kind][value=tax-free]:checked)) .only-tax-free,
 .when:not(:has([value=other]:checked)) + .other-day,
 /* Only ask the question that fits the kind of budget. A new bill does not ask for its kind, so there it is hidden. */
 .form:not(:has([value=everyday]:checked)) .only-everyday, .form:not(:has([value=bill]:is(:checked, [type=hidden]))) .only-bill, .form:has([value=bill]:is(:checked, [type=hidden])) .not-bill { display: none; }

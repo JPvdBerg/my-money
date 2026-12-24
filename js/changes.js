@@ -7,9 +7,10 @@
 
 import {addDays, daysBetween, monthOf} from './dates.js';
 import {detectPaydays, existingSpelling, isMonth, lastSalary, nextOrder, makeBook} from './book.js';
-import {categorise, normalise, same, UNSORTED} from './rules.js';
+import {categorise, normalise, same, SAVINGS, UNSORTED} from './rules.js';
 import {activeIn, covers, isPlannedFor, kindOf, makesWay, membersOf, plannedLater, sameMembers, thisTime, withAmountFrom, withEarlierStart, withPaydayMoved, withThisTime} from './plan.js';
-import {savingAhead} from './engine.js';
+import {changeIn, findPot, FIRST, putInSince, rateOn, savedAs, savingAhead, taxYearOf} from './savings.js';
+import {CARD} from './card.js';
 import {sum} from './money.js';
 
 const CLOSE_BY = 10; // days
@@ -36,15 +37,23 @@ export function reversed(docs, changes) {
 
 // ---------- Payments you type in ----------
 
-const rowRecord = row => ({
-    date: row.date, text: row.text, amount: row.amount, balance: row.balance ?? null,
-    chosen: row.chosen ?? null, due: row.due ?? null, order: row.order,
+/**
+ * What is saved of a payment. Most have none of the last four:
+ *
+ *     account  'card', or the savings it was paid from or came in on. Without it: your current account
+ *     pot      which savings, for money you moved to or from them. If a rule decides, that says it
+ *     outOf    the savings that this money came from, if you paid it over your current account
+ *     plan     the planned purchase that it was
+ */
+const rowRecord = ({date, text, amount, balance, chosen, due, order, account, pot, outOf, plan}) => ({
+    date, text, amount, balance: balance ?? null, chosen: chosen ?? null, due: due ?? null, order,
+    ...(account && {account}), ...(pot && same(chosen, SAVINGS) && {pot}), ...(outOf && {outOf}), ...(plan && {plan}),
 });
 const rowChange = row => ({doc: monthOf(row.date), id: row.id, value: rowRecord(row)});
 
 /**
  * Adds a payment, or changes the one with this id.
- * @param entry {id, date, text, amount, category, due}. Below zero is money out.
+ * @param entry {id, date, text, amount, category, due, account, pot, plan}. Below zero is money out.
  */
 export function saveEntry(book, entry) {
     const old = entry.id ? book.rows.find(row => row.id === entry.id) : null;
@@ -53,6 +62,7 @@ export function saveEntry(book, entry) {
         id: old?.id ?? newId('t'), order: old?.order ?? nextOrder(book.rows), balance: null,
         date: entry.date, amount: entry.amount, chosen: category || null, due: entry.due ?? old?.due ?? null,
         text: entry.text.trim() || category || 'Payment',
+        account: entry.account, pot: entry.pot, plan: entry.plan ?? old?.plan, outOf: !entry.account && entry.amount < 0 ? old?.outOf : null,
     };
     const moved = old && monthOf(old.date) !== monthOf(row.date);
     return [...(moved ? [{doc: monthOf(old.date), id: old.id, value: null}] : []), rowChange(row)];
@@ -74,7 +84,7 @@ export function suggestCategory(book, text, moneyIn) {
 const savePaydays = dates => ({doc: 'settings', id: 'paydays', value: {dates: [...new Set(dates)].sort()}});
 
 /** What you planned for a payday follows it to its new day, or goes when the payday goes. */
-const takeAlong = (book, moves) => [['budget', book.budgets], ['income', book.incomes], ['saving', [book.saving]]].flatMap(([type, records]) =>
+const takeAlong = (book, moves) => [['budget', book.budgets], ['income', book.incomes], ['saving', book.pots]].flatMap(([type, records]) =>
     records.filter(record => moves.some(([was]) => isPlannedFor(record, was))).flatMap(record => {
         const after = moves.reduce((value, [was, date]) => withPaydayMoved(value, was, date), record);
         return record.only && !after.only ? removeRecord(type, record) : saveRecord(book, type, after);
@@ -128,12 +138,9 @@ export function earlierPaydays(docs, book, changes) {
 const DOCS = {budget: 'budgets', income: 'income'};
 const plain = value => Object.fromEntries(Object.entries(value).filter(([, part]) => part !== undefined));
 
-/** Saves one record of the plan, see plan.js. What you put away is kept with the goal. */
+/** Saves one record of the plan, see plan.js. What you put away is kept with the savings it is for. */
 export function saveRecord(book, type, {id, last, ...value}) {
-    if (type !== 'saving') return [{doc: DOCS[type], id, value: plain(value)}];
-    const {category, amount, ...rest} = value;
-    const {name, target, before, from} = book.goal;
-    return [{doc: 'settings', id: 'goal', value: plain({...rest, name, target, before, from, monthly: amount})}];
+    return type === 'saving' ? [{doc: 'settings', id: savedAs(id), value: potRecord(value)}] : [{doc: DOCS[type], id, value: plain(value)}];
 }
 const removeRecord = (type, {id}) => [{doc: DOCS[type], id, value: null}];
 
@@ -215,36 +222,36 @@ export function undoFrom(book, type, record, pay) {
 
 // ---------- Categories and rules ----------
 
-/** Puts one payment in a category. An empty one lets your rules decide again. */
-export const setCategory = (book, row, category) =>
-    [rowChange({...row, chosen: category ? existingSpelling(book, category) : null})];
+/** Puts one payment in a category. An empty one lets your rules decide again. pot: which savings it was for. */
+export const setCategory = (book, row, category, pot = null) =>
+    [rowChange({...row, chosen: category ? existingSpelling(book, category) : null, pot})];
 
 /**
  * Saves a rule. One with the same words and the same amount is replaced. A different amount
  * makes a second rule, so one name can have several categories.
  */
-export function saveRule(book, {keyword, category, amount = null, margin = null}) {
+export function saveRule(book, {keyword, category, amount = null, margin = null, pot = null}) {
     const words = normalise(keyword);
     const old = book.rules.find(rule => rule.keyword === words && rule.amount === amount);
     return [{doc: 'rules', id: old?.id ?? newId('r'), value: {
-        keyword: words, category: existingSpelling(book, category), amount, margin, order: old?.order ?? nextOrder(book.rules)}}];
+        keyword: words, category: existingSpelling(book, category), amount, margin, order: old?.order ?? nextOrder(book.rules), ...(pot && {pot})}}];
 }
 
 export const removeRule = id => [{doc: 'rules', id, value: null}];
 
 /** A rule made from a payment you tapped. Payments like it move along, now and in future. */
-export function saveRuleFrom(docs, book, row, {keyword, category, margin}) {
-    const rule = saveRule(book, {keyword, category, amount: margin === null ? null : row.amount, margin});
+export function saveRuleFrom(docs, book, row, {keyword, category, margin, pot = null}) {
+    const rule = saveRule(book, {keyword, category, amount: margin === null ? null : row.amount, margin, pot});
     const changes = [...rule, ...setCategory(book, row, '')]; // the rule decides for this one too
     const after = makeBook(applied(docs, changes), book.today).rows.find(other => other.id === row.id);
     // If an even more specific rule won, still do what you asked for this payment.
-    return same(after.category, category) ? changes : [...rule, ...setCategory(book, row, category)];
+    return same(after.category, category) && (!pot || after.pot === pot) ? changes : [...rule, ...setCategory(book, row, category, pot)];
 }
 
-/** How many payments have another category after these changes. */
+/** How many payments are somewhere else after these changes. */
 export function countMoved(docs, book, changes) {
-    const before = new Map(book.rows.map(row => [row.id, row.category]));
-    return makeBook(applied(docs, changes), book.today).rows.filter(row => before.get(row.id) !== row.category).length;
+    const place = row => row.category + (same(row.category, SAVINGS) ? row.pot : ''), before = new Map(book.rows.map(row => [row.id, place(row)]));
+    return makeBook(applied(docs, changes), book.today).rows.filter(row => before.get(row.id) !== place(row)).length;
 }
 
 export function setLeftOut(book, category, leaveOut) {
@@ -252,50 +259,111 @@ export function setLeftOut(book, category, leaveOut) {
     return [{doc: 'settings', id: 'leftOut', value: {names: leaveOut ? [...names, category] : names}}];
 }
 
-// ---------- The goal, and files ----------
+// ---------- Your savings ----------
 
-/** You fill in what is saved in total. What your payments already explain is taken off. */
-export function saveGoal(book, {name, target, monthly, saved}) {
-    const same = monthly === book.goal.usually; // otherwise what you planned for later is off
-    const {id, category, amount, ...planned} = same ? book.saving : {...book.saving, later: {}};
-    return [{doc: 'settings', id: 'goal', value: plain({...planned, name, target, monthly: same ? amount : monthly, from: book.goal.from, before: saved - book.goal.moved})}];
+const isEmpty = value => value == null || value === false || (typeof value === 'object' && !Object.keys(value).length);
+
+/** What is saved of one of your savings. What is as usual is left out, and the rest is worked out, see savings.js. */
+function potRecord({name, target, before, from, began, amount, once, later, skipped, starts, order, keep, by, asked, closed, since, kind, notice, until, rates, putIn, spends = []}) {
+    const all = {name, target, before, from, began: began === from ? null : began, monthly: amount, once, later, skipped, starts, order, keep, by, asked, closed, since,
+        kind: kind === 'normal' ? null : kind, notice, until, rates, putIn,
+        spends: spends.map(({id, text, amount, date, asked}) => ({id, text, amount, date, ...(asked && {asked})}))};
+    return Object.fromEntries(Object.entries(all).filter(([, value]) => !isEmpty(value)));
 }
+const savePlan = (book, pot) => saveRecord(book, 'saving', pot);
+
+/**
+ * New savings, or what you changed about them.
+ * @param filledIn {id, name, target, saved, keep, by, kind, notice, until, rate, always, putIn}, and
+ *        for new ones monthly and startsNow. saved is what is in it now. rate is in % a year, and it
+ *        counts from today unless it always was that. putIn is what you put in it this tax year
+ */
+export function savePot(book, {id, name, target, saved, keep, by, kind = 'normal', notice, until, rate = 0, always = false, putIn = null, monthly = 0, startsNow = true}) {
+    const {today} = book, old = findPot(book, id), next = startsNow ? null : book.coming[0];
+    const pot = old ?? {id: book.pots.some(other => other.id === FIRST) ? newId('pot') : FIRST, order: nextOrder(book.pots), began: today, rates: {},
+        amount: next ? 0 : monthly, later: next && monthly ? {[next.start]: monthly} : {}};
+    // The same balance again changes nothing. Another one counts from today, and what you did today is already in it.
+    const {before, from} = old?.saved === saved ? old : {before: saved - sum(book.rows.filter(row => row.date === today), row => changeIn(pot, row)), from: today};
+    const about = {kind, notice: kind === 'notice' ? notice : null, until: kind === 'fixed' ? until : null};
+    const rates = rate === rateOn({...pot, ...about}, today) ? pot.rates : !old || always ? (rate ? {[pot.began]: rate} : {}) : {...pot.rates, [today]: rate};
+    // You set a new goal after you reached the old one. What you bought for that one is not for this one.
+    const isNext = old?.target > 0 && old.reached >= old.target && old.target !== target;
+    const changed = {...pot, name, target, before, from, keep, by: keep ? null : by, asked: by === old?.by ? old?.asked : null, ...about, rates, ...(isNext && {since: addDays(today, 1)}),
+        putIn: kind !== 'tax-free' ? null : putIn === null ? pot.putIn : {year: taxYearOf(today), amount: putIn - (old ? putInSince(book, {...old, putIn: null}, taxYearOf(today)) : 0)}};
+    // The first savings can be a guess, from payments that went somewhere. With a second one it has to be real.
+    return [...(old ? [] : book.pots.filter(other => other.isGuess).flatMap(other => savePlan(book, other))), ...savePlan(book, changed)];
+}
+
+/** Closed savings are out of your totals and your plan. What happened with them stays. */
+export const closePot = (book, pot) => savePlan(book, {...pot, closed: book.today});
+export const reopenPot = (book, pot) => savePlan(book, {...pot, closed: null});
+/** Empty before you close it: what was in it is no longer yours, or is in another one already. */
+export const emptyPot = (book, pot) => savePlan(book, {...pot, closed: book.today, from: book.today,
+    before: -sum(book.rows.filter(row => row.date === book.today), row => changeIn(pot, row))});
+/** Only for savings without any payment. */
+export const removePot = ({id}) => [{doc: 'settings', id: savedAs(id), value: null}];
+
+/** Something you will buy from these savings: a new one, or a change of the one with this id. */
+export function saveSpend(book, pot, {id, text, amount, date}) {
+    const old = pot.spends.find(item => item.id === id);
+    const item = {...old, id: old?.id ?? newId('s'), text, amount, date, asked: old?.date === date ? old.asked : null};
+    return savePlan(book, {...pot, spends: [...pot.spends.filter(other => other !== old), item]});
+}
+export const removeSpend = (book, pot, id) => savePlan(book, {...pot, spends: pot.spends.filter(item => item.id !== id)});
+
+/** You told the bank that you need the money, for one of those or for all of it. */
+export const gaveNotice = (book, pot, id, date = book.today) => savePlan(book, id === 'rest' ? {...pot, asked: date}
+    : {...pot, spends: pot.spends.map(item => item.id === id ? {...item, asked: date} : item)});
 
 /**
  * Another amount for all paydays that are the same. Paydays you planned one by one keep theirs:
  * then it is for the ones after that.
  */
-export function saveSteady(book, amount) {
-    const {coming, saving} = book;
+export function saveSteady(book, pot, amount) {
+    const {coming} = book;
     const last = coming.at(-1);
-    const apart = savingAhead(book).steps.length > 0;
+    const apart = savingAhead(book, pot).steps.length > 0;
     const pay = apart ? last : coming[0] ?? book.pay;
-    const later = Object.fromEntries(Object.entries(saving.later ?? {}).filter(([date]) => date <= pay.start));
-    const record = withAmountFrom({...saving, later}, pay, amount);
-    if (!apart) return saveRecord(book, 'saving', record);
-    const {amount: own, skip} = thisTime(saving, last);
-    return saveRecord(book, 'saving', withThisTime(record, last, null, {skip, once: skip || own === amount ? null : own}));
+    const later = Object.fromEntries(Object.entries(pot.later ?? {}).filter(([date]) => date <= pay.start));
+    const record = withAmountFrom({...pot, later}, pay, amount);
+    if (!apart) return savePlan(book, record);
+    const {amount: own, skip} = thisTime(pot, last);
+    return savePlan(book, withThisTime(record, last, null, {skip, once: skip || own === amount ? null : own}));
 }
 
-/** What went to this category from this day on. */
-const paidSince = (book, category, date) => sum(book.rows.filter(row => row.date >= date && same(row.category, category)), row => -row.amount);
+/** The same amount from the next payday on, whatever you planned for those paydays before. */
+export function saveEvery(book, pot, amount) {
+    const next = book.coming[0] ?? book.pay, isBefore = date => date < next.start;
+    const before = entries => Object.fromEntries(Object.entries(entries ?? {}).filter(([date]) => isBefore(date)));
+    return savePlan(book, withAmountFrom({...pot, once: before(pot.once), later: before(pot.later), skipped: (pot.skipped ?? []).filter(isBefore)}, next, amount));
+}
+
+// ---------- Your credit card, and files ----------
+
+/** What you paid off from this day on, and what you bought with the card. */
+const paidSince = (book, category, date) => sum(book.rows.filter(row => row.date >= date && row.account !== CARD && same(row.category, category)), row => -row.amount);
+const boughtSince = (book, date) => sum(book.rows.filter(row => row.date >= date && row.account === CARD), row => -row.amount);
 
 /** What is saved of your card. The rest is worked out from it, see card.js. */
-const cardRecord = ({limit, before, from, rate, category, statementDay, dueDay, last}) =>
-    ({doc: 'settings', id: 'card', value: {limit, before, from, rate, category, ...(statementDay && {statementDay, dueDay, last: last ?? null})}});
+const cardRecord = ({limit, before, from, began, rate, category, statementDay, dueDay, last}) =>
+    ({doc: 'settings', id: 'card', value: {limit, before, from, ...(began && began !== from && {began}), rate, category, ...(statementDay && {statementDay, dueDay, last: last ?? null})}});
 
 /**
- * Your credit card. What you say you owe is how it is now, so what you already paid today is in
- * it. If you only change something else, it goes on counting from the day you said it.
+ * Your credit card. What you say you owe is how it is now, so what you already paid or bought today
+ * is in it. If you only change something else, it goes on counting from the day you said it.
  * @param statement {made, due, least} of the last one. least is null if you did not fill it in
+ * @param bought    true if you owe more because you bought things. Those get a payment of their own,
+ *        so that they count as spending too
  */
-export function saveCard(book, {limit, owed, rate, category: name, statement = null}) {
-    const {card} = book, category = existingSpelling(book, name);
-    const {before, from} = card && card.owed === owed && same(card.category, category) ? card : {before: owed + paidSince(book, category, book.today), from: book.today};
+export function saveCard(book, {limit, owed, rate, category: name, statement = null, bought = false}) {
+    const {card} = book, category = existingSpelling(book, name), isSame = card && same(card.category, category);
+    const more = bought && isSame && owed > card.owed ? owed - card.owed : 0;
+    const {before, from} = isSame && (more || card.owed === owed) ? card : {before: owed + paidSince(book, category, book.today) - boughtSince(book, book.today), from: book.today};
     // The bank does this a few days early when it is closed, and that does not change the usual day.
     const usual = (date, old) => { const day = Number(date.slice(8)); return old >= day && old - day < 5 ? old : day; };
-    return [cardRecord({limit, before, from, rate, category, ...(statement && {
-        statementDay: usual(statement.made, card?.statementDay), dueDay: usual(statement.due, card?.dueDay), last: statement.least === null ? null : statement})})];
+    return [cardRecord({limit, before, from, began: card?.began, rate, category, ...(statement && {
+        statementDay: usual(statement.made, card?.statementDay), dueDay: usual(statement.due, card?.dueDay), last: statement.least === null ? null : statement})}),
+    ...(more ? [rowChange({id: newId('t'), order: nextOrder(book.rows), date: book.today, text: 'Bought with my card', amount: -more, account: CARD})] : [])];
 }
 export const removeCard = () => [{doc: 'settings', id: 'card', value: null}];
 
@@ -312,7 +380,7 @@ export function cardAfterImport(docs, book, changes) {
     return inIt > 0 ? [cardRecord({...book.card, before: before + inIt, rate: ownRate})] : [];
 }
 
-export const saveImport = plan => [...plan.replaced.flatMap(removeRow), ...plan.fresh.map(rowChange)];
+export const saveImport = plan => [...plan.replaced.flatMap(removeRow), ...plan.changed.map(rowChange), ...plan.fresh.map(rowChange)];
 
 /** Puts a backup back: everything there is now goes, everything in the backup comes. */
 export function restore(docs, backup) {

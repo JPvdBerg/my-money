@@ -3,7 +3,7 @@
 //     your data changes  ->  makeBook  ->  the page is drawn again
 //
 // There is no other way for a number to get on the screen. That is why one payment changes
-// your balance, its budget, the warnings, the goal and the trip to payday all at once.
+// your balance, its budget, the warnings, your savings and the trip to payday all at once.
 
 import {makeBook} from './book.js';
 import {forecast} from './engine.js';
@@ -14,17 +14,20 @@ import {centsPart, readAmount, whole} from './money.js';
 import {localStore} from './store.js';
 import {connect, isCloudReady} from './cloud.js';
 import {notice} from './blocks.js';
-import {DRAWERS, effectOf, effectOfCard, effectOfPlan, preview, shareNote} from './drawers.js';
+import {DRAWERS, placeOf, preview, shareNote} from './drawers.js';
+import {effectOf, effectOfCard, effectOfPlan, effectOfPot, effectOfSpend} from './effects.js';
 import {BUTTONS, FORMS, readEntry} from './forms.js';
 import {answer, buzz, changeInside, changeText, glideHeight, listenToRuler, nextNumber, pick, shake, turnPage, watchBars, watchSwitches} from './feel.js';
 import * as pages from './pages.js';
+import {finish, goal, pot, prospect} from './savings-screens.js';
+import {findPot, rateOn} from './savings.js';
 
-const {home, spending, budget, goal, bills, flow, income, others, unplanned, category, payments, ahead, planning, card, sort, settings, rules, totals} = pages;
-const PAGES = {home, spending, budget, goal, bills, flow, income, others, unplanned, category, payments, ahead, planning, card, sort, settings, rules, totals};
-const TITLES = {home: 'Home', spending: 'Spending', budget: 'Budget', goal: 'Goal', bills: 'Bills', flow: 'In and out', income: 'Came in', others: 'Besides bills', unplanned: 'Without a budget',
+const {home, spending, budget, bills, flow, paidWith, income, others, unplanned, category, payments, ahead, planning, card, sort, settings, rules, totals} = pages;
+const PAGES = {home, spending, budget, goal, pot, bills, flow, with: paidWith, income, others, unplanned, category, payments, ahead, planning, card, sort, settings, rules, totals};
+const TITLES = {home: 'Home', spending: 'Spending', budget: 'Budget', goal: 'Savings', pot: 'Savings', bills: 'Bills', flow: 'In and out', with: 'Paid with', income: 'Came in', others: 'Besides bills', unplanned: 'Without a budget',
     category: 'Category', payments: 'Payments', ahead: 'Plan ahead', planning: 'Plan', card: 'Credit card', sort: 'To sort', settings: 'Settings', rules: 'Sorting rules', totals: 'What counts'};
 // The pages further in, and where they belong if you open one straight from its address.
-const PARENTS = {bills: 'home', flow: 'spending', income: 'flow', others: 'flow', unplanned: 'budget', category: 'spending', payments: 'spending', ahead: 'budget', planning: 'ahead',
+const PARENTS = {pot: 'goal', bills: 'home', flow: 'spending', with: 'flow', income: 'flow', others: 'flow', unplanned: 'budget', category: 'spending', payments: 'spending', ahead: 'budget', planning: 'ahead',
     card: 'home', sort: 'home', settings: 'home', rules: 'settings', totals: 'settings'};
 
 const main = document.querySelector('main');
@@ -348,7 +351,7 @@ function live(form, changed) {
         const row = context.book.rows.find(other => other.id === boxes.id.value);
         // As long as it stays where it is, there is nothing to ask and nothing to save. Unless you
         // sorted it by hand: then you may still want the same for others like it.
-        const asIs = !row.byHand && !boxes.newCategory.value.trim() && (boxes.category.value || row.category) === row.category;
+        const asIs = !row.byHand && !boxes.newCategory.value.trim() && (boxes.category.value || placeOf(row)) === placeOf(row);
         form.querySelectorAll('[data-then]').forEach(part => part.hidden = asIs);
         form.querySelector('[data-preview]').innerHTML = preview(context,
             {row, keyword: boxes.keyword.value, scope: boxes.scope.value, margin: Number(boxes.margin.value)});
@@ -360,14 +363,30 @@ function live(form, changed) {
         if (note) changeText(note, shareNote(context, new FormData(form)));
     }
     if (form.dataset.form === 'card') {
+        const more = form.querySelector('[data-more]'), owed = readAmount(boxes.owed.value.replace('-', '')), known = context.book.card?.owed;
+        if (more) {
+            more.hidden = !(owed > known);
+            if (changed === 'owed') boxes.bought.value = owed - known < SMALL_CHANGE ? 'no' : 'yes';
+        }
         const result = FORMS.card(context, new FormData(form));
         showEffect(form, result.mistake ? {} : effectOfCard(context, result.changes));
     }
+    if (form.dataset.form === 'pot') {
+        const since = form.querySelector('[data-new-rate]'), own = findPot(context.book, boxes.id?.value);
+        if (since) since.hidden = Number(boxes.rate.value.replace(',', '.')) === rateOn(own, context.book.today);
+        const result = FORMS.pot(context, new FormData(form));
+        showEffect(form, result.mistake ? {} : effectOfPot(context, result.changes, result.id));
+    }
+    if (form.dataset.form === 'spend') {
+        const result = FORMS.spend(context, new FormData(form));
+        showEffect(form, result.mistake ? {} : effectOfSpend(context, result.changes, boxes.pot.value, boxes.date.value));
+    }
     if (form.dataset.form === 'what-if' && changed) {
-        document.getElementById('finish').innerHTML = pages.finish(context, Number(boxes.monthly.value) * 100);
+        document.getElementById('finish').innerHTML = finish(context, findPot(context.book, boxes.pot.value), Number(boxes.monthly.value) * 100);
         form.querySelector('[type=submit]').hidden = false;
     }
 }
+const SMALL_CHANGE = 2000; // R20: a difference like that on your card is interest or a fee, and not something you bought
 
 const unpick = form => form.querySelectorAll('[name=category]').forEach(radio => radio.checked = false);
 
@@ -389,7 +408,7 @@ function liveEntry(form, boxes, changed) {
     }
     if (!boxes.id) {
         const amount = readAmount(boxes.amount.value);
-        const words = boxes.due ? ['Mark', 'as paid'] : boxes.kind.value === 'save' ? ['Save'] : ['Add'];
+        const words = boxes.due ? ['Mark', 'as paid'] : boxes.kind.value === 'move' ? ['Move'] : ['Add'];
         if (amount) words.splice(1, 0, whole(amount) + (amount % 100 ? centsPart(amount) : ''));
         form.querySelector('[data-add]').textContent = words.join(' ');
     }
@@ -422,6 +441,11 @@ document.addEventListener('input', event => {
     if (drawer.contains(form)) fitDrawer();
     if (event.target.name === 'theme') window.theme.choose(event.target.value);
     if (event.target.name === 'repay') document.getElementById('finish').innerHTML = pages.paidOff(context, Number(event.target.value) * 100);
+    if (['horizon', 'until'].includes(event.target.name) && event.target.closest('.prospect')) { // what you will have on another day
+        const {horizon, until, pot} = event.target.form.elements;
+        document.getElementById('prospect').innerHTML = prospect(context, pot?.value, horizon.value === 'other' ? until.value : horizon.value);
+        fitDrawer();
+    }
     if (event.target.name === 'time') { // another payday has its own answers
         const scope = drawerBody.querySelector('[name=scope]:checked')?.value;
         open.data = {...open.data, key: event.target.value, pay: undefined, scope};

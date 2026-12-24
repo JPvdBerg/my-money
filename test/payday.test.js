@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {isWaitingForPay, makeBook, possiblePay} from '../js/book.js';
 import {bankId, FileProblem, openFile, planImport, readCsv} from '../js/bank.js';
-import {applied, readBackup, removePayday, restore, reversed, saveGoal, saveImport, savePayday, wasPaid} from '../js/changes.js';
+import {applied, readBackup, removePayday, restore, reversed, saveImport, savePayday, savePot, wasPaid} from '../js/changes.js';
 import {billsIn, budgetsIn, forecast} from '../js/engine.js';
 import {readEntry} from '../js/forms.js';
 import {example, fromBank, PAID, R, row} from './made-up.js';
@@ -145,16 +145,16 @@ test('the form stops mistakes', () => {
 
 test('saved: it goes to the goal', () => {
     const {docs, today, book} = example();
-    const {changes} = readEntry(book, form({kind: 'save', amount: '250'}));
-    assert.equal(makeBook(applied(docs, changes), today).goal.saved, R(750));
+    const {changes} = readEntry(book, form({kind: 'move', from: 'bank', to: 'saving', amount: '250'}));
+    assert.equal(makeBook(applied(docs, changes), today).pots[0].saved, R(750));
 });
 
 test('filling in the savings total yourself wins, and it follows your payments from there', () => {
     const {docs, today} = example();
     docs['2030-06'].t9 = row('2030-06-03', 'To savings', -400, {chosen: 'Savings', order: 9});
     const book = makeBook(docs, today);
-    const after = applied(docs, saveGoal(book, {name: 'Bicycle', target: R(10000), monthly: 0, saved: R(5000)}));
-    assert.equal(makeBook(after, today).goal.saved, R(5000));
+    const after = applied(docs, savePot(book, {...book.pots[0], saved: R(5000), rate: 0}));
+    assert.equal(makeBook(after, today).pots[0].saved, R(5000));
 });
 
 // ---------- Undo and backups ----------

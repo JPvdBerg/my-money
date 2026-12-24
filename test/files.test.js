@@ -3,15 +3,18 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readdir, readFile} from 'node:fs/promises';
 import {html} from '../js/html.js';
-import * as pages from '../js/pages.js';
+import * as others from '../js/pages.js';
+import * as savings from '../js/savings-screens.js';
 import {DRAWERS} from '../js/drawers.js';
+import {BUTTONS} from '../js/forms.js';
 import {forecast} from '../js/engine.js';
 import {askedIn} from '../js/card.js';
 import {makeBook} from '../js/book.js';
 import {keptFiles, stamped} from '../stamp.mjs';
-import {bill, daily, everyday, example, fromBank, PAID, row} from './made-up.js';
+import {bill, daily, everyday, example, fromBank, PAID, R, row} from './made-up.js';
 
-const {ahead, card, home, budget, bills, category, flow, income, others, goal, payments, planning, rules, settings, sort, spending, totals, unplanned} = pages;
+const {ahead, card, home, budget, bills, category, flow, income, others: besides, paidWith, payments, planning, rules, settings, sort, spending, totals, unplanned} = others, {goal, pot, prospect} = savings;
+const pages = {ahead, card, home, budget, bills, category, flow, income, others: besides, with: paidWith, payments, planning, rules, settings, sort, spending, totals, unplanned, goal, pot};
 const PAYDAYS = ['2030-05-24', '2030-06-25', '2030-07-25'];
 const read = name => readFile(new URL('../' + name, import.meta.url), 'utf8');
 
@@ -43,25 +46,33 @@ test('every page and drawer can be drawn, with and without data', () => {
     const owed = {limit: 1500000, before: 1200000, from: '2030-06-01', rate: null, category: 'Card'};
     const days = {statementDay: 28, dueDay: 22}, last = {made: '2030-05-28', due: '2030-06-22', least: 60000};
     const withCard = [{}, {rate: 0}, {before: 1600000}, {before: 0}, {category: 'Fuel'}, {category: 'Rent'}, {...days, last}, {...days, last: null, category: 'Fuel'}, {...days, last: {...last, least: 0}}].map(other => example({card: {...owed, ...other}}));
-    for (const {docs, today} of [full, {docs: {}, today: '2030-06-03'}, {...full, today: '2030-06-25'}, ...withCard]) {
+    for (const {docs, today} of [full, {docs: {}, today: '2030-06-03'}, {...full, today: '2030-06-25'}, ...withCard, ...['2030-06-08', '2030-06-25', '2031-07-01'].map(day => everything(day))]) {
         const book = makeBook(docs, today);
         const c = {docs, book, now: forecast(book), params: {}, view: 0, search: {text: '', all: false, big: false}, back: {href: '#/home', title: 'Home'}, store: {name: null}, fresh: null};
-        const drawn = [home, spending, budget, goal, bills, flow, income, others, unplanned, payments, ahead, planning, card, sort, settings, rules, totals].map(page => String(page(c)));
-        if (book.card) for (const [name, data] of [['paid-off', {}], ['interest', {}], ['entry', {kind: 'card'}]]) drawn.push(String(DRAWERS[name](c, data)));
+        const drawn = [home, spending, budget, goal, bills, flow, income, besides, unplanned, payments, ahead, planning, card, sort, settings, rules, totals].map(page => String(page(c)));
+        if (book.card) for (const [name, data] of [['paid-off', {}], ['interest', {}], ['kept-card', {}], ['entry', {kind: 'move', to: 'card'}], ['entry', {kind: 'out', from: 'card'}]]) drawn.push(String(DRAWERS[name](c, data)));
+        for (const show of ['card', 'pots', 'repaid']) drawn.push(String(paidWith({...c, params: {show}})));
+        for (const one of book.pots) {
+            const {id} = one;
+            drawn.push(String(pot({...c, params: {id}})), String(prospect(c, id, '2032-01-01')), '<p class="block">' + savings.finish(c, one, 50000) + '</p>');
+            for (const name of ['pot', 'close-pot', 'prospect', 'finish', 'pot-interest', 'spend']) drawn.push(String(DRAWERS[name](c, {id, pot: id})));
+            for (const {id: item, bought} of one.spends) drawn.push(String(DRAWERS.spend(c, {pot: id, id: item})), !bought ? String(DRAWERS.entry(c, {kind: 'out', from: id, plan: item})) : '');
+            for (const data of [{kind: 'move', to: id}, {kind: 'move', from: id, amount: '5000'}, {kind: 'out', from: id}, {kind: 'in', into: id, source: 'Interest'}]) drawn.push(String(DRAWERS.entry(c, data)));
+        }
         for (const pay of [...book.pays, ...book.coming]) for (const bill of askedIn(book, pay)) drawn.push(String(DRAWERS.minimum(c, {pay: pay.start, due: bill.due ?? ''})));
         for (const search of [{text: 'spar', all: true, big: true}, {text: 'not there', all: true, big: false}]) drawn.push(String(payments({...c, search})));
         for (const view of [1, 2, 3]) drawn.push(String(home({...c, view})));
-        for (const pay of book.pays) for (const page of [spending, budget, bills, flow, income, others, unplanned]) drawn.push(String(page({...c, params: {pay: pay.start}})));
+        for (const pay of book.pays) for (const page of [spending, budget, bills, flow, income, besides, unplanned]) drawn.push(String(page({...c, params: {pay: pay.start}})));
         const names = ['Nothing at all', ...book.rows.map(r => r.category), ...book.budgets.map(b => b.category)];
         for (const name of names) for (const pay of book.pays) drawn.push(String(category({...c, params: {name, pay: pay.start}})));
-        for (const data of [{}, {kind: 'payday'}, {kind: 'save'}]) drawn.push(String(DRAWERS.entry(c, data)));
+        for (const data of [{}, {kind: 'payday'}, {kind: 'move'}]) drawn.push(String(DRAWERS.entry(c, data)));
         for (const pay of book.coming) {
             drawn.push(String(planning({...c, params: {pay: pay.start}})), String(DRAWERS.working(c, {pay: pay.start})));
-            for (const [type, records] of [['budget', book.budgets], ['income', book.incomes], ['saving', [book.saving]]]) {
+            for (const [type, records] of [['budget', book.budgets], ['income', book.incomes], ['saving', book.pots.filter(one => !one.closed)]]) {
                 for (const id of [undefined, ...records.map(record => record.id)]) for (const scope of ['once', 'on']) drawn.push(String(DRAWERS.budget(c, {type, id, scope, pay: pay.start})));
             }
         }
-        for (const name of ['have', 'pick-budget', 'incomes', 'working', 'budget', 'paydays', 'goal', 'finish', 'card', 'import', 'backup']) drawn.push(String(DRAWERS[name](c, {})));
+        for (const name of ['have', 'pick-budget', 'incomes', 'working', 'budget', 'paydays', 'pot', 'prospect', 'kept-savings', 'card', 'import', 'backup']) drawn.push(String(DRAWERS[name](c, {})));
         for (const category of ['', 'Food']) for (const kind of ['everyday', 'bill']) drawn.push(String(DRAWERS.budget(c, {category, kind})));
         for (const pay of book.pays) drawn.push(String(DRAWERS.working(c, {pay: pay.start})));
         for (const date of [today, '2030-06-01', '2030-06-05', '2030-06-25']) drawn.push(String(DRAWERS.day(c, {date})));
@@ -71,6 +82,34 @@ test('every page and drawer can be drawn, with and without data', () => {
             assert.doesNotMatch(text, /undefined|NaN|\[object|<img/);
             assert.deepEqual(outOfPlace(text), []);
         }
+    }
+});
+
+/** Someone who uses all of it: a card you buy with, and one of every kind of savings. */
+function everything(today, more = {}) {
+    const by = (name, amount, account, date = '2030-06-05') => row(date, name, amount, {chosen: name, account});
+    return example({
+        rows: [...fromBank(1000, PAID, ['2030-05-25', 'FLAT RENT', -8000], ['2030-06-01', 'PURCH CORNER SPAR 400000******0000', -250]),
+            by('Groceries', -320.5, 'card'), by('Clothes', -899, 'card'), by('Fuel', -400, 'saving'), {...by('Couch', -2500, 'potSofa'), plan: 'sCouch'}, by('Interest', 41.2, 'potRain'), by('Refund', 60, 'card'),
+            {...by('To savings', -700), chosen: 'Savings', pot: 'potRain'}, {...by('Savings moved', -300), chosen: 'Savings', account: 'saving', pot: 'potSofa'}, {...by('From savings', 150), chosen: 'Savings', pot: 'potRain'},
+            {...by('Card', -1000), chosen: 'Card', account: 'potRain'}, by('Card', -500)],
+        card: {limit: R(15000), before: R(9000), from: '2030-06-03', rate: null, category: 'Card', statementDay: 28, dueDay: 22, last: {made: '2030-05-28', due: '2030-06-22', least: R(450)}},
+        goal: {name: 'Bicycle', target: R(10000), monthly: R(1000), before: R(1500), from: '2030-05-01', by: '2030-12-01', spends: [{id: 's1', text: 'Helmet', amount: R(900), date: '2030-07-01'}, {id: 's2', text: 'Lights', amount: R(9000), date: '2030-06-20'}]},
+        pots: {
+            potSofa: {name: 'Sofa', target: R(20000), monthly: R(500), before: R(6000), from: '2030-06-01', order: 2, by: '2030-08-01', kind: 'notice', notice: 32, rates: {'2030-06-01': 7.5}, spends: [{id: 'sCouch', text: 'Couch', amount: R(2600), date: '2030-06-06'}, {id: 'sLamp', text: 'Lamp', amount: R(500), date: '2030-07-05'}]},
+            potRain: {name: 'Rainy day', monthly: R(300), before: R(40000), from: '2030-06-01', order: 3, keep: true, kind: 'tax-free', rates: {'2030-06-01': 6}, putIn: {year: '2030-03-01', amount: R(45500)}},
+            potFixed: {name: 'Locked', before: R(500000), from: '2030-06-01', order: 4, kind: 'fixed', until: '2030-12-31', rates: {'2030-06-01': 8}, spends: [{id: 'sEarly', text: 'Trip', amount: R(5000), date: '2030-09-01'}]},
+            potOld: {name: 'Old', before: R(10), from: '2030-05-01', order: 5, closed: '2030-05-20'},
+        }, ...more,
+    }, today);
+}
+
+test('every button of a drawer does something', () => {
+    const {docs, book} = everything('2030-06-08'), c = {docs, book, now: forecast(book)};
+    for (const [action, data] of [['close-pot', {id: 'saving'}], ['empty-pot', {id: 'potSofa'}], ['reopen-pot', {id: 'potOld'}], ['remove-pot', {id: 'potOld'}], ['remove-spend', {pot: 'potSofa', id: 'sLamp'}],
+        ['gave-notice', {pot: 'potSofa', id: 'rest'}], ['save-needed', {pot: 'saving'}]]) {
+        const {changes, message} = BUTTONS[action](c, data);
+        assert.ok(changes.length > 0 && !/undefined|NaN|null/.test(message + JSON.stringify(changes).replaceAll(':null', '')), action + message);
     }
 });
 
@@ -127,11 +166,11 @@ test('the number you tap is the big number on the page it opens', () => {
         const book = makeBook(docs, today);
         const c = {docs, book, now: forecast(book), view: 0, search: {text: '', all: false, big: false}, store: {name: null}, fresh: null};
         const drawn = [home, goal, card, ahead, planning, settings, totals].map(page => String(page({...c, params: {}})));
-        for (const pay of book.pays) for (const page of [spending, budget, bills, flow, income, others, unplanned]) drawn.push(String(page({...c, params: {pay: pay.start}})));
+        for (const pay of book.pays) for (const page of [spending, budget, bills, flow, income, besides, unplanned]) drawn.push(String(page({...c, params: {pay: pay.start}})));
         drawn.push(String(category({...c, params: {name: 'Games', together: 'yes'}})));
         for (const pay of book.pays) drawn.push(String(category({...c, params: {name: 'Card', pay: pay.start}})));
         for (const [page, params, amount] of drawn.flatMap(taps)) {
-            if (page === 'spending') continue; // Last time on Home is about what was left
+            if (page === 'flow') continue; // Last time on Home is about what was left of it
             assert.equal(String(pages[page]({...c, params})).match(/class="figure"[^>]*><span>([^<]*)/)?.[1], amount, today + ' ' + page + ' ' + JSON.stringify(params));
             followed++;
         }

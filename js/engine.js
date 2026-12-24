@@ -4,8 +4,9 @@
 import {addDays, addMonths, daysBetween, monthOf, shortDay} from './dates.js';
 import {perDay, roundRand, sum} from './money.js';
 import {same, SAVINGS, suggestKeyword, UNSORTED} from './rules.js';
-import {dayIn, daysIn, isIn, isWaitingForPay} from './book.js';
-import {askedIn, isRepayment} from './card.js';
+import {dayIn, daysIn, isIn, salaryIn} from './book.js';
+import {askedIn, CARD, isPaidOff, isRepayment, keptForCard, paidBack} from './card.js';
+import {keptForSavings, openPots, paidFrom} from './savings.js';
 import {activeIn, budgetsFor, covers, incomesFor, isShared, kindOf, membersOf, nameOf, sameMembers, thisTime, usualOn} from './plan.js';
 
 export const DAYS_FOR_THE_BANK = 3;  // how long a payment can take to reach the statement
@@ -44,8 +45,9 @@ export function billsIn(book, pay) {
             const byLastTime = Math.abs(before - usual) <= usual * CLOSE_ENOUGH;
             const guess = byLastTime ? before : usual;
             const expected = once ?? guess;
+            // cost is what it takes from the money of this stretch. What you paid from your savings does not.
             bills.push({
-                budget, due, spent, expected, cost: Math.max(expected, spent), once, usual, guess,
+                budget, due, spent, expected, cost: Math.max(expected, spent) - sum(paidRows.filter(paidFrom), cost), once, usual, guess,
                 skipped: skip,
                 paid: isPaid(once ?? usual, spent),
                 paidOn: paidRows[0]?.date ?? null,
@@ -101,6 +103,9 @@ function lastTime(book, budget, payments, due, pay) {
  * What your plan says about one everyday budget in one stretch, and what went to it. A budget
  * with a daily amount is that amount times the days. The amount, the first day and leaving it out
  * can all be different once (see plan.js).
+ *
+ * What you paid with money from your savings does not use the budget: that money had its own job.
+ * fromSavings is what that came to. Only what goes off your card counts however you paid it.
  */
 export function planOf(book, budget, pay) {
     const byDay = Boolean(budget.perDay);
@@ -109,13 +114,14 @@ export function planOf(book, budget, pay) {
     const days = daysBetween(from, pay.end);
     const aDay = byDay ? once ?? usual : null;
 
-    const all = book.rows.filter(row => isOut(row) && book.counts(row) && isIn(pay, row.date) && covers(budget, row.category));
+    const repays = isRepayment(book, budget), here = book.rows.filter(row => isOut(row) && isIn(pay, row.date) && covers(budget, row.category));
+    const all = here.filter(row => repays ? row.account !== CARD : book.counts(row) && !paidFrom(row));
     const rows = all.filter(row => row.date >= from);
     const isSmall = row => !byDay && budget.ignoreUnder && cost(row) < budget.ignoreUnder;
     const counted = rows.filter(row => !isSmall(row));
     return {
         byDay, aDay, once, usual, from, days, skipped, rows, counted, planned: byDay ? aDay * days : once ?? usual, spent: sum(counted, cost),
-        earlier: sum(all, cost) - sum(rows, cost), small: rows.filter(isSmall),
+        earlier: sum(all, cost) - sum(rows, cost), small: rows.filter(isSmall), fromSavings: sum(here.filter(paidFrom), cost),
     };
 }
 
@@ -126,7 +132,8 @@ export function planOf(book, budget, pay) {
  * What you pay off on your card is a budget too, and repays is true for it. The minimum is in it:
  * asked says which ones (see card.js) and least is what they come to. If that is more than you
  * planned, or you left it out, the bank takes it anyway. Paying off more is never wrong, so then
- * it costs what you paid.
+ * it costs what you paid, without what you paid back of things you bought with it: those cost
+ * something already.
  */
 export function everydayLine(book, budget, pay) {
     const {counted, planned, ...plan} = planOf(book, budget, pay);
@@ -142,20 +149,24 @@ export function everydayLine(book, budget, pay) {
         begun: from <= book.today,
         left: skipped ? 0 : Math.max(0, limit - spent, sum(asked, bill => bill.left)),
         over: skipped || repays ? 0 : Math.max(0, spent - limit),
-        cost: repays ? Math.max(limit, spent) : limit,
+        cost: repays ? Math.max(0, Math.max(limit, spent - paidBack(book, pay)) - plan.fromSavings) : limit,
         percent: limit ? Math.min(100, Math.floor(spent * 100 / limit)) : 100,
         timePercent: Math.floor(gone * 100 / days),
         tooFast: !skipped && !repays && current && gone > 0 && isTooFast(spent, limit, gone, days),
     };
 }
 
-/** Every budget of one stretch that is not a bill. If you planned nothing for your card, the minimum still has to be paid. */
+/** Every budget of one stretch that is not a bill. If you planned nothing for your card, the minimum still has to be paid, and what you paid off shows. */
 export function everydayIn(book, pay) {
     const budgets = budgetsFor(book, pay);
     const lines = budgets.filter(b => !b.fixed).map(b => everydayLine(book, b, pay));
-    const isMissing = book.card && !budgets.some(b => covers(b, book.card.category)) && askedIn(book, pay).length > 0;
+    const isMissing = book.card && !budgets.some(b => covers(b, book.card.category))
+        && (askedIn(book, pay).length > 0 || book.rows.some(row => isOut(row) && isIn(pay, row.date) && isPaidOff(book, row)));
     return isMissing ? [...lines, everydayLine(book, book.card.budget, pay)] : lines;
 }
+
+/** What you pay off on your card between two paydays, with the minimum in it: the line you also see on the Budget tab. */
+export const repaymentIn = (book, pay) => everydayIn(book, pay).find(line => line.repays);
 
 /** Whether there is a budget or a bill for a category in one stretch. One that you left out is none. */
 export function plannedIn(book, pay) {
@@ -202,8 +213,8 @@ export function dailyPlan(book, line) {
 
 const PLAN_AHEAD = 4; // paydays
 
-/** All records of one type: 'budget', 'income' or 'saving'. */
-export const recordsOf = (book, type) => type === 'income' ? book.incomes : type === 'saving' ? [book.saving] : book.budgets;
+/** All records of one type: 'budget', 'income' or 'saving', which is what you put away in each of your savings. */
+export const recordsOf = (book, type) => type === 'income' ? book.incomes : type === 'saving' ? openPots(book) : book.budgets;
 
 /**
  * The times you can plan something else for: this stretch and the ones you know are coming.
@@ -281,12 +292,12 @@ export function planFor(book, pay) {
         return {record, amount, was};
     };
     const incomes = incomesFor(book, pay).map(record => withWas('income', record, thisTime(record, pay).amount));
-    const saving = withWas('saving', book.saving, thisTime(book.saving, pay).amount);
-    const moneyIn = sum(incomes, income => income.amount);
+    const savings = openPots(book).map(pot => withWas('saving', pot, thisTime(pot, pay).amount));
+    const moneyIn = sum(incomes, income => income.amount), inSavings = sum(savings, saving => saving.amount);
     const inBills = sum(bills.filter(bill => !bill.skipped), bill => bill.expected);
     const inBudgets = sum(everyday.filter(line => !line.skipped), line => line.limit);
     return {
-        incomes, saving, moneyIn, inBills, inBudgets,
+        incomes, savings, moneyIn, inBills, inBudgets, inSavings,
         bills: bills.map(bill => {
             const other = old.bills.find(o => o.budget === bill.budget);
             return {...bill, was: !other ? null : other.skipped ? 0 : other.paid ? other.spent : other.expected};
@@ -295,7 +306,7 @@ export function planFor(book, pay) {
             const other = old.everyday.find(o => same(o.budget.category, line.budget.category) && o.byDay === line.byDay);
             return {...line, was: other ? other.skipped ? 0 : other.aDay ?? other.cost : null};
         }),
-        left: moneyIn - inBills - inBudgets - saving.amount,
+        left: moneyIn - inBills - inBudgets - inSavings,
     };
 }
 
@@ -308,8 +319,8 @@ export function budgetsIn(book, pay) {
     const outside = new Map(), isPlanned = plannedIn(book, pay);
     let moneyIn = 0;
     for (const row of book.rows) {
-        if (!isIn(pay, row.date) || !book.counts(row)) continue;
-        if (!isOut(row)) moneyIn += row.amount;
+        if (!isIn(pay, row.date) || !book.counts(row) || paidFrom(row)) continue;
+        if (!isOut(row)) moneyIn += row.account ? 0 : row.amount; // a refund on your card is not income
         else if (!isPlanned(row.category)) {
             outside.set(row.category, (outside.get(row.category) ?? 0) + cost(row));
         }
@@ -334,17 +345,27 @@ const isInBalance = (row, statementDate) =>
 /** Typed in after you said what you had. What you did before that was already taken off. */
 const isSinceStart = (row, start) => !start || (row.order >= start.order && row.date >= start.date);
 
+/** What is on your current account: what the bank says, or you said, and what you typed in since. */
+function onAccount(book) {
+    const {start} = book, fromBank = book.cash.filter(row => !row.typed);
+    const statementDate = fromBank[0]?.date ?? null;
+    const typed = book.cash.filter(row => row.typed && !isInBalance(row, statementDate) && isSinceStart(row, start));
+    return {fromBank, statementDate, typed, balance: start ? start.amount : closingBalance(fromBank), added: sum(typed, row => row.amount)};
+}
+
+/** What was on it when this payday came. A salary that landed a few days early is not in it. */
+export function cashBefore(book, pay) {
+    if (book.start && book.start.date > pay.start) return Infinity; // from before you said it, so we don't know
+    const {fromBank, typed, balance, added} = onAccount(book), salary = salaryIn(book, pay);
+    return balance + added - sum([...fromBank, ...typed].filter(row => row.date >= pay.start || row === salary), row => row.amount);
+}
+
 /**
  * Where you stand: the real balance, what still has to be paid from it, and what that
  * leaves you until payday.
  */
 export function forecast(book) {
-    const fromBank = book.rows.filter(row => !row.typed);
-    const statementDate = fromBank[0]?.date ?? null;
-    const {start} = book;
-    const typed = book.rows.filter(row => row.typed && !isInBalance(row, statementDate) && isSinceStart(row, start));
-    const balance = start ? start.amount : closingBalance(fromBank);
-    const added = sum(typed, row => row.amount);
+    const {statementDate, typed, balance, added} = onAccount(book), {start} = book;
 
     const bills = billsIn(book, book.pay);
     const toPay = bills.filter(bill => !bill.skipped && !bill.paid)
@@ -358,7 +379,11 @@ export function forecast(book) {
     // Money for a budget already has a job. Calling it free would promise it twice.
     const kept = lines.filter(line => line.left > 0).map(({budget, name, left}) => ({category: budget.category, name, members: membersOf(budget), left}));
     const setAside = sum(kept, item => item.left);
-    const free = afterBills - setAside;
+    // What you bought with your card is gone already, even though it is still on your account. And
+    // what you planned to put away has a job too, as far as there is money for it.
+    const forCard = keptForCard(book, afterBills - setAside, lines.find(line => line.repays)?.left ?? 0);
+    const savings = keptForSavings(book, afterBills - setAside - forCard), forSavings = sum(savings, item => item.left);
+    const free = afterBills - setAside - forCard - forSavings;
 
     const news = [balanceDate, typed[0]?.date].filter(Boolean).sort().at(-1) ?? null;
     // After a week without news the balance is a week old too, so it has to pay for those
@@ -366,7 +391,7 @@ export function forecast(book) {
     const countedFrom = news === null || news >= book.today ? book.today : addDays(news, 1);
     const daysLeft = Math.max(1, daysBetween(countedFrom, book.pay.end));
     return {
-        statementDate, balance, added, typed, bills, toPay, billsTotal, toPassOn, afterBills, kept, setAside, free,
+        statementDate, balance, added, typed, bills, toPay, billsTotal, toPassOn, afterBills, kept, setAside, forCard, savings, forSavings, free,
         lastKnown: news, countedFrom, daysLeft,
         perDay: free > 0 ? perDay(free, daysLeft) : 0,
     };
@@ -400,7 +425,7 @@ export function closingBalance(rows) {
  */
 function moneyToPassOn(book, balanceDate) {
     return sum(book.leftOut, name => {
-        const rows = book.rows.filter(row => same(row.category, name));
+        const rows = book.cash.filter(row => same(row.category, name));
         if (!rows.some(isOut) || !rows.some(row => row.amount > 0)) return 0;
         return rows.filter(row => row.date >= addDays(balanceDate, -DAYS_TO_PASS_ON))
             .sort((a, b) => a.date !== b.date ? (a.date < b.date ? -1 : 1) : b.amount - a.amount)
@@ -417,9 +442,12 @@ function moneyToPassOn(book, balanceDate) {
  *
  * perDay leaves out bills, budgets (their money is kept aside) and single payments of
  * R1,000 or more, such as paying off a card. perMonth leaves out nothing.
+ *
+ * What you buy with your card is never on the statement, so there what you typed in counts.
  */
 export function usualSpending(book) {
-    const own = book.rows.filter(row => !row.typed && book.counts(row));
+    const news = book.cash.find(row => !row.typed)?.date ?? '';
+    const own = book.rows.filter(row => (!row.typed || (row.account === CARD && row.date <= news)) && book.counts(row));
     const nothing = {perDay: null, perMonth: () => null, leftOver: null, pays: []};
     if (!own.length) return nothing;
     const first = own.at(-1).date;
@@ -448,7 +476,8 @@ export function usualSpending(book) {
 /** Days since payday on which you bought nothing. Bills and bank fees don't spoil a day. */
 export function noSpendDays(book, pay = book.pay) {
     // Only a statement proves that nothing was bought. One payment you typed in says nothing
-    // about the days before it.
+    // about the days before it. And what you bought with a card is never on it.
+    if (book.card) return [];
     const news = book.rows.find(row => !row.typed)?.date ?? '';
     const bought = new Set(book.rows.filter(row => isOut(row) && book.counts(row) && row.category !== 'Bank fees'
         && !budgetsFor(book, pay).some(b => b.fixed && same(b.category, row.category))).map(row => row.date));
@@ -487,7 +516,7 @@ export function daysUntilPay(book, now) {
 export function unsorted(book) {
     const groups = new Map();
     for (const row of book.rows) {
-        if (row.category !== UNSORTED || (row.typed && book.hasStatement)) continue; // yours is soon replaced
+        if (row.category !== UNSORTED || (row.typed && book.hasStatement && !row.account)) continue; // yours is soon replaced
         const words = row.typed ? row.id : suggestKeyword(row.text);
         if (!groups.has(words)) groups.set(words, []);
         groups.get(words).push(row);
@@ -522,19 +551,36 @@ export function spendingIn(book, pay) {
 
 /** One category through time: what it came to in every stretch. pay is the one you look at. */
 export function historyOf(book, category, income, pay = book.pay) {
-    const rows = book.rows.filter(row => same(row.category, category));
-    return lookBack(book, pay).map(pay => {
-        const {moneyIn, moneyOut} = inAndOut(rows.filter(row => isIn(pay, row.date)));
-        return {pay, values: [income ? moneyIn : moneyOut]};
-    });
+    const rows = book.rows.filter(row => same(row.category, category) && isOut(row) !== income);
+    return lookBack(book, pay).map(pay => ({pay, values: [sum(rows.filter(row => isIn(pay, row.date)), row => Math.abs(row.amount))]}));
 }
 
-/** What went to savings in this stretch, minus what came back. */
+/** What went from your current account to your savings in this stretch, minus what came back. */
 export const savedIn = (book, pay) =>
-    -sum(book.rows.filter(row => isIn(pay, row.date) && same(row.category, SAVINGS)), row => row.amount);
+    -sum(book.cash.filter(row => isIn(pay, row.date) && same(row.category, SAVINGS)), row => row.amount);
 
+/** What your current account went up or down in this stretch, without the money that is not yours. */
+export const leftOf = (book, pay) =>
+    sum(book.cash.filter(row => isIn(pay, row.date) && !book.leftOut.some(name => same(name, row.category))), row => row.amount);
+
+/**
+ * Where the money of one stretch came from and where it went, over all your accounts. Both sides are
+ * always the same: moneyIn + withCard + fromPots = moneyOut + saved + paidOff + change, and change is
+ * what your current account went up or down.
+ */
+export function flowIn(book, pay) {
+    const rows = book.rows.filter(row => isIn(pay, row.date)), own = rows.filter(book.counts), saved = savedIn(book, pay);
+    return {
+        ...inAndOut(own), saved: Math.max(0, saved), change: leftOf(book, pay),
+        withCard: sum(own.filter(row => row.account === CARD), cost),
+        fromPots: sum(own.filter(row => row.account && row.account !== CARD), cost) + Math.max(0, -saved),
+        paidOff: sum(rows.filter(row => !row.account && isPaidOff(book, row)), row => -row.amount),
+    };
+}
+
+/** What came in on your current account, and what you spent, however you paid it. */
 export const inAndOut = rows => ({
-    moneyIn: sum(rows.filter(row => row.amount > 0), row => row.amount),
+    moneyIn: sum(rows.filter(row => row.amount > 0 && !row.account), row => row.amount),
     moneyOut: sum(rows, cost),
 });
 
@@ -542,54 +588,4 @@ function totals(rows) {
     const map = new Map();
     for (const row of rows.filter(isOut)) map.set(row.category, (map.get(row.category) ?? 0) + cost(row));
     return map;
-}
-
-// ---------- The goal ----------
-
-export function goalProgress(goal) {
-    const remaining = Math.max(0, goal.target - goal.saved);
-    return {
-        remaining,
-        // Rounded down, so you only see 100% when you have really made it.
-        percent: goal.target ? Math.min(100, Math.floor(goal.saved * 100 / goal.target)) : 0,
-    };
-}
-
-/**
- * What you plan to put away on the paydays to come. If they are all the same, that is one amount
- * and steps is empty. Otherwise steps has every payday you know of, and then is for all after it.
- */
-export function savingAhead({coming, saving, goal}) {
-    const known = coming.map(pay => ({pay, ...thisTime(saving, pay)}));
-    return {steps: known.some(step => step.amount !== goal.usually) ? known : [], then: goal.usually};
-}
-
-const TOO_FAR = 1200; // paydays
-
-/**
- * The payday you reach your goal, if every payday brings what you planned for it. Null is never,
- * and Infinity is more than a hundred years.
- * @param then something else than your plan for the paydays that are all the same, to try it out
- */
-export function goalDate(book, now, then = book.goal.usually) {
-    const {steps} = savingAhead(book);
-    let left = goalProgress(book.goal).remaining - stillToSave(book, now);
-    if (left <= 0) return book.today;
-    for (const {pay, amount} of steps) {
-        left -= amount;
-        if (left <= 0) return pay.start;
-    }
-    if (then <= 0) return null;
-    const more = Math.ceil(left / then); // rounded up: 2.1 paydays of saving means you need 3
-    if (more > TOO_FAR) return Infinity;
-    const same = steps.length ? [] : book.coming; // the ones you know, and after that one a month
-    if (more <= same.length) return same[more - 1].start;
-    const last = book.coming.at(-1) ?? book.pay;
-    return dayIn(addMonths(monthOf(last.end), more - same.length - 1), Number(last.start.slice(8)));
-}
-
-/** What you still plan to put away before payday, but no more than there is money for. */
-export function stillToSave(book, now) {
-    const planned = Math.max(0, book.goal.monthly - savedIn(book, book.pay));
-    return isWaitingForPay(book) ? planned : Math.min(planned, Math.max(0, now.free));
 }

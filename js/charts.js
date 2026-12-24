@@ -1,9 +1,10 @@
-// Five small charts in plain HTML and SVG. A chart library would be bigger than the whole
+// Six small charts in plain HTML and SVG. A chart library would be bigger than the whole
 // rest of the app, and this has to open fast on a phone.
 
 import {html} from './html.js';
 import {about, rand, sum, whole} from './money.js';
-import {addDays, day, daysBetween, monthLong, monthOf, shortDay, when} from './dates.js';
+import {addDays, addMonths, day, daysBetween, monthLong, monthOf, shortDay, when} from './dates.js';
+import {dayIn} from './book.js';
 import {daysUntilPay, goingOff, inAndOut} from './engine.js';
 
 /**
@@ -35,7 +36,8 @@ export function moneyBar({total, parts, open = null, yours = []}) {
 
 /** What you have, and everything that already has a claim on it. */
 export const claims = (now, yours) => moneyBar({open: html`data-open="working"`, yours, total: now.balance + now.added, parts: [
-    {kind: 'bills', amount: now.billsTotal}, {kind: 'others', amount: now.toPassOn}, {kind: 'budgets', amount: now.setAside}]});
+    {kind: 'bills', amount: now.billsTotal}, {kind: 'others', amount: now.toPassOn}, {kind: 'budgets', amount: now.setAside},
+    {kind: 'card', amount: now.forCard}, {kind: 'savings', amount: now.forSavings}]});
 
 const NUMBER_EVERY = 3; // days between two numbers, or they would touch on a small phone
 
@@ -108,6 +110,25 @@ export function stairs(owed, steps, today) {
         slice > 0 && html`<i class="slice" style="height:${slice * 100 / (left + slice)}%"></i>`}<i></i></span></span>${few && html`<span>${date ? nameOf(date) : 'Now'}</span>`}</span>`;
     return html`<figure class="stairs" role="img" aria-label="What you owe, going down at every payday"><div class="bars">${column(owed, 0, null)}${shown.map(step => column(step.owed, step.amount, step.date))}</div>
         ${!few && html`<figcaption><span>Now</span><span>${nameOf(shown.at(-1).date)}</span></figcaption>`}</figure>`;
+}
+
+const COLUMNS = 12; // besides the one for now
+
+/**
+ * What you will have in your savings, month after month. The other colour on top is the interest from
+ * now on: that part you did not put in yourself.
+ * @param points see savingsLine() in savings.js
+ */
+export function growth(points, today, until) {
+    const months = Math.max(1, Math.round(daysBetween(today, until) / 30.44)), every = Math.ceil(months / COLUMNS);
+    const days = [today, ...Array.from({length: Math.ceil(months / every) - 1}, (_, i) => dayIn(addMonths(monthOf(today), (i + 1) * every), Number(today.slice(8)))).filter(date => date < until), until];
+    const shown = days.map(date => points.findLast(point => point.date <= date) ?? points[0]);
+    const most = Math.max(1, ...shown.map(point => point.total)), hasInterest = shown.some(point => point.interest * 200 > most); // less than that you can't see
+    const column = ({total, interest}) => { const part = hasInterest ? Math.min(total, interest) : 0; return html`<span><span class="columns"><span class="stack" style="height:${total * 100 / most}%">${
+        part > 0 && html`<i class="slice" style="height:${part * 100 / total}%"></i>`}<i></i></span></span></span>`; };
+    return html`<figure class="stairs growth" role="img" aria-label="From ${whole(shown[0].total)} now to ${whole(shown.at(-1).total)} on ${day(until, today)}"><div class="bars">${shown.map(column)}</div>
+        <figcaption><span>Now</span><span>${daysBetween(today, until) < 300 ? shortDay(until) : monthLong(monthOf(until))}</span></figcaption>
+        ${hasInterest && html`<p class="key"><i></i>Put in <i></i>Interest</p>`}</figure>`;
 }
 
 const HIGH = 102; // how high the drawing below is, in its own units

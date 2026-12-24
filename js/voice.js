@@ -7,9 +7,11 @@
 
 import {about, whole, centsPart, shortBy} from './money.js';
 import {addDays, day, daysBetween} from './dates.js';
-import {forecast, goalProgress, goingOff, noSpendDays} from './engine.js';
+import {forecast, goingOff, noSpendDays} from './engine.js';
 import {daysIn, isWaitingForPay} from './book.js';
-import {same, SAVINGS} from './rules.js';
+import {CARD} from './card.js';
+import {findPot, goalProgress, INTEREST, isSavings, paidFrom} from './savings.js';
+import {same} from './rules.js';
 import {keptFor, warnings} from './warnings.js';
 
 const OLD_STATEMENT = 7; // days
@@ -80,17 +82,12 @@ export function afterEntry(before, after, row, how) {
     if (is.free < 0 && is.free < was.free) { // it comes out of money that already had a job
         return {text: `${row.text}, ${amount}. You are now ${shortBy(is.free)} short for ${keptFor(is)}.`};
     }
-    if (same(row.category, SAVINGS)) {
-        const {name, target} = after.goal;
-        if (row.amount > 0) return {text: `${amount} taken from ${name}.`};
-        const [from, to] = [before, after].map(book => goalProgress(book.goal).percent);
-        const reached = target && QUARTERS.find(([percent]) => from < percent && to >= percent);
-        return reached ? {text: reached[1](name), big: true} : {text: `${amount} closer to ${name}.`};
-    }
-    if (after.card?.owed < before.card?.owed) {
+    if (isSavings(row)) return afterMoving(before, after, row, amount);
+    if (after.card?.owed < before.card?.owed && row.amount < 0) {
         return after.card.owed ? {text: `${amount} off your card. ${about(after.card.owed)} to go.`} : {text: 'Your card is paid off. That is what vasbyt means.', big: true};
     }
-    if (row.amount > 0) return {text: `Got it. ${row.text || 'Money in'}, ${amount}.`};
+    const from = findPot(after, paidFrom(row));
+    if (row.amount > 0) return {text: from ? `Got it. ${amount} ${same(row.category, INTEREST) ? 'interest ' : ''}for ${from.name}.` : `Got it. ${row.text || 'Money in'}, ${amount}.`};
 
     const warning = warnings(after).find(w => same(w.category, row.category));
     if (warning) return {text: `${row.text}, ${amount}. ${warning.title}`};
@@ -100,5 +97,16 @@ export function afterEntry(before, after, row, how) {
         if (rest) return {text: `${row.text}, ${amount}. ${exact(rest.left)} is still open.`};
         return open.length ? {text: `${row.text} is paid.`} : {text: `${row.text} is paid. That was the last one before payday.`, big: true};
     }
-    return {text: `Got it. ${row.text}, ${amount}.`};
+    return {text: `Got it. ${row.text}, ${amount}${row.account === CARD ? ' on your card' : from ? ' from ' + from.name : ''}.`};
+}
+
+/** You put money away, took it back, or moved it from one of your savings to another. */
+function afterMoving(before, after, row, amount) {
+    const pot = findPot(after, row.pot), {name, target} = pot;
+    if (row.amount > 0) return {text: `${amount} taken from ${name}.`};
+    const was = findPot(before, row.pot), [from, to] = [was, pot].map(one => one ? goalProgress(one).percent : 0);
+    const reached = target && QUARTERS.find(([percent]) => from < percent && to >= percent);
+    if (reached) return {text: reached[1](name), big: true};
+    if (row.account) return {text: `${amount} moved from ${findPot(after, row.account).name} to ${name}.`};
+    return {text: target ? `${amount} closer to ${name}.` : `${amount} put away. ${whole(pot.saved)} in ${name} now.`};
 }

@@ -6,9 +6,11 @@
 //   goRow, openRow      a whole row you can tap. The arrow says there is more behind it
 //   foldRow, fold       a row, or the rest of a list, that opens right where it is
 //   field               something to fill in: its name, what you have to know about it, the box
+//   choose, switcher    something to choose: chips, or two or three side by side
 //   notice              a sentence on its own: something to know, or something that is wrong
 //   edit, add, pill     a small button next to a title
-//   actions             the bar at the bottom of a drawer: what saving does, and the buttons
+//   press               a button that does something right away
+//   title, actions      the bar on top of a drawer, and at the bottom: what saving does, and the buttons
 //
 // Nothing lies loose: a word is always in one of these. test/files.test.js checks that.
 
@@ -22,7 +24,7 @@ const FIRST = 5; // how many rows of a long list you see at first
 export const heading = ({back}, title, button = '') => html`<header class="heading">${back && html`<a class="round back" href="${back.href}" data-back aria-label="Back to ${back.title}">${icon(ICONS.back)}</a>`}
     <h1>${title}</h1>${button}</header>`;
 
-/** The upper part of the block below it, on Home and Goal. The days between two paydays are one too. */
+/** The upper part of the block below it, on Home and Savings. The days between two paydays are one too. */
 export const strip = (content, button = '') => html`<div class="strip">${content}${button}</div>`;
 
 // ---------- White boxes ----------
@@ -104,7 +106,32 @@ export const amountInput = (name, value, extra = '') => html`<input type="text" 
 /** A block with boxes to fill in. Only if there are several does it need a title. */
 export const fields = (content, kind = '', title = '', intro = '') => html`<div class="block fields ${kind}">${title && html`<h2>${title}</h2>`}${intro && html`<p class="intro">${intro}</p>`}${content}</div>`;
 
-/** What saving would do. app.js fills it in while you type, see effectOf() in drawers.js. */
+export const textInput = (name, value, extra = '') => html`<input type="text" name="${name}" value="${value}" autocomplete="off" ${extra}>`;
+export const dateInput = (name, value, extra = '') => html`<input type="date" name="${name}" value="${value ?? ''}" ${extra}>`;
+export const hidden = values => Object.entries(values).map(([name, value]) => value != null && html`<input type="hidden" name="${name}" value="${value}">`);
+
+export const radio = (name, value, label, checked) => html`<label class="chip"><input type="radio" name="${name}" value="${value}" ${checked && html`checked`}><span>${label}</span></label>`;
+
+/** Something to choose, with its question above it. A question that is clear without words is only read out. */
+export const choose = (question, chips, {quiet = false, more = '', kind = '', off = false} = {}) => html`<fieldset class="${kind}" ${off && html`hidden`}><legend class="${quiet ? 'hidden' : ''}">${question}</legend><div class="chips">${chips}</div>${more}</fieldset>`;
+
+/** Two or three that exclude each other, side by side. */
+export const switcher = (question, name, options, chosen, kind = '', off = false) => html`<fieldset class="switcher ${kind}" ${off && html`hidden`}><legend class="hidden">${question}</legend>${options.map(([value, label]) =>
+    html`<label><input type="radio" name="${name}" value="${value}" ${value === chosen && html`checked`}><span>${label}</span></label>`)}</fieldset>`;
+
+// ---------- Drawers ----------
+
+/** The name of the drawer, and in small what it is about. */
+export const title = (text, about = '') => html`<h1 id="sheet-title">${text}${about && html` <small>${about}</small>`}</h1>`;
+
+export const save = (text = 'Save') => html`<button type="submit">${text}</button>`;
+/** A button that does something right away. Red if it takes something away. */
+export const press = (action, text, data = '', kind = 'quiet') => html`<button type="button" class="${kind}" data-do="${action}" ${data}>${text}</button>`;
+
+/** Rows that add up, with the outcome in the last one. */
+export const sums = rows => html`<section class="block working">${rows}</section>`;
+
+/** What saving would do. app.js fills it in while you type, see effects.js. */
 const effect = html`<div class="effect" data-effect aria-live="polite" hidden></div>`;
 
 /** Always in sight at the bottom of a drawer, however long it is. */

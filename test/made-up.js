@@ -1,5 +1,6 @@
 // Made-up money for the tests. Nothing in here is real.
 import {makeBook} from '../js/book.js';
+import {applied, reversed} from '../js/changes.js';
 
 const R = rands => Math.round(rands * 100); // the app counts in cents
 
@@ -23,9 +24,9 @@ export const daily = (category, perDay, startsOn = null) =>
 export const everyday = (category, amount, ignoreUnder = null) =>
     ({category, amount: R(amount), fixed: false, dueDay: null, perDay: null, startsOn: null, ignoreUnder, skipped: []});
 
-/** The saved documents, from simple lists. */
-export function makeDocs({rows = [], budgets = [], rules = [], paydays = [], goal, card, leftOut = []}) {
-    const docs = {budgets: {}, rules: {}, settings: {paydays: {dates: paydays}, leftOut: {names: leftOut}}};
+/** The saved documents, from simple lists. pots: your savings besides the first one, by their id. */
+export function makeDocs({rows = [], budgets = [], rules = [], paydays = [], goal, pots = {}, card, leftOut = []}) {
+    const docs = {budgets: {}, rules: {}, settings: {paydays: {dates: paydays}, leftOut: {names: leftOut}, ...pots}};
     if (goal) docs.settings.goal = goal;
     if (card) docs.settings.card = card;
     rows.forEach((item, i) => (docs[item.date.slice(0, 7)] ??= {})[(item.balance === null ? 't' : 'b') + i] = {...item, order: i + 1});
@@ -47,5 +48,16 @@ export function example(more = {}, today = '2030-06-03') {
         ...more,
     });
     return {docs, today, book: makeBook(docs, today)};
+}
+
+/** A small app without a screen: do something, and look at the book again on any day. do() gives you the undo. */
+export function smallApp(more = {}, today) {
+    let {docs, today: day} = example(more, today);
+    const app = {
+        on: (when = day) => makeBook(docs, when),
+        look: when => ({docs, book: app.on(when)}),
+        do(change) { const changes = change(app.on(), docs), undo = reversed(docs, changes); docs = applied(docs, changes); return () => docs = applied(docs, undo); },
+    };
+    return app;
 }
 export {R};

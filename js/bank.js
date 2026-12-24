@@ -2,9 +2,11 @@
 
 import {addDays, daysBetween, isRealDate} from './dates.js';
 import {sum} from './money.js';
-import {categorise, same, UNSORTED} from './rules.js';
+import {containsKeyword, normalise, ruleFor, same, SAVINGS, UNSORTED} from './rules.js';
 import {DAYS_FOR_THE_BANK} from './engine.js';
 import {nextOrder} from './book.js';
+import {CARD} from './card.js';
+import {openPots} from './savings.js';
 
 /** A problem with the file that we can explain. Nothing is imported when this happens. */
 export class FileProblem extends Error {}
@@ -190,29 +192,53 @@ export function onlyNew(fromFile, saved) {
  * then yours is the only record of it.
  *
  * A bank row that replaces yours exactly also takes over the category you chose.
+ *
+ * The file is about your current account. What you bought with your card is never in it, so that
+ * stays. What you paid from your savings can be in it twice: the bank first moves the money to your
+ * current account, and then it goes off. When we find that move, yours becomes a payment of your
+ * current account with money from those savings (outOf), and the payment itself is looked up too.
+ *
+ * @return {replaced, changed, waiting}
  */
 export function handOver(typed, fresh, first, last) {
-    let open = typed.filter(mine => mine.date <= last && mine.date >= addDays(first, -DAYS_FOR_THE_BANK));
+    const inRange = typed.filter(mine => mine.date <= last && mine.date >= addDays(first, -DAYS_FOR_THE_BANK));
+    let open = inRange.filter(mine => !mine.account);
     const unused = [...fresh];
-    const replaced = [];
-    const isNear = (mine, bank) => Math.abs(daysBetween(mine.date, bank.date)) <= DAYS_FOR_THE_BANK;
+    const replaced = [], changed = [];
+    const apart = (mine, bank) => Math.abs(daysBetween(mine.date, bank.date)), isNear = (mine, bank) => apart(mine, bank) <= DAYS_FOR_THE_BANK;
+    const closest = (mine, fits) => unused.filter(bank => isNear(mine, bank) && fits(bank)).sort((a, b) => apart(mine, a) - apart(mine, b))[0];
     const replace = (mine, banks) => {
         open = open.filter(other => other !== mine);
         banks.forEach(bank => {
             unused.splice(unused.indexOf(bank), 1);
-            if (mine.due) bank.due = mine.due; // which bill this was
+            for (const name of ['due', 'plan', 'outOf']) if (mine[name]) bank[name] = mine[name]; // which bill this was, and so on
         });
         replaced.push(mine);
     };
+    const takeOver = (mine, bank) => {
+        if (mine.amount === bank.amount && mine.category !== UNSORTED) Object.assign(bank, {chosen: mine.category, pot: mine.pot});
+        replace(mine, [bank]);
+    };
 
+    for (const mine of inRange.filter(mine => mine.account && mine.account !== CARD && mine.amount < 0)) {
+        const {account, ...rest} = mine, overBank = {...rest, outOf: account};
+        const move = closest(mine, bank => bank.amount === -mine.amount && [SAVINGS, UNSORTED].some(name => same(name, bank.category)));
+        if (move) {
+            Object.assign(move, {chosen: SAVINGS, pot: account});
+            unused.splice(unused.indexOf(move), 1);
+            changed.push(overBank);
+            open.push(overBank);
+            continue;
+        }
+        // Without that move, only the payment itself can tell that it went over your current account.
+        const bank = closest(mine, bank => bank.amount === mine.amount && [mine.category, UNSORTED].some(name => same(name, bank.category)));
+        if (bank) takeOver(overBank, bank);
+    }
     // Exact amounts first, so that a rounded one can't take the place of a perfect match.
     for (const fits of [(a, b) => a === b, isAbout]) {
         for (const mine of [...open]) {
-            const bank = unused.filter(row => isNear(mine, row) && fits(mine.amount, row.amount))
-                .sort((a, b) => Math.abs(daysBetween(mine.date, a.date)) - Math.abs(daysBetween(mine.date, b.date)))[0];
-            if (!bank) continue;
-            if (mine.amount === bank.amount && mine.category !== UNSORTED) bank.chosen = mine.category;
-            replace(mine, [bank]);
+            const bank = closest(mine, row => fits(mine.amount, row.amount));
+            if (bank) takeOver(mine, bank);
         }
     }
     // One bill that the bank shows in parts, such as a car paid in two transfers.
@@ -226,7 +252,7 @@ export function handOver(typed, fresh, first, last) {
     for (const mine of [...open]) {
         if (mine.date < addDays(last, -DAYS_FOR_THE_BANK)) replace(mine, []);
     }
-    return {replaced, waiting: open.length};
+    return {replaced, changed: changed.filter(mine => !replaced.includes(mine)), waiting: open.length};
 }
 
 /** People round: R25 for R24.99, R150 for R152.40. So this allows 5%, or R1. */
@@ -234,15 +260,21 @@ function isAbout(mine, bank) {
     return Math.sign(mine) === Math.sign(bank) && Math.abs(mine - bank) <= Math.max(Math.abs(mine) * 0.05, 100);
 }
 
-/** What importing this file does: {fresh, known, replaced, waiting}. It changes nothing yet. */
+/** What importing this file does: {fresh, known, replaced, changed, waiting}. It changes nothing yet. */
 export function planImport(book, fromFile) {
     const bank = book.rows.filter(row => !row.typed);
     let order = nextOrder(book.rows);
-    const fresh = onlyNew(fromFile, bank).map(row => ({
-        ...row, id: bankId(row), order: order++, chosen: null, due: null,
-        category: categorise(row.text, row.amount, book.rules),
-    }));
+    const fresh = onlyNew(fromFile, bank).map(row => {
+        const rule = ruleFor(row.text, row.amount, book.rules), category = rule?.category ?? UNSORTED;
+        return {...row, id: bankId(row), order: order++, chosen: null, due: null, category, ...(same(category, SAVINGS) && !rule.pot && savingsInText(book, row.text))};
+    });
     const dates = fromFile.map(row => row.date).sort();
-    const {replaced, waiting} = handOver(book.rows.filter(row => row.typed), fresh, dates[0], dates.at(-1));
-    return {fresh, known: fromFile.length - fresh.length, replaced, waiting};
+    const {replaced, changed, waiting} = handOver(book.rows.filter(row => row.typed), fresh, dates[0], dates.at(-1));
+    return {fresh, known: fromFile.length - fresh.length, replaced, changed, waiting};
+}
+
+/** "TRANSFER TO SAVINGS BICYCLE": if the bank names one of your savings, it is about that one. */
+function savingsInText(book, text) {
+    const named = openPots(book).filter(pot => containsKeyword(normalise(text), normalise(pot.name)));
+    return named.length === 1 ? {chosen: SAVINGS, pot: named[0].id} : {};
 }
