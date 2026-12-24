@@ -7,6 +7,7 @@
 import {categorise, same, SAVINGS, UNSORTED} from './rules.js';
 import {membersOf, thisTime, usualOn} from './plan.js';
 import {addDays, addMonths, daysBetween, lengthOfMonth, monthOf} from './dates.js';
+import {USUAL_RATE} from './card.js';
 
 const GUESS_FROM = 0.6; // an amount of at least 60% of your usual salary looks like a salary
 
@@ -43,6 +44,7 @@ export function makeBook(docs, today) {
         notPay: docs.settings?.notPay ?? {},
     };
     book.goal = savingsGoal(book, docs.settings?.goal);
+    book.card = creditCard(book, docs.settings?.card);
     book.paydays = knownPaydays(book, docs.settings?.paydays?.dates ?? []);
     book.pays = payPeriods(book);
     book.pay = book.pays.at(-1);
@@ -67,6 +69,16 @@ function savingsGoal(book, {name = 'My goal', target = 0, monthly = 0, before = 
 }
 
 /**
+ * What you owe on your credit card follows your payments in the same way: what you said you owed,
+ * minus every repayment since that day. Without a card this is null.
+ */
+function creditCard(book, saved) {
+    if (!saved) return null;
+    const paid = book.rows.filter(row => same(row.category, saved.category) && row.date >= saved.from).reduce((total, row) => total - row.amount, 0);
+    return {...saved, rate: saved.rate ?? USUAL_RATE, ownRate: saved.rate, paid, owed: Math.max(0, saved.before - paid)};
+}
+
+/**
  * What you expect to come in. Your salary is always on the list if we have seen one, at what it
  * was the last time. You only save something about it when the next one will be different.
  */
@@ -87,7 +99,7 @@ export const isMonth = name => /^\d{4}-\d\d$/.test(name);
 /** Every category name in use, in alphabetical order. */
 export function categoryNames(book) {
     const names = new Map();
-    for (const name of [...[...book.rules, ...book.rows].map(item => item.category), ...book.budgets.flatMap(membersOf)]) {
+    for (const name of [...[...book.rules, ...book.rows].map(item => item.category), ...book.budgets.flatMap(membersOf), ...(book.card ? [book.card.category] : [])]) {
         if (name !== UNSORTED && !names.has(name.toLowerCase())) names.set(name.toLowerCase(), name);
     }
     return [...names.keys()].sort().map(key => names.get(key));

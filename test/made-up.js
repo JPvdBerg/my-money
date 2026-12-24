@@ -24,9 +24,10 @@ export const everyday = (category, amount, ignoreUnder = null) =>
     ({category, amount: R(amount), fixed: false, dueDay: null, perDay: null, startsOn: null, ignoreUnder, skipped: []});
 
 /** The saved documents, from simple lists. */
-export function makeDocs({rows = [], budgets = [], rules = [], paydays = [], goal, leftOut = []}) {
+export function makeDocs({rows = [], budgets = [], rules = [], paydays = [], goal, card, leftOut = []}) {
     const docs = {budgets: {}, rules: {}, settings: {paydays: {dates: paydays}, leftOut: {names: leftOut}}};
     if (goal) docs.settings.goal = goal;
+    if (card) docs.settings.card = card;
     rows.forEach((item, i) => (docs[item.date.slice(0, 7)] ??= {})[(item.balance === null ? 't' : 'b') + i] = {...item, order: i + 1});
     budgets.forEach((item, i) => docs.budgets['g' + i] = {...item, order: i + 1});
     rules.forEach(([keyword, category], i) => docs.rules['r' + i] = {keyword, category, amount: null, margin: null, order: i + 1});

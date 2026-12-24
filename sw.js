@@ -6,13 +6,13 @@
 // changes, phones fetch everything again and switch over in one go, so they never run half
 // of the old app and half of the new one.
 
-const VERSION = '57d3b28910';
+const VERSION = '4ff5618a49';
 const CACHE = 'my-money-' + VERSION;
 
 const FILES = [
     './', 'index.html', 'manifest.webmanifest', 'css/style.css',
     'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
-    'js/app.js', 'js/bank.js', 'js/book.js', 'js/changes.js', 'js/charts.js', 'js/cloud.js',
+    'js/app.js', 'js/bank.js', 'js/book.js', 'js/card.js', 'js/changes.js', 'js/charts.js', 'js/cloud.js',
     'js/dates.js', 'js/drawers.js', 'js/engine.js', 'js/feel.js', 'js/firebase-config.js', 'js/forms.js',
     'js/html.js', 'js/money.js', 'js/pages.js', 'js/plan.js', 'js/rules.js', 'js/store.js', 'js/theme.js', 'js/voice.js', 'js/warnings.js',
 ];

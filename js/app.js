@@ -13,18 +13,18 @@ import {html, logo} from './html.js';
 import {centsPart, readAmount, whole} from './money.js';
 import {localStore} from './store.js';
 import {connect, isCloudReady} from './cloud.js';
-import {DRAWERS, effectOf, effectOfPlan, preview, shareNote} from './drawers.js';
+import {DRAWERS, effectOf, effectOfCard, effectOfPlan, preview, shareNote} from './drawers.js';
 import {BUTTONS, FORMS, readEntry} from './forms.js';
 import {answer, buzz, changeText, glideHeight, listenToRuler, nextNumber, pick, shake, turnPage, watchBars, watchSwitches} from './feel.js';
 import * as pages from './pages.js';
 
-const {home, spending, budget, goal, bills, flow, income, others, unplanned, category, payments, ahead, planning, sort, settings, rules, totals} = pages;
-const PAGES = {home, spending, budget, goal, bills, flow, income, others, unplanned, category, payments, ahead, planning, sort, settings, rules, totals};
+const {home, spending, budget, goal, bills, flow, income, others, unplanned, category, payments, ahead, planning, card, sort, settings, rules, totals} = pages;
+const PAGES = {home, spending, budget, goal, bills, flow, income, others, unplanned, category, payments, ahead, planning, card, sort, settings, rules, totals};
 const TITLES = {home: 'Home', spending: 'Spending', budget: 'Budget', goal: 'Goal', bills: 'Bills', flow: 'In and out', income: 'Came in', others: 'Besides bills', unplanned: 'Without a budget',
-    category: 'Category', payments: 'Payments', ahead: 'Plan ahead', planning: 'Plan', sort: 'To sort', settings: 'Settings', rules: 'Sorting rules', totals: 'What counts'};
+    category: 'Category', payments: 'Payments', ahead: 'Plan ahead', planning: 'Plan', card: 'Credit card', sort: 'To sort', settings: 'Settings', rules: 'Sorting rules', totals: 'What counts'};
 // The pages further in, and where they belong if you open one straight from its address.
 const PARENTS = {bills: 'home', flow: 'spending', income: 'flow', others: 'flow', unplanned: 'budget', category: 'spending', payments: 'spending', ahead: 'budget', planning: 'ahead',
-    sort: 'home', settings: 'home', rules: 'settings', totals: 'settings'};
+    card: 'home', sort: 'home', settings: 'home', rules: 'settings', totals: 'settings'};
 
 const main = document.querySelector('main');
 const drawer = document.getElementById('drawer');
@@ -357,6 +357,10 @@ function live(form, changed) {
         const note = form.querySelector('[data-share]');
         if (note) changeText(note, shareNote(context, new FormData(form)));
     }
+    if (form.dataset.form === 'card') {
+        const result = FORMS.card(context, new FormData(form));
+        showEffect(form, result.mistake ? {text: ''} : effectOfCard(context, result.changes));
+    }
     if (form.dataset.form === 'what-if' && changed) {
         document.getElementById('finish').innerHTML = pages.finish(context, Number(boxes.monthly.value) * 100);
         form.querySelector('button').hidden = false;
@@ -410,6 +414,7 @@ document.addEventListener('input', event => {
     if (form) live(form, event.target.name);
     if (drawer.contains(form)) fitDrawer();
     if (event.target.name === 'theme') window.theme.choose(event.target.value);
+    if (event.target.name === 'repay') document.getElementById('finish').innerHTML = pages.paidOff(context, Number(event.target.value) * 100);
     if (event.target.name === 'time') { // another payday has its own answers
         const scope = drawerBody.querySelector('[name=scope]:checked')?.value;
         open.data = {...open.data, key: event.target.value, pay: undefined, scope};

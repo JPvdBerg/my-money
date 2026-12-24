@@ -10,6 +10,7 @@ import {detectPaydays, existingSpelling, isMonth, lastSalary, nextOrder, makeBoo
 import {categorise, normalise, same, UNSORTED} from './rules.js';
 import {activeIn, covers, isPlannedFor, kindOf, makesWay, membersOf, plannedLater, sameMembers, thisTime, withAmountFrom, withEarlierStart, withPaydayMoved, withThisTime} from './plan.js';
 import {savingAhead} from './engine.js';
+import {sum} from './money.js';
 
 const CLOSE_BY = 10; // days
 
@@ -274,6 +275,33 @@ export function saveSteady(book, amount) {
     if (!apart) return saveRecord(book, 'saving', record);
     const {amount: own, skip} = thisTime(saving, last);
     return saveRecord(book, 'saving', withThisTime(record, last, null, {skip, once: skip || own === amount ? null : own}));
+}
+
+/** What went to this category from this day on. */
+const paidSince = (book, category, date) => sum(book.rows.filter(row => row.date >= date && same(row.category, category)), row => -row.amount);
+
+/**
+ * Your credit card. What you say you owe is how it is now, so what you already paid today is in
+ * it. If you only change something else, it goes on counting from the day you said it.
+ */
+export function saveCard(book, {limit, owed, rate, category: name}) {
+    const {card} = book, category = existingSpelling(book, name);
+    const {before, from} = card && card.owed === owed && same(card.category, category) ? card : {before: owed + paidSince(book, category, book.today), from: book.today};
+    return [{doc: 'settings', id: 'card', value: {limit, before, from, rate, category}}];
+}
+export const removeCard = () => [{doc: 'settings', id: 'card', value: null}];
+
+/**
+ * A repayment on the very day you said what you owe was in that number already, unless you typed it
+ * in after that. So one that is new to us in the file from FNB must not be taken off again.
+ */
+export function cardAfterImport(docs, book, changes) {
+    if (!book.card) return [];
+    const {limit, before, from, ownRate, category} = book.card;
+    const after = makeBook(applied(docs, changes), book.today);
+    const onThatDay = one => paidSince(one, category, from) - paidSince(one, category, addDays(from, 1));
+    const inIt = Math.min(onThatDay(after) - onThatDay(book), after.card.paid - book.card.paid);
+    return inIt > 0 ? [{doc: 'settings', id: 'card', value: {limit, before: before + inIt, from, rate: ownRate, category}}] : [];
 }
 
 export const saveImport = plan => [...plan.replaced.flatMap(removeRow), ...plan.fresh.map(rowChange)];

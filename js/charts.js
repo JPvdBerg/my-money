@@ -1,9 +1,9 @@
-// Four small charts in plain HTML and SVG. A chart library would be bigger than the whole
+// Five small charts in plain HTML and SVG. A chart library would be bigger than the whole
 // rest of the app, and this has to open fast on a phone.
 
 import {html} from './html.js';
 import {about, rand, sum, whole} from './money.js';
-import {addDays, day, shortDay, when} from './dates.js';
+import {addDays, day, daysBetween, monthLong, monthOf, shortDay, when} from './dates.js';
 import {daysUntilPay, inAndOut} from './engine.js';
 
 /**
@@ -91,6 +91,26 @@ export function bars(history, selected, linkTo, names = null) {
         <a href="${linkTo(pay)}" data-replace aria-current="${pay === selected ? 'true' : 'false'}" aria-label="${shortDay(pay.start)}: ${rand(values[0])}">
             <b>${short(values[0])}</b><span class="columns"><i style="height:${values[0] * 100 / most}%"></i></span>
             <span>${shortDay(pay.start)}</span></a>`)}</div>`;
+}
+
+const NAMED = 6; // more columns than this are too narrow to say something about each
+const MOST = 24; // and this many are enough to see how it goes down
+
+/**
+ * What you owe on your card, payday by payday, like a staircase. The coloured slice on top goes
+ * off that day, and what is under it is still left. The rows under it say the same in words.
+ * @param steps see cardAhead() in card.js
+ */
+export function stairs(owed, steps, today) {
+    const few = steps.length <= NAMED, every = Math.ceil(steps.length / MOST);
+    // A plan that never gets there would go on for fifty years. The first part says enough.
+    const shown = few ? steps : steps.at(-1).owed ? steps.slice(0, MOST) : steps.filter((_, i) => i % every === every - 1 || i === steps.length - 1);
+    const most = Math.max(owed, ...shown.map(step => step.owed + step.amount));
+    const nameOf = date => date === today ? 'Today' : daysBetween(today, date) < 300 ? shortDay(date) : monthLong(monthOf(date));
+    const column = (left, slice, date) => html`<span>${few && html`<b>${short(left)}</b>`}<span class="columns"><span class="stack" style="height:${(left + slice) * 100 / most}%">${
+        slice > 0 && html`<i class="slice" style="height:${slice * 100 / (left + slice)}%"></i>`}<i></i></span></span>${few && html`<span>${date ? nameOf(date) : 'Now'}</span>`}</span>`;
+    return html`<figure class="stairs" role="img" aria-label="What you owe, going down at every payday"><div class="bars">${column(owed, 0, null)}${shown.map(step => column(step.owed, step.amount, step.date))}</div>
+        ${!few && html`<figcaption><span>Now</span><span>${nameOf(shown.at(-1).date)}</span></figcaption>`}</figure>`;
 }
 
 const HIGH = 102; // how high the drawing below is, in its own units

@@ -5,6 +5,7 @@ import {addDays, addMonths, daysBetween, monthOf, shortDay} from './dates.js';
 import {perDay, round, roundRand, sum} from './money.js';
 import {same, SAVINGS, suggestKeyword, UNSORTED} from './rules.js';
 import {dayIn, daysIn, isIn, isWaitingForPay} from './book.js';
+import {leastAt} from './card.js';
 import {activeIn, budgetsFor, covers, incomesFor, isShared, kindOf, membersOf, nameOf, sameMembers, thisTime, usualOn} from './plan.js';
 
 export const DAYS_FOR_THE_BANK = 3;  // how long a payment can take to reach the statement
@@ -100,9 +101,11 @@ function lastTime(book, budget, payments, due, pay) {
  * One everyday budget in one stretch. A budget with a daily amount is that amount times the
  * days. The amount, the first day and leaving it out can all be different once (see plan.js).
  * If categories share it, everything is about all of them together. parts says who used what.
+ * repays is true for what you pay off on your card: doing that early, or more of it, is not wrong.
  */
 export function everydayLine(book, budget, pay) {
     const byDay = Boolean(budget.perDay);
+    const repays = Boolean(book.card) && same(budget.category, book.card.category);
     const {once, usual, from: later, skip: skipped} = thisTime(budget, pay);
     const from = later ?? pay.start;
     const days = daysBetween(from, pay.end);
@@ -119,15 +122,15 @@ export function everydayLine(book, budget, pay) {
     return {
         name: nameOf(budget),
         parts: isShared(budget) ? membersOf(budget).map(category => ({category, spent: sum(counted.filter(row => same(row.category, category)), cost)})) : [],
-        budget, byDay, aDay, once, usual, from, days, limit, rows, spent, skipped,
+        budget, byDay, aDay, once, usual, from, days, limit, rows, spent, skipped, repays,
         begun: from <= book.today,
         earlier: sum(all, cost) - sum(rows, cost),
         small: rows.filter(isSmall),
         left: skipped ? 0 : Math.max(0, limit - spent),
-        over: skipped ? 0 : Math.max(0, spent - limit),
+        over: skipped || repays ? 0 : Math.max(0, spent - limit),
         percent: Math.min(100, Math.floor(spent * 100 / limit)),
         timePercent: Math.floor(gone * 100 / days),
-        tooFast: !skipped && current && gone > 0 && isTooFast(spent, limit, gone, days),
+        tooFast: !skipped && !repays && current && gone > 0 && isTooFast(spent, limit, gone, days),
     };
 }
 
@@ -236,7 +239,8 @@ export function changesIn(book) {
 
 /**
  * The plan for a payday that still has to come: what comes in, and where it goes. was is what
- * it is in the stretch before, so that you can see what changes.
+ * it is in the stretch before, so that you can see what changes. card is what FNB will ask for
+ * your credit card if you planned no repayment. It counts with the budgets.
  */
 export function planFor(book, pay) {
     const before = [book.pay, ...book.coming].filter(other => other.start < pay.start).at(-1);
@@ -252,9 +256,10 @@ export function planFor(book, pay) {
     const saving = withWas('saving', book.saving, thisTime(book.saving, pay).amount);
     const moneyIn = sum(incomes, income => income.amount);
     const inBills = sum(bills.filter(bill => !bill.skipped), bill => bill.expected);
-    const inBudgets = sum(everyday.filter(line => !line.skipped), line => line.limit);
+    const card = leastAt(book, pay);
+    const inBudgets = sum(everyday.filter(line => !line.skipped), line => line.limit) + card;
     return {
-        incomes, saving, moneyIn, inBills, inBudgets,
+        incomes, saving, moneyIn, inBills, inBudgets, card,
         bills: bills.map(bill => {
             const other = old.bills.find(o => o.budget === bill.budget);
             return {...bill, was: !other ? null : other.skipped ? 0 : other.paid ? other.spent : other.expected};

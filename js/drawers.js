@@ -3,13 +3,14 @@
 
 import {html} from './html.js';
 import {about, forInput, payment, rand, readAmount, shortBy, sum, whole} from './money.js';
-import {addDays, day, daysBetween, shortDay, when} from './dates.js';
+import {addDays, day, daysBetween, monthLong, monthOf, shortDay, when} from './dates.js';
 import {billsIn, budgetsIn, countsOn, DAYS_FOR_THE_BANK, dailyPlan, everydayLine, firstTime, forecast, goalProgress, planFor, recordsOf, timesOf, usualSpending} from './engine.js';
 import {categoryNames, isIn, isWaitingForPay, lastSalary, makeBook, nextOrder} from './book.js';
 import {applied} from './changes.js';
 import {budgetsFor, covers, isShared, kindOf, listOf, membersOf, nameOf, plannedLater, thisTime, usualOn} from './plan.js';
 import {keptFor} from './warnings.js';
-import {finish, fold, paymentLine} from './pages.js';
+import {FAR, finish, fold, paidOff, paymentLine, toRepay} from './pages.js';
+import {cardAhead, interestOver, leastOf, paidOffOn, plannedOff, USUAL_RATE} from './card.js';
 import {containsKeyword, findRule, normalise, same, SAVINGS, shortName, STARTER_BILLS, STARTERS, suggestKeyword, UNSORTED} from './rules.js';
 
 const QUICK_CHOICES = 6;  // the ones you see at once: about two rows on a phone
@@ -55,34 +56,36 @@ function expectedPay(book) {
 /**
  * Made to be quick at the till: amount, what it was, done.
  * @param data {id} to change one, {bill, due} to pay a bill, or {kind} for a new one: out, in,
- *        payday or save
+ *        payday, save, or card for something you paid off on your credit card
  */
 export function entry({book, now}, data) {
     const bill = data.bill && now.toPay.find(b => b.budget.id === data.bill && (b.due ?? '') === data.due);
+    const repays = data.kind === 'card';
+    const sure = bill ? bill.budget.category : repays ? book.card.category : null; // then there is nothing to choose
     const old = data.id ? book.rows.find(row => row.id === data.id) : null;
     const saving = old && same(old.category, SAVINGS);
-    const kind = old ? (saving && old.amount < 0 ? 'save' : old.amount > 0 ? 'in' : 'out') : data.kind === 'payday' ? 'in' : data.kind ?? 'out';
+    const kind = old ? (saving && old.amount < 0 ? 'save' : old.amount > 0 ? 'in' : 'out') : data.kind === 'payday' ? 'in' : repays ? 'out' : data.kind ?? 'out';
     const salary = lastSalary(book);
-    const amount = old ? Math.abs(old.amount) : bill ? bill.left : data.kind === 'payday' ? expectedPay(book) : null;
+    const amount = old ? Math.abs(old.amount) : bill ? bill.left : data.kind === 'payday' ? expectedPay(book) : repays ? plannedOff(book, book.pay) || null : null;
     const date = old?.date ?? book.today;
     const yesterday = addDays(book.today, -1);
     const names = choices(book);
-    const chosen = kind !== 'out' ? null : bill ? bill.budget.category : old?.category;
+    const chosen = kind !== 'out' ? null : sure ?? old?.category;
     const incomes = [...new Set(book.rows.filter(row => row.amount > 0 && ![UNSORTED, SAVINGS].includes(row.category)
         && !same(row.category, salary?.category)).map(row => row.category))].slice(0, 5);
     const pick = name => radio('category', name, name, chosen && same(chosen, name));
-    return html`<h1 id="sheet-title">${old ? 'Change this payment' : bill ? bill.budget.category : 'Add a payment'}</h1>
+    return html`<h1 id="sheet-title">${old ? 'Change this payment' : bill ? sure : repays ? 'Paid off on my card' : 'Add a payment'}</h1>
         <form class="form entry" data-form="entry">
             ${old && html`<input type="hidden" name="id" value="${old.id}">`}
             ${bill && html`<input type="hidden" name="due" value="${bill.due ?? ''}">`}
-            <fieldset class="switcher three" ${bill && html`hidden`}><legend class="hidden">What happened?</legend>
+            <fieldset class="switcher three" ${sure && html`hidden`}><legend class="hidden">What happened?</legend>
                 ${[['out', 'Spent'], ['in', 'Received'], ['save', 'Saved']].map(([value, label]) =>
                     html`<label><input type="radio" name="kind" value="${value}" ${kind === value && html`checked`}><span>${label}</span></label>`)}</fieldset>
             <label class="big-amount"><span class="hidden">Amount in rand</span><span aria-hidden="true">R</span>
                 <input type="text" inputmode="decimal" name="amount" value="${forInput(amount)}" placeholder="0" required ${!bill && html`autofocus`} autocomplete="off" maxlength="12"></label>
             <p class="effect" data-effect aria-live="polite" hidden></p>
-            <div class="only-out group" ${bill && html`hidden`}>
-                <label><span class="hidden">What was it?</span><input type="text" name="text" value="${bill ? bill.budget.category : old && kind === 'out' ? old.text : ''}" placeholder="What was it?" maxlength="80" autocomplete="off" autocapitalize="sentences" enterkeyhint="done"></label>
+            <div class="only-out group" ${sure && html`hidden`}>
+                <label><span class="hidden">What was it?</span><input type="text" name="text" value="${sure ?? (old && kind === 'out' ? old.text : '')}" placeholder="What was it?" maxlength="80" autocomplete="off" autocapitalize="sentences" enterkeyhint="done"></label>
                 <fieldset><legend class="hidden">Category</legend><div class="chips">${names.slice(0, QUICK_CHOICES).map(pick)}</div>
                     <details class="more-choices" ${old && kind === 'out' && names.indexOf(old.category) >= QUICK_CHOICES && html`open`}><summary>More</summary><div class="chips">${names.slice(QUICK_CHOICES).map(pick)}</div>
                         <label class="new-category">Or a new one<input type="text" name="newCategory" maxlength="50" autocomplete="off"></label></details></fieldset></div>
@@ -114,7 +117,9 @@ export function effectOf({docs, book, now}, changes, row) {
         return {over, text: `Payday. Everything starts over from ${shortDay(after.pay.start)}, and the money lasts until ${shortDay(after.pay.end)}.`};
     }
     const budget = budgetsFor(after, after.pay).find(b => row.amount < 0 && covers(b, row.category));
-    if (budget && !budget.fixed) {
+    if (after.card?.owed < book.card?.owed) {
+        parts.push(after.card.owed ? `Your card: ${about(after.card.owed)} to go.` : 'That pays off your card.');
+    } else if (budget && !budget.fixed) {
         const name = nameOf(budget);
         const line = everydayLine(after, budget, after.pay);
         if (line.byDay && line.begun) {
@@ -148,7 +153,20 @@ export function effectOfPlan({docs, book, now}, changes, {pay, category, id}) {
         && (change.value === null || (change.value.ends === pay.start && budget.ends !== pay.start))))
         .map(budget => `This replaces the ${whole(usualOn(budget, budget.begins > pay.start ? budget.begins : pay.start))}${budget.perDay ? ' a day' : ''} you had for ${nameOf(budget)}${budget.begins > pay.start ? ' from ' + shortDay(budget.begins) : ''}.`);
     const {over, text} = whatItDoes({book, now}, after, pay, category);
-    return {over, text: [...replaced, text].filter(Boolean).join(' ')};
+    const [was, is] = [book, after].map(one => one.card && same(one.card.category, category) ? cardEnds(one) : '');
+    return {over, text: [...replaced, text, is !== was && is && `Your card is then ${is}.`].filter(Boolean).join(' ')};
+}
+
+/** "paid off on Fri 19 Feb", to use in a sentence. Nothing if there is nothing to pay off. */
+function cardEnds(book) {
+    const date = paidOffOn(cardAhead(book));
+    return !book.card.owed ? '' : !date ? 'never paid off' : daysBetween(book.today, date) < FAR ? 'paid off on ' + day(date, book.today) : 'paid off in ' + monthLong(monthOf(date));
+}
+
+/** The same while you fill in your card. */
+export function effectOfCard({docs, book}, changes) {
+    const ends = cardEnds(makeBook(applied(docs, changes), book.today));
+    return {text: ends && `With what you plan now it is ${ends}.`};
 }
 
 function whatItDoes({book, now}, after, pay, category) {
@@ -459,6 +477,45 @@ export function finishSheet(c) {
         <p class="muted">${whole(remaining)} to go.${leftOver !== null && leftOver < goal.usually && (leftOver > 0 ? ` Lately only about ${whole(leftOver)} was left at payday.` : ' Lately nothing was left at payday.')}</p>`;
 }
 
+// ---------- Your credit card ----------
+
+/** Add your card, or say again what you owe. */
+export function cardSheet({book}) {
+    const {card} = book;
+    const category = card?.category ?? categoryNames(book).find(name => /credit card|card repay/i.test(name)) ?? 'Credit card';
+    const field = (name, label, value, note) => html`<label>${label}<input type="text" inputmode="decimal" name="${name}" value="${forInput(value)}" placeholder="0" required autocomplete="off">${note && html`<span class="line-note">${note}</span>`}</label>`;
+    return html`<h1 id="sheet-title">Your credit card</h1><form class="form" data-form="card">
+        ${field('owed', 'You owe now (R)', card?.owed, 'The balance in the FNB app. After this your repayments bring it down by themselves. What you buy with the card is not in here, so say it again now and then.')}
+        ${field('limit', 'Your limit (R)', card?.limit)}
+        <details class="more"><summary>Interest and category</summary><div class="group">
+            <label>Interest a year (%)<input type="text" inputmode="decimal" name="rate" value="${card?.ownRate ?? ''}" placeholder="${USUAL_RATE}" autocomplete="off"><span class="line-note">It is on your statement. Empty counts on ${USUAL_RATE}%, the most a bank may ask.</span></label>
+            <label>Your repayments go under<input type="text" name="category" value="${category}" list="card-names" maxlength="50" autocomplete="off"></label>
+            <datalist id="card-names">${categoryNames(book).map(name => html`<option value="${name}"></option>`)}</datalist></div></details>
+        ${effect}<div class="actions"><button type="submit">Save</button></div></form>
+        ${card && html`<button type="button" class="link danger" data-do="remove-card">Remove this card</button>`}`;
+}
+
+/** When it is paid off, and a slider to see what more or less would do. It changes nothing. */
+function paidOffSheet(c) {
+    const {book} = c, {card} = book;
+    const next = cardAhead(book).find(step => step.pay !== book.pay);
+    const most = Math.max(1000, Math.ceil(card.owed / 100000) * 1000);
+    return html`<h1 id="sheet-title">When it is paid off</h1>
+        <form class="what-if"><p id="finish">${paidOff(c)}</p>
+            <input type="range" name="repay" min="250" step="250" max="${most}" value="${(next?.planned || next?.amount || 0) / 100}" aria-label="What if I paid this much every payday"></form>
+        <p class="muted">Slide to try another amount. It counts on nothing new being bought with the card.</p>`;
+}
+
+/** What it costs to owe it. */
+function interestSheet({book}) {
+    const {card} = book, steps = cardAhead(book), date = paidOffOn(steps);
+    const line = (name, amount) => html`<div class="line"><span class="line-main">${name}</span><span class="line-amount">${amount}</span></div>`;
+    return html`<h1 id="sheet-title">Interest${date && ' until it is paid off'}</h1>
+        <p class="sheet-amount">${date ? about(sum(steps, step => step.interest)) : html`${about(interestOver(card, card.owed, 30))} a month`}</p>
+        <div class="working">${line('Every day now', rand(interestOver(card, card.owed, 1)))}${line('The least FNB asks a month', about(leastOf(card.owed)))}</div>
+        <p class="muted">Worked out at ${card.rate}% a year. FNB adds it once a month, so your balance goes up a little then. Until the card is paid off, what you buy with it costs interest from the same day.</p>`;
+}
+
 export const importSheet = () => html`<h1 id="sheet-title">Update from FNB</h1>
     <ol class="steps"><li>In FNB online banking, download your transaction history as CSV.</li><li>Choose the file here. The zip is fine as it is.</li></ol>
     <form class="form" data-form="import"><label>Your file (.zip or .csv)<input type="file" name="file" accept=".csv,.zip" required></label>
@@ -522,13 +579,14 @@ function working(c, {pay: start}) {
 
 /** The plan for a payday still to come. Every row opens what it is about. */
 function workedAhead(book, pay) {
-    const {incomes, bills, everyday, saving, left} = planFor(book, pay);
+    const {incomes, bills, everyday, saving, card, left} = planFor(book, pay);
     const row = (type, record, amount, name = nameOf(record)) => html`<button type="button" class="line go" data-open="budget" data-type="${type}" data-id="${record.id}" data-pay="${pay.start}">
         <span class="line-main">${name}</span><span class="line-amount">${rand(amount)}</span></button>`;
     return html`<h1 id="sheet-title">How this is worked out</h1><div class="working">
         ${incomes.map(({record, amount}) => row('income', record, amount))}
         ${bills.filter(bill => !bill.skipped).map(bill => row('budget', bill.budget, -bill.expected, bill.budget.category + (bill.due ? ', ' + shortDay(bill.due) : '')))}
         ${everyday.filter(line => !line.skipped).map(line => row('budget', line.budget, -line.limit))}
+        ${card > 0 && html`<button type="button" class="line go" ${toRepay(book, pay)}><span class="line-main">Credit card, the least FNB asks</span><span class="line-amount">${rand(-card)}</span></button>`}
         ${saving.amount > 0 && row('saving', saving.record, -saving.amount)}
         ${total(left < 0 ? 'Too much' : 'Not planned', Math.abs(left), left < 0)}</div>`;
 }
@@ -557,4 +615,4 @@ function oneDay(c, {date}) {
         ${!due.length && !rows.length && html`<p class="muted">${date > book.today ? 'Nothing planned.' : 'Nothing on this day.'}</p>`}`;
 }
 
-export const DRAWERS = {have, working, day: oneDay, entry, payment: paymentSheet, budget: budgetSheet, 'pick-budget': pickBudget, incomes, paydays, goal: goalSheet, finish: finishSheet, import: importSheet, backup: backupSheet, start: startSheet, erase: eraseSheet};
+export const DRAWERS = {have, working, day: oneDay, entry, payment: paymentSheet, budget: budgetSheet, 'pick-budget': pickBudget, incomes, paydays, goal: goalSheet, finish: finishSheet, card: cardSheet, 'paid-off': paidOffSheet, interest: interestSheet, import: importSheet, backup: backupSheet, start: startSheet, erase: eraseSheet};

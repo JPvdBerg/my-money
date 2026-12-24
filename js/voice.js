@@ -5,7 +5,7 @@
 //   - The rarer the moment, the more it may say. You add a payment every day, so that gets
 //     two words. A new payday or a quarter of your goal gets a sentence.
 
-import {whole, centsPart, shortBy} from './money.js';
+import {about, whole, centsPart, shortBy} from './money.js';
 import {addDays, day, daysBetween} from './dates.js';
 import {forecast, goalProgress, noSpendDays} from './engine.js';
 import {daysIn, isWaitingForPay} from './book.js';
@@ -86,6 +86,9 @@ export function afterEntry(before, after, row, how) {
         const [from, to] = [before, after].map(book => goalProgress(book.goal).percent);
         const reached = target && QUARTERS.find(([percent]) => from < percent && to >= percent);
         return reached ? {text: reached[1](name), big: true} : {text: `${amount} closer to ${name}.`};
+    }
+    if (after.card?.owed < before.card?.owed) {
+        return after.card.owed ? {text: `${amount} off your card. ${about(after.card.owed)} to go.`} : {text: 'Your card is paid off. That is what vasbyt means.', big: true};
     }
     if (row.amount > 0) return {text: `Got it. ${row.text || 'Money in'}, ${amount}.`};
 

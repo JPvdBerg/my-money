@@ -150,6 +150,17 @@ export const FORMS = {
         return {changes: change.saveGoal(book, goal), message: 'Goal saved.'};
     },
 
+    card({book}, form) {
+        const owed = readAmount(form.get('owed').replace('-', '')); // FNB writes what you owe as R-1,234
+        const limit = readAmount(form.get('limit'));
+        if (owed === null || !limit) return mistake('Fill in what you owe and your limit, such as 12000.');
+        const typed = form.get('rate').replace(',', '.').replace('%', '').trim(), rate = typed ? Number(typed) : null;
+        if (typed && !(rate >= 0 && rate <= 100)) return mistake('The interest is a number, such as 21.25.');
+        const category = form.get('category').trim() || 'Credit card';
+        if ([SAVINGS, UNSORTED].some(name => same(name, category))) return mistake('Choose another category for your repayments.');
+        return {changes: change.saveCard(book, {limit, owed, rate, category}), page: 'card', message: 'Your card is saved.'};
+    },
+
     'what-if'({book}, form) {
         return {changes: change.saveSteady(book, Number(form.get('monthly')) * 100), message: 'That is your plan now.'};
     },
@@ -169,7 +180,7 @@ export const FORMS = {
             if (plan.replaced.length) words.push(`${plan.replaced.length} you typed in made way for the bank's.`);
             if (plan.waiting) words.push(`${plan.waiting} you typed in ${plan.waiting === 1 ? 'is' : 'are'} not at the bank yet, so kept.`);
             const changes = change.saveImport(plan);
-            return {changes: [...changes, ...change.earlierPaydays(docs, book, changes)], page: 'home', message: words.join(' ')};
+            return {changes: [...changes, ...change.earlierPaydays(docs, book, changes), ...change.cardAfterImport(docs, book, changes)], page: 'home', message: words.join(' ')};
         } catch (error) {
             if (error instanceof FileProblem) return mistake(error.message + ' Nothing was imported.');
             console.error(error);
@@ -208,6 +219,7 @@ export const BUTTONS = {
     'remove-payday': ({book}, {date}) => ({changes: change.removePayday(book, date), stay: true, message: `${shortDay(date)} is no longer a payday.`}),
     'paid-early': ({book}, {date}) => ({changes: change.wasPaid(book, date), message: 'Everything starts over from ' + shortDay(date) + '.'}),
     'not-pay': ({book}, {id}) => ({changes: change.notPay(book, id), message: 'All right, nothing changes.'}),
+    'remove-card': () => ({changes: change.removeCard(), page: 'home', message: 'Your card is gone from the app. Your payments stay.'}),
     'erase': ({docs}) => ({changes: change.restore(docs, {}), page: 'home', message: 'Everything is deleted.'}),
     'remove-rule': ({docs, book}, {id}) => {
         const changes = change.removeRule(id);
