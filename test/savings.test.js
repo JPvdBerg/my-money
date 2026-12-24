@@ -406,3 +406,8 @@ test('what you typed in for your card or your savings still has to be sorted, if
     app.do(book => saveEntry(book, {date: book.today, text: 'yyy', amount: -R(40), category: ''}));
     assert.deepEqual(unsorted(app.on()).map(group => group.newest.text), ['zzz']); // the other one is soon replaced by the bank's
 });
+
+test('what you call it is what your plan calls it, without saying savings twice', () => {
+    const book = smallApp({pots: {potBank: {name: 'Bank savings', before: 100, from: '2030-06-01', order: 1}, potTrip: {name: 'Trip', before: 100, from: '2030-06-01', order: 2}}}).on();
+    assert.deepEqual(book.pots.slice(1).map(pot => pot.category), ['Bank savings', 'Savings for Trip']);
+});

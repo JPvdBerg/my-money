@@ -124,7 +124,7 @@ export function savingsPots(book, settings = {}) {
  */
 function withBalance(book, {name = 'My goal', target = 0, monthly = 0, before = 0, from = book.today, began = from, keep = false, by = null, closed = null,
     kind = 'normal', notice = null, until = null, rates = {}, spends = [], ...record}) {
-    const pot = {...record, name, target, before, from, began, keep, by, closed, kind, notice, until, rates, amount: monthly, category: same(name, SAVINGS) ? SAVINGS : 'Savings for ' + name};
+    const pot = {...record, name, target, before, from, began, keep, by, closed, kind, notice, until, rates, amount: monthly, category: /savings/i.test(name) ? name : 'Savings for ' + name};
     const rows = book.rows.filter(row => row.date >= from && changeIn(pot, row) !== 0).toReversed(); // the oldest first
     const typedIn = rows.filter(row => row.account === pot.id && isInterest(row));
     pot.told = new Set(typedIn.map(row => monthOf(addDays(row.date, -LATE)))); // the months of which you typed in the interest
