@@ -8,7 +8,7 @@
 import {addDays, daysBetween, monthOf} from './dates.js';
 import {calendarOf, detectPaydays, existingSpelling, GUESS_FROM, isMonth, lastSalary, nextOrder, makeBook} from './book.js';
 import {categorise, normalise, same, SAVINGS, UNSORTED} from './rules.js';
-import {activeIn, covers, isPlannedFor, kindOf, makesWay, membersOf, plannedLater, sameMembers, thisTime, withAmountFrom, withEarlierStart, withPaydayMoved, withThisTime} from './plan.js';
+import {activeIn, covers, isPlannedFor, kindOf, makesWay, membersOf, plannedLater, sameMembers, startsOf, thisTime, usualOn, withAmountFrom, withEarlierStart, withPaydayMoved, withThisTime} from './plan.js';
 import {changeIn, findPot, FIRST, isRateOn, putInSince, savedAs, savingAhead, taxYearOf} from './savings.js';
 import {CARD} from './card.js';
 import {sum} from './money.js';
@@ -193,9 +193,10 @@ const removeRecord = (type, {id}) => [{doc: DOCS[type], id, value: null}];
 
 /**
  * A new budget, bill or income, or another one of the same name.
- * @param filledIn {id, type, category, shared, kind, amount, dueDay, ignoreUnder, only}. due is
- *        for a bill: if that one time had another amount, that is over now. shared are the
- *        categories that use it too. Without that list it stays the way it was
+ * @param filledIn {id, type, category, shared, inside, kind, amount, dueDay, ignoreUnder, only}. due
+ *        is for a bill: if that one time had another amount, that is over now. shared are the
+ *        categories that use it too, and inside says that they are only a part of it. Without
+ *        those two it stays the way it was
  * @param pay from which payday on. Earlier ones stay as they were
  */
 export function saveBudget(book, filledIn, pay = book.pay) {
@@ -207,7 +208,7 @@ export function saveBudget(book, filledIn, pay = book.pay) {
     const old = twin ?? records.find(b => b.id === filledIn.id);
     const shared = filledIn.kind === 'bill' ? [] : (filledIn.shared ?? old?.shared ?? []).map(name => existingSpelling(book, name)).filter(name => !same(name, category));
     const about = {
-        category, shared: shared.length ? shared : undefined, fixed: filledIn.kind === 'bill',
+        category, ...withShared(shared, filledIn.inside ?? old?.inside, old?.limits), fixed: filledIn.kind === 'bill',
         dueDay: filledIn.kind === 'bill' ? filledIn.dueDay : null,
         ignoreUnder: filledIn.kind === 'everyday' ? filledIn.ignoreUnder ?? null : null,
     };
@@ -234,6 +235,36 @@ export function saveBudget(book, filledIn, pay = book.pay) {
     const changes = [...makeWay, ...saveRecord(book, type, {...record, id})];
     if (twin && filledIn.id) changes.push(...removeRecord(type, {id: filledIn.id})); // renamed onto another
     return changes;
+}
+
+/** What a budget remembers of the categories that use it too. A limit goes when its category does. */
+function withShared(shared, inside, limits = []) {
+    const kept = limits.filter(limit => limit.amount && shared.some(name => same(name, limit.category)));
+    return {shared: shared.length ? shared : undefined, inside: (shared.length && inside) || undefined, limits: kept.length ? kept : undefined};
+}
+
+/**
+ * Puts something inside a budget: hair products in your groceries. It uses the same money, so nothing else changes.
+ * @param most how much of it can go to that, or null if that does not matter
+ */
+export function putInside(book, budget, category, most = null) {
+    const name = existingSpelling(book, category), {shared = [], limits = [], inside} = budget, isNew = !covers(budget, name);
+    return shareWith(book, budget, withShared(isNew ? [...shared, name] : shared, shared.length ? inside : true,
+        [...limits.filter(limit => !same(limit.category, name)), {category: name, amount: most}]));
+}
+
+/** Takes it out again. What it cost does not use this budget any more. */
+export const takeOut = (book, budget, category) => shareWith(book, budget, withShared(budget.shared.filter(name => !same(name, category)), budget.inside, budget.limits));
+
+/** The same budget for other categories, from this payday on. Earlier ones stay as they were, and so does all you planned. */
+function shareWith(book, budget, shared) {
+    const {pay} = book, next = {...budget, ...shared};
+    const makeWay = makesWay(book.budgets, next, pay).flatMap(other => endRecord(book, 'budget', other, pay));
+    if (sameMembers(budget, next) || budget.only || startOf(book, budget) >= pay.start) return [...makeWay, ...saveRecord(book, 'budget', next)];
+    const isAhead = key => key.length === 7 ? key >= monthOf(pay.start) : key >= pay.start; // some are a month, see thisTime()
+    const ahead = entries => Object.fromEntries(Object.entries(entries ?? {}).filter(([key]) => isAhead(key))), amount = usualOn(budget, pay.start);
+    return [...makeWay, ...endRecord(book, 'budget', budget, pay), ...saveRecord(book, 'budget', {...next, id: newId('g'), begins: pay.start, amount, perDay: budget.perDay ? amount : null,
+        once: ahead(budget.once), later: ahead(budget.later), startsOn: null, starts: startsOf(budget).filter(isAhead), skipped: (budget.skipped ?? []).filter(isAhead)})];
 }
 
 /**

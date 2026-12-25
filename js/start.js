@@ -22,7 +22,10 @@ takeShape();
 window.takeShape = takeShape;
 
 // Nothing of yours on this device? Then you probably still have to sign in, so begin with the name.
-if (!localStorage.getItem('my-money:copy') && !localStorage.getItem('my-money:docs')) document.body.classList.add('signed-out');
+const copy = localStorage.getItem('my-money:copy') ?? localStorage.getItem('my-money:docs');
+if (!copy) document.body.classList.add('signed-out');
+// Update is for people with a statement. Only what comes from the bank has a balance.
+document.querySelector('.tool[data-open=import]').hidden = !/"balance":-?\d/.test(copy);
 
 // From now on the mark in the menu slides. The first time it is simply there.
 requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector('.shell nav').classList.add('ready')));

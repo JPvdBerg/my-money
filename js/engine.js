@@ -8,7 +8,7 @@ import {daysIn, isIn, isWaitingForPay, salaryIn} from './book.js';
 import {askedIn, CARD, isPaidOff, isRepayment, keptForCard, paidBack} from './card.js';
 import {keptForSavings, openPots, paidFrom} from './savings.js';
 import {endOf, startOf, stretch} from './paydays.js';
-import {activeIn, budgetsFor, covers, incomesFor, isShared, kindOf, membersOf, nameOf, sameMembers, thisTime, usualOn} from './plan.js';
+import {activeIn, budgetsFor, covers, incomesFor, isShared, kindOf, limitOf, membersOf, nameOf, namesIn, sameMembers, thisTime, usualOn} from './plan.js';
 
 export const DAYS_FOR_THE_BANK = 3;  // how long a payment can take to reach the statement
 const DAYS_TO_PASS_ON = 45;          // money for someone else, not sent on by then, is settled
@@ -129,7 +129,8 @@ export function planOf(book, budget, pay) {
 
 /**
  * One everyday budget the way you see it. If categories share it, everything is about all of
- * them together. parts says who used what.
+ * them together. parts says who used what: {category, spent}, and if you said how much of it that one
+ * can use, most is that and over what went past it.
  *
  * What you pay off on your card is a budget too, and repays is true for it. The minimum is in it:
  * asked says which ones (see card.js) and least is what they come to. If that is more than you
@@ -147,7 +148,10 @@ export function everydayLine(book, budget, pay) {
     const gone = Math.max(0, Math.min(days, daysBetween(from, book.today) + 1));
     return {
         ...plan, name: nameOf(budget), budget, skipped, limit, repays, asked, least,
-        parts: isShared(budget) ? membersOf(budget).map(category => ({category, spent: sum(counted.filter(row => same(row.category, category)), cost)})) : [],
+        parts: isShared(budget) ? membersOf(budget).map(category => {
+            const spent = sum(counted.filter(row => same(row.category, category)), cost), most = limitOf(budget, category);
+            return {category, spent, ...(most !== null && {most, over: Math.max(0, spent - most)})};
+        }) : [],
         begun: from <= book.today,
         left: skipped ? 0 : Math.max(0, limit - spent, sum(asked, bill => bill.left)),
         over: skipped || repays ? 0 : Math.max(0, spent - limit),
@@ -376,7 +380,7 @@ export function forecast(book) {
 
     const lines = everydayIn(book, book.pay);
     // Money for a budget already has a job. Calling it free would promise it twice.
-    const kept = lines.filter(line => line.left > 0).map(({budget, name, left}) => ({category: budget.category, name, members: membersOf(budget), left}));
+    const kept = lines.filter(line => line.left > 0).map(({budget, name, left}) => ({category: budget.category, name, members: namesIn(budget), isShared: isShared(budget), left}));
     const setAside = sum(kept, item => item.left);
     // What you bought with your card is gone already, even though it is still on your account. And
     // what you planned to put away has a job too, as far as there is money for it.

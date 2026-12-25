@@ -11,9 +11,11 @@
 //     begins, ends                      it only exists from, or until, this payday
 //     only:    '2030-04-25'             it only exists for this one stretch
 //     shared:  ['Food']                 a budget that these categories use together with its own
+//     inside:  true                     the shared ones are a part of it, so it keeps its own name
+//     limits:  [{category, amount}]     no more than this of it, every payday, should go to that one
 //
-// A shared budget has one amount. What one category uses, the others can't. There is no amount
-// per category, or money that is already gone would still be kept for the other one.
+// A shared budget has one amount. What one category uses, the others can't. A limit is only there to
+// warn you. No money is kept for it, or what is already gone would still be kept for the other one.
 //
 // A bill on a fixed day can fall twice in a long stretch. So for that kind once and skipped go
 // by the month it falls in, '2030-04', and not by the payday.
@@ -33,11 +35,16 @@ export const sameMembers = (a, b) => membersOf(a).length === membersOf(b).length
 
 /** "Fun", "Fun and Food", or "Fun, Food and Clothes". */
 export const listOf = names => names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names.at(-1);
-export const nameOf = record => listOf(membersOf(record));
+/** What you call a budget: by everything it is for, or by its own name if the others are only a part of it. */
+export const namesIn = record => record.inside ? [record.category] : membersOf(record);
+export const nameOf = record => listOf(namesIn(record));
+
+/** The most of a budget that should go to one of its categories, or null if you never said. */
+export const limitOf = (record, category) => (record.limits ?? []).find(one => same(one.category, category))?.amount ?? null;
 
 const byMonth = record => Boolean(record.fixed && record.dueDay);
 const isDay = key => key.length === 10;
-const startsOf = record => record.starts ?? [record.startsOn].filter(Boolean);
+export const startsOf = record => record.starts ?? [record.startsOn].filter(Boolean);
 const without = (entries, unwanted) => Object.fromEntries(Object.entries(entries ?? {}).filter(([key]) => !unwanted(key)));
 
 /** Says of a saved key whether it is about this stretch, or about the bill due on this day. */

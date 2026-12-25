@@ -135,12 +135,15 @@ function budgetLine(c, pay, line) {
         : line.repays && (current || !line.limit) ? withWord(...toPayOff(line))
         : !current ? html`${about(line.spent)} ${small('of ' + whole(line.limit))}`
         : over || html`${line.tooFast && html`<strong class="over">Too fast</strong> `}${withWord(whole(line.left), 'left')}`;
-    const shares = line.parts.filter(part => part.spent).map(part => `${part.category} ${about(part.spent)}`);
+    const shares = line.parts.filter(part => part.spent && !(line.budget.inside && same(part.category, category))).map(part => html`${part.category} ${howMuch(part)}`);
     return html`<a class="line" href="${toBudget(line.budget, pay)}">${face(category)}<span class="line-main">
         <span class="line-top"><span class="line-name">${line.name}${later ? html` <small class="once">from ${shortDay(line.from)}</small>` : line.once !== null && !line.skipped && thisOnce}</span><span class="line-amount">${amount}</span></span>
-        ${line.skipped || later ? gone(0, category) : html`${meter(line, category, current)}${shares.length > 0 && html`<span class="line-note">${shares.join(' \u00b7 ')}</span>`}
+        ${line.skipped || later ? gone(0, category) : html`${meter(line, category, current)}${shares.length > 0 && html`<span class="line-note">${shares.map((share, i) => html`${i > 0 && ' \u00b7 '}${share}`)}</span>`}
             ${line.repays && current && deadline(c.book, line.left)}`}</span></a>`;
 }
+
+/** What one part of a budget used, and how much it can use if you said so. */
+const howMuch = ({spent, most, over}) => over > 0 ? html`<strong class="over">${about(over)} over</strong>` : most ? `${about(spent)} of ${whole(most)}` : about(spent);
 
 // ---------- What you pay off on your card ----------
 //
@@ -544,7 +547,9 @@ export function category(c) {
     if (same(params.name ?? '', SAVINGS)) return putAway(c, pay);
     const name = existingSpelling(book, params.name ?? ''); // the address can still have its old name
     const budget = budgetsFor(book, pay).find(b => covers(b, name));
-    if (budget && isShared(budget)) return params.together ? together(c, pay, budget) : sharing(c, pay, budget, name);
+    // Groceries with hair products in it is still called Groceries, so then you mean the whole budget. Unless you tapped what went to groceries only.
+    const isWhole = params.together || (budget?.inside && same(name, budget.category) && !params.show);
+    if (budget && isShared(budget)) return isWhole ? together(c, pay, budget) : sharing(c, pay, budget, name);
     const rows = book.parts.filter(row => same(row.category, name));
     const here = rows.filter(row => isIn(pay, row.date));
     const onlyIn = !budget && rows.length > 0 && rows.every(row => row.amount > 0);
@@ -555,6 +560,7 @@ export function category(c) {
     return html`${heading(c, name, budget ? editButton(book, budget) : line ? edit(toRepay(book, pay), 'what you pay off') : renameButton(name))}${stepper(book, pay, 'category', address)}
         ${top(html`${line?.repays ? topOfCard(c, pay, line) : line ? topOfBudget(c, pay, line, here) : budget ? topOfBill(c, pay, bills, here) : topOfRest(c, name, here, onlyIn)}
             ${toPay && buttons(html`<button type="button" data-open="entry" data-bill="${budget.id}" data-due="${toPay.due ?? ''}">I paid this</button>`)}
+            ${line && !line.repays && pay === book.pay && buttons(html`<button type="button" class="quiet" ${putInside(budget)}>Add a budget inside it</button>`)}
             ${!budget && !line && !onlyIn && !isOut(book, name) && buttons(html`<button type="button" class="quiet" data-open="budget" data-category="${name}">Set a budget</button>`)}
             <div class="claims">${line?.repays && partsOf(book, pay, line)}${book.card && same(name, book.card.category) && cardRow(book)}</div>`, face(name))}
         ${whatWent(c, pay, {line, here, history: historyOf(book, name, onlyIn, pay), address})}`;
@@ -573,6 +579,17 @@ function putAway(c, pay) {
         ${whatWent(c, pay, {here, history, address: {name: SAVINGS}, first: plans?.length > 0 && block(plans, 'What you plan to put away')})}`;
 }
 
+/** Hair products are a part of your groceries: this is how they get in there. */
+const putInside = (budget, was) => html`data-open="inside" data-id="${budget.id}" ${was && html`data-was="${was}"`}`;
+
+/** What is in a budget. For one with its own name the last row is what is left for that. */
+function whatIsIn(c, pay, budget, line) {
+    const names = membersOf(budget), row = (part, name) => goRow(toCategory(part.category, pay, part.over > 0 ? '' : budget.inside && 'spent'), name, '', howMuch(part), face(part.category));
+    if (budget.inside) return block(html`${line.parts.slice(1).map(part => row(part, part.category))}${row(line.parts[0], 'Everything else')}`, 'What is in it', pay === c.book.pay && add(putInside(budget), 'a budget inside it'));
+    const share = ({2: 'Half', 3: 'A third', 4: 'A quarter'}[names.length] ?? 'An even share') + ' is ' + about(line.limit / names.length);
+    return block(line.parts.map(part => row(part, part.category)), 'Who used what', share);
+}
+
 /** A budget that categories share: how much is left for all of them, and who used what. */
 function together(c, pay, budget) {
     const {book} = c;
@@ -582,23 +599,25 @@ function together(c, pay, budget) {
     const each = names.map(name => historyOf(book, name, false, pay));
     const history = each[0].map(({pay}, i) => ({pay, values: [sum(each, one => one[i].values[0])]}));
     const address = {name: budget.category, together: 'yes'};
-    const share = ({2: 'Half', 3: 'A third', 4: 'A quarter'}[names.length] ?? 'An even share') + ' is ' + about(line.limit / names.length);
     return html`${heading(c, line.name, editButton(book, budget))}${stepper(book, pay, 'category', address)}
         ${top(topOfBudget(c, pay, line, here), face(budget.category))}
-        ${whatWent(c, pay, {line, here, history, address, note: row => ' \u00b7 ' + row.category,
-            first: block(line.parts.map(part => goRow(toCategory(part.category, pay), part.category, '', about(part.spent), face(part.category))), 'Who used what', share)})}`;
+        ${whatWent(c, pay, {line, here, history, address, note: row => ' \u00b7 ' + row.category, first: whatIsIn(c, pay, budget, line)})}`;
 }
 
 /** One of the categories that share a budget: its own payments, and what is left for all of them. */
 function sharing(c, pay, budget, name) {
-    const {book} = c;
+    const {book, params} = c;
     const line = everydayLine(book, budget, pay);
     const here = book.parts.filter(row => same(row.category, name) && isIn(pay, row.date));
-    return html`${heading(c, name, renameButton(name))}${stepper(book, pay, 'category', {name})}
-        ${top(html`${headline(about(inAndOut(here).moneyOut), 'spent')}
-            ${lead(`Shares ${whole(line.limit)} with ${listOf(membersOf(budget).filter(other => !same(other, name)))}`)}
+    const others = membersOf(budget).filter(other => !same(other, name)), {spent, most, over} = line.parts.find(part => same(part.category, name));
+    const isPart = budget.inside && !same(name, budget.category), left = most - spent;
+    const isOver = over > 0 && !params.show; // that is the number you tapped
+    const says = isOver ? `You spent ${about(spent)} of ${whole(most)}.` : most ? html`of ${whole(most)}. ${over > 0 ? html`<strong class="over">${about(over)} over.</strong>` : html`<strong>${whole(left)} left.</strong>`}`
+        : isPart ? `Part of ${line.name}` : budget.inside ? `Without ${listOf(others)}` : `Shares ${whole(line.limit)} with ${listOf(others)}`;
+    return html`${heading(c, name, !budget.inside || pay !== book.pay ? renameButton(name) : isPart ? edit(putInside(budget, name), name) : editButton(book, budget))}${stepper(book, pay, 'category', {name, show: params.show})}
+        ${top(html`${isOver ? headline(about(over), 'over', 'over') : headline(about(inAndOut(here).moneyOut), 'spent')}${lead(says)}${most && gauge(spent * 100 / most, name, [], over > 0)}
             <div class="claims">${budgetLine(c, pay, line)}</div>`, face(name))}
-        ${whatWent(c, pay, {here, history: historyOf(book, name, false, pay), address: {name}})}`;
+        ${whatWent(c, pay, {here, history: historyOf(book, name, false, pay), address: {name, show: params.show}})}`;
 }
 
 /** Without a budget of its own there is nothing else to change about a category. */
@@ -633,7 +652,7 @@ const inOne = ([first, ...more]) => more.length ? html`${first}${more.map(text =
 
 /** A budget by the day is always next to its plan. Any other only says something if it goes too fast. */
 function howItGoes(book, now, line) {
-    if (!line.byDay) return line.tooFast && html`<strong class="over">Going too fast.</strong> ${warnings(book, now).find(w => w.budget === line.budget.id)?.text}`;
+    if (!line.byDay) return line.tooFast && html`<strong class="over">Going too fast.</strong> ${warnings(book, now).find(w => w.budget === line.budget.id && !w.part)?.text}`;
     const plan = dailyPlan(book, line);
     return plan.counted > 0 && html`<strong class="${plan.ahead < 0 ? 'over' : ''}">${plan.ahead === 0 ? 'Exactly on plan' : about(Math.abs(plan.ahead)) + (plan.ahead < 0 ? ' over' : ' under') + ' your plan'}.</strong>${
         plan.daysLeft > 0 && ` From here ${whole(plan.fromHere)} a day.`}`;

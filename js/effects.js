@@ -14,7 +14,7 @@ import {billsIn, budgetsIn, dailyPlan, everydayLine, forecast, planFor, repaymen
 import {inParts, isWaitingForPay, makeBook} from './book.js';
 import {applied} from './changes.js';
 import {endOf, startOf} from './paydays.js';
-import {budgetsFor, covers, nameOf, usualOn} from './plan.js';
+import {budgetsFor, covers, nameOf, thisTime, usualOn} from './plan.js';
 import {keptFor} from './warnings.js';
 import {dayOrMonth, FAR} from './pages.js';
 import {cardAhead, isRepayment, nextMinimum} from './card.js';
@@ -50,6 +50,12 @@ export function effectOfPart(c, {changes, row, rest}) {
     return {rows: [{name: 'The rest, for ' + rest.category, is: rand(rest.amount)}, ...rows], over};
 }
 
+/** The same when you put something inside a budget. That is the same money, so often nothing changes, and then it says so. */
+export function effectOfInside(c, {changes, plan, name, limit}) {
+    const {rows, over} = effectOfPlan(c, changes, plan), budget = c.book.budgets.find(other => other.id === plan.id);
+    return {rows: rows.length ? rows : [{says: `${nameOf(budget)} stays ${whole(budget.perDay ? thisTime(budget, c.book.pay).amount : limit)}${budget.perDay ? ' a day' : ''}, and ${name} comes out of it.`}], over};
+}
+
 /** What becomes of the budget or the bill that this went to. */
 function whatBudget(after, budget, row) {
     const parts = [];
@@ -67,6 +73,9 @@ function whatBudget(after, budget, row) {
             parts.push(over ? {says: `${name}: ${about(line.over)} over the ${whole(line.limit)}.`, name, is: about(line.over) + ' over', over}
                 : {says: `${name}: ${whole(line.left)} of ${whole(line.limit)} left.`, name, is: `${whole(line.left)} of ${whole(line.limit)} left`});
         }
+        const part = !line.skipped && line.parts.find(part => part.most && same(part.category, row.category)); // hair products, inside your groceries
+        if (part) parts.push(part.over ? {says: `${part.category}: ${about(part.over)} over the ${whole(part.most)}.`, name: part.category, is: about(part.over) + ' over', over: true}
+            : {says: `${part.category}: ${whole(part.most - part.spent)} of ${whole(part.most)} left.`, name: part.category, is: `${whole(part.most - part.spent)} of ${whole(part.most)} left`});
     } else {
         const bill = billsIn(after, after.pay).find(b => b.budget.id === budget.id && b.paidOn === row.date), name = budget.category;
         if (bill) parts.push(bill.paid ? {says: `This pays ${name}.`, name, is: 'Paid'} : {says: `${name}: ${about(bill.left)} still to pay.`, name, is: about(bill.left) + ' still to pay'});

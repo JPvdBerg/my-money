@@ -169,7 +169,8 @@ test('amounts the way people type them', () => {
     for (const [text, cents] of [['24.99', 2499], ['24,99', 2499], ['1 200', 120000], ['1,200.50', 120050], ['R50', 5000]]) {
         assert.equal(readAmount(text), cents, text);
     }
-    for (const text of ['', 'abc', '-5', '1.234.5']) assert.ok(!readAmount(text), text);
+    for (const text of ['', 'abc', '-5', '1.234.5', '+', '45++30', '45+abc', '+45']) assert.ok(!readAmount(text), text);
+    for (const [text, cents] of [['45+30', 7500], ['R45 + R30,50', 7550], ['1,250.00+1 250', 250000], ['45+', 4500], ['1+2+3.05', 605]]) assert.equal(readAmount(text), cents, text); // the sum of what is in your bag
 });
 
 test('thousands have a space between them, or a comma if you like that better', () => {

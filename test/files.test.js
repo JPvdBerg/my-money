@@ -70,7 +70,9 @@ test('every page and drawer can be drawn, with and without data', () => {
     const withCard = [{}, {rate: 0}, {before: 1600000}, {before: 0}, {category: 'Fuel'}, {category: 'Rent'}, {...days, last}, {...days, last: null, category: 'Fuel'}, {...days, last: {...last, least: 0}}].map(other => example({card: {...owed, ...other}}));
     const fromFar = ['2030-03-09', '2030-04-08', '2030-05-08'].flatMap(date => [[date, '<img src=x> TUNES', -60], [date, '#INT PYMT FEE-<IMG', -2], [date, 'GYM', -300]]);
     const monthly = [{}, {budgets: [bill('Gym', 300, 9)]}, {budgets: [everyday('Fun', 500)]}].map(more => example({rows: fromBank(5000, ...fromFar, PAID), rules: [['GYM', 'Gym'], ['TUNES', 'Fun']], ...more}));
-    for (const {docs, today} of [full, ...monthly, {docs: {}, today: '2030-06-03'}, {...full, today: '2030-06-25'}, ...withCard, ...['2030-06-08', '2030-06-25', '2031-07-01'].map(day => everything(day))]) {
+    const hair = [{}, {limits: [{category: 'Hair <img>', amount: R(20)}]}, {limits: [{category: 'Hair <img>', amount: R(200)}], inside: undefined}].map(more => example({rows: [...fromBank(1000, PAID), row('2030-06-01', 'Shampoo', -89, {chosen: 'Hair <img>'}), row('2030-06-01', 'Food', -300, {chosen: 'Groceries'})],
+        budgets: [{...daily('Groceries', 100), shared: ['Hair <img>'], inside: true, ...more}, everyday('Fuel', 1500)]}));
+    for (const {docs, today} of [full, ...hair, ...monthly, {docs: {}, today: '2030-06-03'}, {...full, today: '2030-06-25'}, ...withCard, ...['2030-06-08', '2030-06-25', '2031-07-01'].map(day => everything(day))]) {
         const book = makeBook(docs, today);
         const c = {docs, book, now: forecast(book), params: {}, view: 0, search: {text: '', all: false, big: false}, back: {href: '#/home', title: 'Home'}, store: {name: null}, fresh: null};
         const drawn = [home, spending, budget, goal, bills, flow, income, besides, unplanned, payments, ahead, planning, card, sort, settings, rules, totals, regular, compare].map(page => String(page(c)));
@@ -106,6 +108,7 @@ test('every page and drawer can be drawn, with and without data', () => {
         for (const pay of book.pays) drawn.push(String(DRAWERS.working(c, {pay: pay.start})));
         for (const date of [today, '2030-06-01', '2030-06-05', '2030-06-25']) drawn.push(String(DRAWERS.day(c, {date})));
         for (const other of book.rows) drawn.push(String(DRAWERS[other.typed ? 'entry' : 'payment'](c, {id: other.id})));
+        for (const b of book.budgets.filter(b => !b.fixed)) for (const was of [undefined, ...b.shared ?? []]) drawn.push(String(DRAWERS.inside(c, {id: b.id, was})), String(category({...c, params: {name: was ?? b.category, together: was ? '' : 'yes'}})));
         for (const b of book.budgets) drawn.push(String(DRAWERS.budget(c, {id: b.id})), String(DRAWERS.entry(c, {bill: b.id, due: ''})));
         for (const text of drawn) {
             assert.doesNotMatch(text, /undefined|NaN|\[object|<img/);
@@ -188,13 +191,13 @@ const taps = drawn => [...drawn.matchAll(/<a class="line[^"]*" href="#\/([^"]*)"
     return [page, Object.fromEntries(new URLSearchParams(query)), inside.match(/class="line-amount[^>]*>.*?(R[\d,]+)/s)?.[1]];
 }).filter(([, , amount]) => amount);
 
-test('the number you tap is the big number on the page it opens', () => {
+for (const [says, groceries] of [['', {}], [', with something inside a budget', {shared: ['Clothes'], inside: true}], [', and too much of it', {shared: ['Clothes'], inside: true, limits: [{category: 'Clothes', amount: R(60)}]}]]) test('the number you tap is the big number on the page it opens' + says, () => {
     const {docs} = example({
         rows: fromBank(1000, ['2030-04-20', 'KIOSK', -40.4], ['2030-04-25', 'ACME SALARY', 20000], ['2030-04-26', 'FLAT RENT', -8100], ['2030-05-02', 'ENGEN', -1700.6], ['2030-05-04', 'TOY', -80], PAID,
             ['2030-05-25', 'FLAT RENT', -8000.45], ['2030-05-26', 'ENGEN', -1600.55], ['2030-05-27', 'PURCH CORNER SPAR', -250.49], ['2030-05-28', 'TOY', -300.6], ['2030-05-29', 'KIOSK', -120.7],
             ['2030-05-29', 'CARDPAY', -700.4], ['2030-05-30', 'AUNT', 900.4], ['2030-05-31', 'AUNT', -500.6], ['2030-06-01', 'POT', -750.5], ['2030-06-02', 'HAT', -99.99]),
         rules: [['FLAT RENT', 'Rent'], ['ENGEN', 'Fuel'], ['KIOSK', 'Snacks'], ['TOY', 'Games'], ['AUNT', 'Aunt'], ['POT', 'Savings'], ['HAT', 'Clothes'], ['CARDPAY', 'Card']],
-        budgets: [everyday('Card', 3000), bill('Rent', 8000), bill('Wifi', 700.5, 5), everyday('Fuel', 1500), daily('Groceries', 100), {...everyday('Games', 1000), shared: ['Snacks']}],
+        budgets: [everyday('Card', 3000), bill('Rent', 8000), bill('Wifi', 700.5, 5), everyday('Fuel', 1500), {...daily('Groceries', 100), ...groceries}, {...everyday('Games', 1000), shared: ['Snacks']}],
         leftOut: ['Aunt'], paydays: ['2030-04-25', ...PAYDAYS],
         card: {limit: 1500000, before: 1200050, from: '2030-05-20', rate: null, category: 'Card', statementDay: 12, dueDay: 7, last: {made: '2030-05-12', due: '2030-06-07', least: 60000}},
     });
@@ -204,7 +207,7 @@ test('the number you tap is the big number on the page it opens', () => {
         const c = {docs, book, now: forecast(book), view: 0, search: {text: '', all: false, big: false}, store: {name: null}, fresh: null};
         const drawn = [home, goal, card, ahead, planning, settings, totals, regular, compare].map(page => String(page({...c, params: {}})));
         for (const pay of book.pays) for (const page of [spending, budget, bills, flow, income, besides, unplanned]) drawn.push(String(page({...c, params: {pay: pay.start}})));
-        drawn.push(String(category({...c, params: {name: 'Games', together: 'yes'}})));
+        for (const name of ['Games', 'Groceries']) drawn.push(String(category({...c, params: {name, together: 'yes'}})));
         for (const pay of book.pays) drawn.push(String(category({...c, params: {name: 'Card', pay: pay.start}})));
         for (const [page, params, amount] of drawn.flatMap(taps)) {
             if (page === 'flow') continue; // Last time on Home is about what was left of it

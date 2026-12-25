@@ -56,7 +56,8 @@ export function makeBook(docs, today) {
         // What you said you had when you began without a statement: {date, amount, order, since}.
         // As soon as there is a statement, that knows better.
         start: hasStatement ? null : docs.settings?.start ?? null,
-        budgets: inOrder('budgets').map(rename).map(budget => budget.shared ? {...budget, shared: budget.shared.map(called).filter(name => !same(name, budget.category))} : budget),
+        budgets: inOrder('budgets').map(rename).map(budget => budget.shared ? {...budget, shared: budget.shared.map(called).filter(name => !same(name, budget.category)),
+            ...(budget.limits && {limits: budget.limits.map(rename)})} : budget),
         // Whether a payment counts as income or spending. Money that is not yours does not, and
         // neither does moving your own money to savings, or paying off what you bought with your
         // card. They do change your balance. Without a card nothing can be bought with it.

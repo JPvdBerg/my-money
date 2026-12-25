@@ -5,7 +5,8 @@ spend as it happens. You can begin by typing what is on your account. When you i
 from FNB, the bank's version takes over. On Android you can share the file with the app straight away.
 
 One trip to the shop, and more than one kind of thing in the bag? Split the payment, and every category
-gets its part.
+gets its part. Want to know what goes to hair products, without a second budget next to your groceries?
+Put it inside that one, with a limit of its own if you like.
 
 Have a credit card? Say what you owe and what your limit is. Every repayment slices it down, and your
 plan says when it is paid off. What you pay off is one amount with the minimum in it: say

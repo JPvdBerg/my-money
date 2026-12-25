@@ -15,7 +15,7 @@ export function warnings(book, now = forecast(book)) {
     const list = [];
     for (const line of budgetsIn(book, book.pay).everyday) {
         const {category, id} = line.budget;
-        const name = line.name + (line.parts.length ? ' are' : ' is');
+        const name = line.name + (line.parts.length && !line.budget.inside ? ' are' : ' is');
         if (line.over > 0) {
             list.push({category, budget: id, over: true, title: `${name} over by ${about(line.over)}.`,
                 text: `The plan was ${about(line.limit)} until payday.`});
@@ -24,6 +24,10 @@ export function warnings(book, now = forecast(book)) {
             const aDay = plan ? plan.fromHere : perDay(line.left, Math.max(1, daysBetween(book.today, book.pay.end)));
             list.push({category, budget: id, over: false, title: `${name} going too fast.`,
                 text: `${about(aDay)} a day keeps you inside it.`});
+        }
+        for (const part of line.skipped ? [] : line.parts.filter(part => part.over > 0)) {
+            list.push({category: part.category, budget: id, over: true, part: true, title: `${part.category} is over by ${about(part.over)}.`,
+                text: `You wanted to use ${about(part.most)} of ${line.name} for it.`});
         }
     }
     list.sort((a, b) => Number(b.over) - Number(a.over));

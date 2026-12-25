@@ -51,11 +51,16 @@ export const perDay = (cents, days) => floorRand(cents / days);
 export const sum = (list, amount = item => item) => list.reduce((total, item) => total + amount(item), 0);
 
 /**
- * Reads what you typed: 24.99, 24,99, R24.99, 1 250 and 1,250.00 all work. Returns cents, or
- * null for anything else.
+ * Reads what you typed: 24.99, 24,99, R24.99, 1 250 and 1,250.00 all work, and 45 + 30 too. Returns
+ * cents, or null for anything else.
  */
 export function readAmount(text) {
-    let clean = String(text ?? '').replace(/[\sR]/gi, '');
+    const typed = String(text ?? '').replace(/[\sR]/gi, '').replace(/([^+])\+$/, '$1'); // you are still typing the next one
+    const amounts = typed.split('+').map(readOne);
+    return amounts.includes(null) ? null : sum(amounts);
+}
+function readOne(typed) {
+    let clean = typed;
     clean = /^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(clean)
         ? clean.replace(/,/g, '')      // commas between thousands
         : clean.replace(',', '.');     // a comma before the cents

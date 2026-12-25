@@ -6,12 +6,12 @@ import {openFile, planImport, FileProblem, isOtherAccount, readCsv} from './bank
 import {addDays, day, isRealDate, nth, shortDay} from './dates.js';
 import {rand, readAmount, sum, whole} from './money.js';
 import {containsKeyword, normalise, same, SAVINGS, UNSORTED} from './rules.js';
-import {BANK, earliestEntry} from './drawers.js';
+import {BANK, earliestEntry, sharedIn} from './drawers.js';
 import {webPage} from './html.js';
 import {afterEntry} from './voice.js';
 import {categoryNames, existingSpelling, inParts, isIn, makeBook} from './book.js';
 import {startOf} from './paydays.js';
-import {countsOn, forecast, recordsOf, timesOf} from './engine.js';
+import {countsOn, everydayLine, forecast, recordsOf, timesOf} from './engine.js';
 import {budgetsFor, covers, isShared, kindOf, nameOf, plannedLater, sameMembers} from './plan.js';
 import {CARD, hasMinimum} from './card.js';
 import {changeIn, findPot, FIRST, INTEREST, neededFor, savedAs} from './savings.js';
@@ -47,6 +47,23 @@ function readMoved(book, form, amount) {
     return {amount: -amount, account: from, category: SAVINGS, pot: to, text: from === BANK ? 'To savings' : 'Savings moved'};
 }
 
+/** Whether this can come into a budget. If not, it says why. was: the one in there already that gets this name. */
+function mayGoIn(book, budget, name) {
+    if ([UNSORTED, SAVINGS, INTEREST].some(own => same(own, name))) return `${name} means something else in the app. Choose another name.`;
+    if (same(name, book.card?.category)) return `${name} is what you pay off on your card, so it can\u2019t be part of a budget.`;
+    if (book.leftOut.some(one => same(one, name))) return `${name} does not count in your totals, so it can\u2019t be part of a budget.`;
+    const other = budgetsFor(book, book.pay).find(other => other.id !== budget.id && covers(other, name) && (other.fixed || isShared(other)));
+    return other && (other.fixed ? `${name} is a bill, so it can\u2019t be part of a budget.` : `${name} is part of another budget: ${nameOf(other)}.`);
+}
+
+/** A category that you typed just now can go right into one of your budgets: hair products in your groceries. */
+function underBudget(book, form) {
+    const typed = form.get('newCategory')?.trim(), budget = typed && book.budgets.find(other => other.id === form.get('under'));
+    if (!budget) return {changes: []};
+    const name = existingSpelling(book, typed), why = mayGoIn(book, budget, name) || (budgetsFor(book, book.pay).some(other => other.id !== budget.id && covers(other, name)) && `${name} has a budget of its own already.`);
+    return why ? mistake(why) : {changes: covers(budget, name) ? [] : change.putInside(book, budget, name)};
+}
+
 /** Reads the add form. Returns {changes, row, payday}, or a mistake. */
 export function readEntry(book, form) {
     const typed = readAmount(form.get('amount')), {today} = book;
@@ -73,8 +90,11 @@ export function readEntry(book, form) {
     const split = form.get('kind') === 'out' && old?.parts ? old.split : null, taken = sum(split ?? [], part => part.amount);
     if (split && typed <= taken) return mistake(`You split off ${rand(taken)} of it, so it has to be more than that.`);
 
-    const changes = [...change.saveEntry(book, {...entry, id, date, split}), ...(payday && !id ? change.wasPaid(book, date) : [])];
-    const saved = changes.find(c => c.value && 'amount' in c.value);
+    const under = amount < 0 && form.get('kind') === 'out' ? underBudget(book, form) : {changes: []};
+    if (under.mistake) return under;
+
+    const added = change.saveEntry(book, {...entry, id, date, split}), saved = added.find(c => c.value);
+    const changes = [...added, ...under.changes, ...(payday && !id ? change.wasPaid(book, date) : [])];
     return {changes, payday, row: {...saved.value, id: saved.id, category: book.called(saved.value.chosen ?? UNSORTED)}};
 }
 
@@ -119,17 +139,18 @@ export const FORMS = {
         const pot = !typed && place.startsWith('pot:') ? place.slice(4) : null, category = pot ? SAVINGS : place;
         const name = findPot(book, pot)?.name ?? category; // which of your savings, or the category
         const scope = form.get('scope');
-        const margin = Number(form.get('margin'));
+        const margin = Number(form.get('margin')), under = underBudget(book, form);
         if (!category || same(category, UNSORTED)) return mistake('Choose a category, or type a new one.');
         if (row.parts && (pot || same(category, book.card?.category))) return mistake('This payment is split, and money you only move can\u2019t be. Put the parts back first.');
-        if (row.parts) return {changes: change.setCategory(book, row, category), message: `The rest of it is now ${name}.`};
-        if (scope === 'one') return {changes: change.setCategory(book, row, category, pot), message: `This payment is now ${name}.`};
+        if (under.mistake) return under;
+        if (row.parts) return {changes: [...change.setCategory(book, row, category), ...under.changes], message: `The rest of it is now ${name}.`};
+        if (scope === 'one') return {changes: [...change.setCategory(book, row, category, pot), ...under.changes], message: `This payment is now ${name}.`};
         if (!containsKeyword(normalise(row.text), normalise(form.get('keyword')))) {
             return mistake("The words must come from this payment's description, from the start of a word.");
         }
         if (!(margin >= 0 && margin <= 50)) return mistake('The margin must be between 0 and 50 percent.');
         const changes = change.saveRuleFrom(docs, book, row, {keyword: form.get('keyword'), category, margin: scope === 'any' ? null : margin, pot});
-        return {changes, message: `${plural(change.countMoved(docs, book, changes), 'payment')} moved to ${name}. New ones will follow.`};
+        return {changes: [...changes, ...under.changes], message: `${plural(change.countMoved(docs, book, changes), 'payment')} moved to ${name}. New ones will follow.`};
     },
 
     /** A part of a payment was for something else. */
@@ -142,7 +163,9 @@ export const FORMS = {
         if (!category || same(category, UNSORTED)) return mistake('Choose what it was for, or type a new category.');
         if (same(category, SAVINGS) || same(category, book.card?.category)) return mistake('Money you only move, to your savings or your card, is a payment of its own. Add that with Moved.');
         if ([rest, ...others].some(part => same(part.category, category))) return mistake(`A part of it is ${category} already.`);
-        return {changes: change.savePart(book, row, was, {category, amount}), message: `${rand(amount)} of it is ${category} now.`, fresh: row.id, rest: {category: rest.category, amount: most - amount}, row};
+        const under = underBudget(book, form);
+        if (under.mistake) return under;
+        return {changes: [...change.savePart(book, row, was, {category, amount}), ...under.changes], message: `${rand(amount)} of it is ${category} now.`, fresh: row.id, rest: {category: rest.category, amount: most - amount}, row};
     },
 
     /** The first screen, and later only the amount: what is on your account now. */
@@ -190,22 +213,43 @@ export const FORMS = {
         if (type === 'budget' && same(category, SAVINGS)) return mistake('What you save has its own row in the plan.');
         if (form.get('ignoreUnder')?.trim() && ignoreUnder === null) return mistake('"Don\'t count" must be an amount, or empty.');
         if (dueDay !== null && !(Number.isInteger(dueDay) && dueDay >= 1 && dueDay <= 31)) return mistake('The day must be between 1 and 31.');
-        const shared = kind === 'bill' ? [] : form.get('sharing') ? form.getAll('shared').filter(name => !same(name, category)) : undefined;
-        const wanted = {category, shared: shared ?? book.budgets.find(other => other.id === form.get('id'))?.shared};
+        const shared = kind === 'bill' ? [] : form.get('sharing') ? sharedIn(form) : undefined, now = book.budgets.find(other => other.id === form.get('id'));
+        const inside = form.has('called') ? form.get('called') === 'own' : undefined; // what you call a budget that is for more than one thing
+        const wanted = {category, shared: shared ?? now?.shared, inside: inside ?? now?.inside};
         if (type === 'budget') {
             const others = budgetsFor(book, pay).filter(other => other.id !== form.get('id'));
             const pool = others.find(other => isShared(other) && covers(other, category));
             if (pool) return mistake(`${category} already shares a budget: ${nameOf(pool)}. Change that one.`);
             const busy = (wanted.shared ?? []).find(name => others.some(other => covers(other, name) && (other.fixed || isShared(other))));
             if (busy) return mistake(`${busy} is a bill, or shares another budget. It can't share this one.`);
+            const why = sharedIn(form).map(name => mayGoIn(book, {id: form.get('id')}, name)).find(Boolean);
+            if (kind !== 'bill' && why) return mistake(why);
         }
         const name = type === 'budget' ? nameOf(wanted) : category;
-        const filledIn = {type, shared, id: form.get('id'), category, kind, amount, dueDay, ignoreUnder: ignoreUnder || null, only: form.get('only') === 'yes', due: form.get('due') || null};
+        const filledIn = {type, shared, inside, id: form.get('id'), category, kind, amount, dueDay, ignoreUnder: ignoreUnder || null, only: form.get('only') === 'yes', due: form.get('due') || null};
         const ahead = type === 'budget' && !filledIn.id && !filledIn.only && plannedLater(book.budgets, category, pay);
         const goesOn = ahead && kindOf(ahead) === kind && sameMembers(ahead, wanted);
         const plan = {pay, category, id: form.get('id') || (goesOn && ahead.id)};
         if (goesOn) return {plan, changes: change.saveBudget(book, filledIn, pay), message: `${name}: ${whole(amount)}${kind === 'daily' ? ' a day' : ''}. You planned it from ${shortDay(ahead.begins)}, now it starts ${pay === book.pay ? 'right away' : 'on ' + startOf(pay)}.`};
         return {plan, changes: [...renamed, ...change.saveBudget(book, filledIn, pay)], message: `${name}: ${whole(amount)}${kind === 'daily' ? ' a day' : ''}${filledIn.only ? ', just this time' : since}.`};
+    },
+
+    /** Something inside a budget. was is its name until now, or nothing if it is new. Another name takes its payments along. */
+    inside({docs, book: before}, form) {
+        const was = form.get('was'), typed = form.get('newCategory').trim() || form.get('category') || '';
+        if (!typed) return mistake('Say what it is, such as Hair products.');
+        const read = was && was !== typed ? readName(before, was, typed) : {};
+        if (read.mistake) return read;
+        const renamed = read.name ? change.renameCategory(before, was, read.name) : [];
+        const book = read.name ? makeBook(change.applied(docs, renamed), before.today) : before;
+        const budget = book.budgets.find(other => other.id === form.get('id')), name = read.name ?? existingSpelling(book, typed), all = nameOf(budget);
+        const text = form.get('most').trim(), most = text ? readAmount(text) : null, {limit} = everydayLine(book, budget, book.pay);
+        const why = !was && covers(budget, name) ? `${name} is in there already.` : mayGoIn(book, budget, name);
+        if (why) return mistake(why);
+        if (text && !most) return mistake('The most it can be is an amount, such as 150. Or leave it empty.');
+        if (most > limit) return mistake(`All of ${all} is ${whole(limit)}, so it has to be less than that.`);
+        return {plan: {pay: book.pay, category: budget.category, id: budget.id}, changes: [...renamed, ...change.putInside(book, budget, name, most)], name, limit,
+            message: most ? `${name}: at most ${whole(most)} of ${all}.` : `${name} ${was ? 'is saved' : `is part of ${all} now`}.`};
     },
 
     /** Something that goes off every month becomes a bill. */
@@ -343,6 +387,10 @@ export const BUTTONS = {
     'remove-part': ({book}, {id, was}) => {
         const row = book.rows.find(other => other.id === id);
         return {changes: change.savePart(book, row, was, null), message: `Back with ${row.category}.`, fresh: id};
+    },
+    'take-out': ({book}, {id, was}) => {
+        const budget = book.budgets.find(other => other.id === id);
+        return {changes: change.takeOut(book, budget, was), message: `${was} is not part of ${nameOf(budget)} any more.`};
     },
     'let-rules-decide': ({book}, {id}) =>
         ({changes: change.setCategory(book, book.rows.find(row => row.id === id), ''), message: 'Your rules decide again.'}),

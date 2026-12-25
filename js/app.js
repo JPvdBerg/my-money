@@ -15,7 +15,7 @@ import {arrived, forgetCopy, keepCopy, keptCopy, localStore, sharedFile, standIn
 import {connect, isCloudReady} from './cloud.js';
 import {notice} from './blocks.js';
 import {DRAWERS, placeOf, preview, shareNote} from './drawers.js';
-import {effectOf, effectOfCard, effectOfPart, effectOfPlan, effectOfPot, effectOfSpend} from './effects.js';
+import {effectOf, effectOfCard, effectOfInside, effectOfPart, effectOfPlan, effectOfPot, effectOfSpend} from './effects.js';
 import {BUTTONS, FORMS, ratesIn, readEntry} from './forms.js';
 import {answer, buzz, changeInside, changeText, glideHeight, keepPressed, listenToCharts, listenToPresses, nextNumber, pick, shake, turnPage, watchBars, watchSwitches} from './feel.js';
 import * as pages from './pages.js';
@@ -79,6 +79,7 @@ function draw() {
     document.body.dataset.page = page;
     document.title = (context.params.name ? context.book.called(context.params.name) : TITLES[page]) + ' - Vasbyt';
     document.querySelector('.brand .where').textContent = TABS.includes(page) && page !== 'home' ? TITLES[page] : '';
+    document.querySelector('.tool[data-open=import]').hidden = !context.book.hasStatement; // without one there is nothing to update
     markTab(tab);
     countUp();
     if (page === 'bills') arriving = false;
@@ -396,9 +397,13 @@ if (window.visualViewport) {
 function live(form, changed) {
     const boxes = form.elements;
     if (form.dataset.form === 'entry') liveEntry(form, boxes, changed);
-    if (['categorise', 'part'].includes(form.dataset.form)) { // typing a new category un-picks the old one, and the other way around
+    if (['categorise', 'part', 'inside'].includes(form.dataset.form)) { // typing a new category un-picks the old one, and the other way around
         if (changed === 'newCategory' && boxes.newCategory.value) unpick(form);
         if (changed === 'category') boxes.newCategory.value = '';
+    }
+    if (form.dataset.form === 'inside') {
+        const result = FORMS.inside(context, new FormData(form));
+        showEffect(form, result.mistake ? {} : effectOfInside(context, result));
     }
     if (form.dataset.form === 'part') {
         const result = FORMS.part(context, new FormData(form));
@@ -495,6 +500,7 @@ document.addEventListener('contextmenu', event => {
 document.addEventListener('input', event => {
     if (event.target.matches('[type=radio], [type=checkbox], [type=range]')) buzz('tick');
     const form = event.target.closest('form[data-form]');
+    form?.querySelector('.mistake')?.remove(); // you are doing something about it
     if (form) live(form, event.target.name);
     if (drawer.contains(form)) fitDrawer();
     if (event.target.name === 'theme') window.theme.choose(event.target.value);
@@ -522,6 +528,17 @@ document.addEventListener('input', event => {
     }
 });
 
+/** The plus next to an amount: 45 and then 30, and the app adds them up. */
+function addAnother(box) {
+    if (!/[\d]\s*$/.test(box.value)) return box.focus();
+    box.value = box.value.trim() + '+';
+    box.focus();
+    box.setSelectionRange(box.value.length, box.value.length);
+    box.dispatchEvent(new Event('input', {bubbles: true}));
+}
+// Your keyboard stays open while you press it, so you can go on typing.
+document.addEventListener('mousedown', event => event.target.closest('[data-plus]') && event.preventDefault());
+
 document.addEventListener('submit', async event => {
     event.preventDefault(); // never leave the page
     const form = event.target.closest('form[data-form]');
@@ -531,9 +548,10 @@ document.addEventListener('submit', async event => {
     const result = await FORMS[form.dataset.form](context, new FormData(form));
     delete form.dataset.busy;
     form.querySelector('.mistake')?.remove();
-    if (result.mistake) {
-        form.insertAdjacentHTML('afterbegin', html`<p class="mistake" role="alert">${result.mistake}</p>`);
-        form.firstElementChild.scrollIntoView({block: 'nearest'});
+    if (result.mistake) { // next to the button that you pressed, because that is where you are looking
+        (form.querySelector('.actions') ?? form).insertAdjacentHTML('afterbegin', html`<p class="mistake" role="alert">${result.mistake}</p>`);
+        form.querySelector('.mistake').scrollIntoView({block: 'nearest'});
+        if (drawer.contains(form)) fitDrawer();
         shake(form);
     } else {
         commit(result);
@@ -583,6 +601,7 @@ document.addEventListener('click', async event => {
         main.querySelector('[data-view]').focus({preventScroll: true});
         return;
     }
+    if (event.target.closest('[data-plus]')) return addAnother(event.target.closest('.big-amount').querySelector('input'));
     const button = event.target.closest('[data-open], [data-do], [data-go]');
     if (!button) return;
     const {open: name, do: action, go: page, ...data} = button.dataset;

@@ -301,7 +301,7 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 legend { padding: 0; margin-bottom: 0.5rem; }
 .choice { display: flex; gap: 0.75rem; align-items: center; min-height: 2.75rem; }
 .choice + .choice { border-top: 1px solid var(--line); }
-.mistake { margin: 0; background: var(--over-tint); color: var(--over); font-weight: 600; }
+.mistake { flex: 1 0 100%; margin: 0; background: var(--over-tint); color: var(--over); font-weight: 600; }
 
 /* Something to choose from: an outline, and filled when you picked it. The input is still there. */
 .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
@@ -572,7 +572,7 @@ html:has(#drawer[open]) { overflow: hidden; scrollbar-gutter: stable; } /* the p
 #drawer::backdrop { background: rgb(0 0 0 / 0.6); opacity: calc(1 - var(--pulled, 0)); }
 .drawer-top { flex: none; position: relative; z-index: 3; display: flex; justify-content: flex-end; height: 3.75rem; margin-bottom: -3.75rem; padding: 0.85rem var(--gap) 0; touch-action: none; }
 .grip { position: absolute; top: 0.45rem; left: 50%; width: 2.25rem; height: 4px; margin-left: -1.125rem; border-radius: 2px; background: var(--tick); }
-.drawer-body { display: flex; flex-direction: column; gap: var(--gap); overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--gap); }
+.drawer-body { display: flex; flex-direction: column; gap: var(--gap); overflow-y: auto; scroll-padding: 4.75rem 0 8rem; /* the two bars */ overscroll-behavior: contain; padding: 0 var(--gap); }
 .drawer-body > * { flex: none; margin: 0; }
 .drawer-body:not(:has(.actions)) { padding-bottom: calc(var(--gap) + env(safe-area-inset-bottom)); }
 .drawer-body > h1 { position: sticky; top: 0; z-index: 2; min-height: 3.75rem; margin: 0 calc(-1 * var(--gap)); padding: 1.15rem 4rem 0.75rem calc(var(--gap) + 0.25rem); background: var(--card); border-bottom: 1px solid var(--line); }
@@ -602,8 +602,10 @@ html:has(#drawer[open]) { overflow: hidden; scrollbar-gutter: stable; } /* the p
 
 .group { display: grid; gap: 1.1rem; }
 .form > .group { gap: var(--gap); }
-.big-amount { display: flex; align-items: baseline; gap: 0.1rem; }
-.big-amount > [aria-hidden] { font-size: 2.75rem; font-weight: 650; color: var(--muted); line-height: 1.1; }
+.big-amount { display: flex; align-items: center; gap: 0.5rem; }
+.big-amount label { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 0.1rem; }
+.big-amount:has(input:placeholder-shown) .round { visibility: hidden; } /* there is nothing yet to add something to */
+.big-amount label > [aria-hidden] { font-size: 2.75rem; font-weight: 650; color: var(--muted); line-height: 1.1; }
 .big-amount input[type=text] { padding: 0; border: 0; border-radius: 0; background: none; font-size: 2.75rem; font-weight: 650; line-height: 1.1; letter-spacing: -0.025em; caret-color: var(--accent); }
 .big-amount input:focus-visible { outline: none; }
 .scope:has([value=on]:checked) ~ .scope-once, .scope:has([value=once]:checked) ~ .scope-on,
@@ -612,7 +614,7 @@ html:has(#drawer[open]) { overflow: hidden; scrollbar-gutter: stable; } /* the p
 .entry:has([name=source][value=payday]:checked) .not-payday,
 .form:has([name=keep][value=yes]:checked) .only-spend, .form:not(:has([name=kind][value=notice]:checked)) .only-notice,
 .form:not(:has([name=kind][value=fixed]:checked)) .only-fixed, .form:not(:has([name=kind][value=tax-free]:checked)) .only-tax-free,
-.when:not(:has([value=other]:checked)) + .other-day,
+.when:not(:has([value=other]:checked)) + .other-day, .field:has(:placeholder-shown) + .if-new,
 /* Only ask the question that fits the kind of budget. A new bill does not ask for its kind, so there it is hidden. */
 .form:not(:has([value=everyday]:checked)) .only-everyday, .form:not(:has([value=bill]:is(:checked, [type=hidden]))) .only-bill, .form:has([value=bill]:is(:checked, [type=hidden])) .not-bill { display: none; }
 .other-day { display: block; margin-top: 0.6rem; }
