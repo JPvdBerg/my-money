@@ -883,7 +883,7 @@ export function settings(c) {
     const {book, now} = c;
     const next = book.coming[0];
     return html`${heading(c, 'Settings', gear)}
-        ${block(html`${switcher('Light or dark', 'theme', [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Automatic']], c.theme)}
+        ${block(html`${switcher('Light or dark', 'theme', [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Auto']], c.theme)}
             ${switcher('How thousands are written', 'thousands', Object.entries(THOUSANDS).map(([how, between]) => [how, `R1${between}000`]), book.thousands)}`, 'How it looks')}
         ${block(html`${openRow(html`data-open="import"`, 'Update from FNB', '', small(now.statementDate ? 'up to ' + shortDay(now.statementDate) : 'no statement yet'), place('update'))}
             ${openRow(html`data-open="paydays"`, 'Paydays', '', small(next ? 'next ' + (next.guessed ? '' : 'on ') + startOf(next) : 'next one not known'), place('ahead'))}

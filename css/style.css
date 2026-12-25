@@ -199,18 +199,18 @@ button.tool { min-height: 0; border: 0; }
 .tool .wide { display: none; }
 .sync { font-size: 0.875rem; line-height: 1.2; text-align: right; color: var(--muted); }
 .shell nav {
-    position: fixed; inset: auto 0 0 0; z-index: 5; display: grid; grid-template-columns: repeat(5, 1fr);
+    position: fixed; inset: auto 0 0 0; z-index: 5; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
     background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom);
 }
 .shell nav a, .shell nav button {
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.1rem; height: var(--bar); min-height: 0; padding: 0;
-    background: none; border: 0; border-radius: 0; font-size: 0.8125rem; font-weight: 500; color: var(--muted); text-decoration: none;
+    background: none; border: 0; border-radius: 0; font-size: min(0.8125rem, 4vw); font-weight: 500; color: var(--muted); text-decoration: none; /* 4vw: with big letters on your phone the five words still fit */
 }
 .shell nav a[aria-current] { color: var(--text); font-weight: 700; }
 .shell nav a[aria-current] svg { color: var(--accent); }
 /* Behind the tab you are on. feel.js says which one, and it slides there. */
 .marker { position: absolute; z-index: -1; top: 0.3rem; left: 0; width: 20%; height: calc(var(--bar) - 0.6rem); translate: calc(100% * var(--column, 0)) 0; }
-.marker::before { content: ""; display: block; width: 4.2rem; height: 100%; margin: 0 auto; border-radius: var(--round-in); background: var(--tint); }
+.marker::before { content: ""; display: block; width: 4.2rem; max-width: 96%; height: 100%; margin: 0 auto; border-radius: var(--round-in); background: var(--tint); }
 .shell nav .add span { display: grid; place-items: center; width: 2.9rem; height: 2.35rem; border-radius: var(--round-in); background: var(--accent); color: var(--on-accent); }
 .shell nav .add b { display: none; }
 /* On a page further in, its own bar takes the place of this one */
@@ -312,7 +312,7 @@ legend { padding: 0; margin-bottom: 0.5rem; }
 .chip input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Two or three that exclude each other, side by side. A mark slides behind the one you pick, like in the menu. */
-.switcher { --of: 3; position: relative; z-index: 0; display: grid; grid-template-columns: repeat(var(--of), 1fr); padding: 0.25rem; background: var(--card); border-radius: var(--round); }
+.switcher { --of: 3; position: relative; z-index: 0; display: grid; grid-template-columns: repeat(var(--of), minmax(0, 1fr)); padding: 0.25rem; background: var(--card); border-radius: var(--round); }
 .switcher:not(:has(label:nth-of-type(3))) { --of: 2; }
 .block .switcher { margin-bottom: 0.75rem; background: var(--soft); }
 .switcher label { position: relative; }
@@ -649,6 +649,23 @@ html:has(#drawer[open]) { overflow: hidden; scrollbar-gutter: stable; } /* the p
 .old-page.on-top { z-index: 2; }
 .old-page.bare :is(.block, .page > .notice) { background: none; } /* the new blocks are already there, only the words change */
 .old-page.bare :is(.heading, .strip) { visibility: hidden; }
+
+/* An Android phone set to large letters makes the page this narrow, and then these don't fit next to each other. */
+@media (max-width: 19rem) {
+    .ticks b { font-size: 0.6875rem; }
+    .line, button.line { gap: 0.4rem; }
+    .line > .face { width: 1.75rem; height: 1.75rem; border-radius: 0.55rem; }
+    .line > .face svg { width: 1.1rem; height: 1.1rem; }
+    .line-top { flex-wrap: wrap; column-gap: 0.5rem; }
+    .line-top .line-amount { margin-left: auto; }
+}
+@media (max-width: 17rem) {
+    [data-page=home] .sync[hidden] ~ .tool[data-open=import] .wide, .top > .face { display: none; }
+    [data-page=home] .tool[data-open=import] { padding: 0 0.6rem; }
+    .where { font-size: 1.125rem; }
+    .strip > span { text-wrap: balance; }
+    .face + .line-main { min-width: 38%; }
+}
 
 /* ---------- 9. Motion ---------- */
 /*
