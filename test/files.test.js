@@ -149,6 +149,14 @@ test('on payday, before the salary is in, nothing says that you are over', () =>
     assert.doesNotMatch(page('2030-06-03'), /not in yet/);
 });
 
+test('on payday a little money back does not make Spending turn red', () => {
+    const rows = fromBank(1000, PAID, ['2030-05-26', 'ENGEN', -300], ['2030-06-25', 'SHOP REFUND', 50], ['2030-06-25', 'ENGEN', -400]);
+    const page = (today, more) => { const {docs, book} = example({rows, ...more}, today); return String(spending({docs, book, now: forecast(book), params: {}, view: 0, store: {name: null}})); };
+    assert.match(page('2030-06-25'), /R400[^]*not in yet/);
+    assert.doesNotMatch(page('2030-06-25'), /is-over|class="gauge"/);
+    assert.match(page('2030-06-03'), /class="gauge"/);
+});
+
 /** Every row on a page that goes to another page, with the amount in it: [page, params, amount]. */
 const taps = drawn => [...drawn.matchAll(/<a class="line[^"]*" href="#\/([^"]*)">(.*?)<\/a>/gs)].map(([, address, inside]) => {
     const [page, query] = address.replaceAll('&amp;', '&').split('?');

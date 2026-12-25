@@ -386,11 +386,12 @@ export function spending(c) {
     const saved = sum(book.rows.filter(row => isIn(pay, row.date) && book.counts(row) && row.amount < 0 && paidFrom(row)), row => -row.amount); // that came in long before
     const less = moneyIn - moneyOut + saved;
     const calm = pay === book.pay ? 0 : noSpendDays(book, pay).length;
+    const isPart = book.start && pay.cut, isEarly = pay === book.pay && isWaitingForPay(book); // then what came in says nothing yet
     return html`<h1 class="hidden">Spending</h1>${stepper(book, pay, 'spending')}
         ${top(html`${headline(about(moneyOut), 'spent')}
-            ${lead(book.start && pay.cut ? 'since ' + shortDay(pay.start) : pay === book.pay && isWaitingForPay(book) ? stillWaiting
+            ${lead(isPart ? 'since ' + shortDay(pay.start) : isEarly ? stillWaiting
                 : html`${saved > 0 && `${about(saved)} of it from savings. The rest is `}${less < 0 ? html`<strong class="over">${shortBy(less)} more</strong> than came in` : whole(less) + ' less than came in'}`)}
-            ${moneyIn > 0 && gauge((moneyOut - saved) * 100 / moneyIn, 'spent of what came in', [], less < 0)}
+            ${moneyIn > 0 && !isPart && !isEarly && gauge((moneyOut - saved) * 100 / moneyIn, 'spent of what came in', [], less < 0)}
             ${pay === justDone(book) && leftOf(book, pay) >= 10000 && buttons(html`<button type="button" data-open="entry" data-kind="move">Save some of it</button>`)}`)}
         ${block(categoryRows(categories, pay, 4), 'Where it went')}
         ${block(html`${goRow(link('flow', {pay: pay.start}), 'In and out', '', withWord(about(moneyIn), 'in'), place('flow'))}
@@ -461,7 +462,7 @@ export function income(c) {
     const pay = findPay(book, params.pay);
     const rows = incomeIn(book, pay).sort((a, b) => b.amount - a.amount);
     const {history, leftOut} = spendingIn(book, pay);
-    return partOf(c, pay, 'income', {name: 'Came in', word: 'in ' + plural(rows.length, 'payment'), title: 'Payments', total: sum(rows, row => row.amount),
+    return partOf(c, pay, 'income', {name: 'Came in', word: plural(rows.length, 'payment'), title: 'Payments', total: sum(rows, row => row.amount),
         list: rows.length ? fold(rows.map(row => anyPayment(c, row, shortDay(row.date)))) : nothingHere,
         history: history.map(h => ({pay: h.pay, values: [h.moneyIn]})),
         more: leftOut.filter(left => left.moneyIn).map(left => goRow(toCategory(left.name, pay, 'in'), left.name, '', about(left.moneyIn), face(left.name)))});

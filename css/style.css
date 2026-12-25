@@ -147,7 +147,7 @@ svg { width: 1.4rem; height: 1.4rem; flex: none; fill: none; stroke: currentColo
 .figure em::first-letter { text-transform: uppercase; }
 /* How much it changed. Next to the word, so nothing has to move for it. */
 .figure .change { grid-area: 1 / 2; font-size: 1rem; line-height: 1.4; font-weight: 700; letter-spacing: 0; color: var(--text); white-space: nowrap; visibility: hidden; }
-.figure .over { color: var(--over); }
+.figure .over, .figure:has(> .over) > :first-child { color: var(--over); } /* too much, or short: that you see at once */
 /* On Home and for your savings the number and its sentence are one button. The dots say how many numbers there are. */
 button.figure { width: 100%; min-height: 0; padding: 0; background: none; border: 0; color: var(--text); text-align: left; }
 button.figure .says { padding-right: 5rem; } /* the dots are there */
@@ -547,6 +547,7 @@ button.readout { position: absolute; left: 0; top: -0.75rem; min-height: 2.25rem
 .waiting .heading, .further .waiting .strip, .signed-out .waiting, body:not(.signed-out) .hello { display: none; }
 .further .waiting .heading { display: flex; }
 .waiting .strip { margin-top: 0; }
+[data-page=budget] .waiting .picture { margin-bottom: 1.77rem; } /* there is an amount at both ends */
 body:not([data-page=home]) .waiting .line { min-height: 3.7rem; } /* there is a bar in it */
 .further .waiting .top { margin-top: var(--gap); border-radius: var(--round); }
 /* On Home the rows are under the number. Everywhere else they are in a block of their own, with a title. */

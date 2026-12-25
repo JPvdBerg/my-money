@@ -52,6 +52,19 @@ test('"Payday" on the day itself: the list stays, the money is there', () => {
     assert.equal(forecast(after).balance + forecast(after).added, R(32750));
 });
 
+test('a refund on payday is not your salary', () => {
+    const {docs} = example({rows: fromBank(1000, PAID, ['2030-06-25', 'SHOP REFUND', 50])});
+    const book = makeBook(docs, '2030-06-25'), salary = book.incomes.find(income => income.id === 'salary');
+    assert.equal(isWaitingForPay(book), true);
+    assert.equal(salary.amount, R(20000)); // and not R50 in every month to come
+
+    // Much less than usual, but typed in as your salary: then it is.
+    const small = readEntry(book, form({kind: 'in', source: 'payday', amount: '7000'}));
+    const after = makeBook(applied(docs, small.changes), book.today);
+    assert.equal(isWaitingForPay(after), false);
+    assert.equal(after.incomes.find(income => income.id === 'salary').amount, R(7000));
+});
+
 test('paid a few days early: that payday moves, you do not get two', () => {
     const {docs} = example();
     const book = makeBook(docs, '2030-06-21');

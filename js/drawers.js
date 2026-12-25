@@ -437,7 +437,7 @@ function paidOffSheet(c) {
 function interestSheet({book, now}) {
     const {card} = book, {date, interest, bills} = cardAhead(book, null, now.forCard), next = bills.find(bill => bill.made > book.today);
     return html`${title('Interest', date && 'until it is paid off')}
-        ${top(date ? headline(about(interest)) : headline(about(interestOver(card, card.owed, 30)), 'a month'))}
+        ${top(date ? headline(about(interest)) : headline(about(interestOver(card, card.owed, 30)), 'every month'))}
         ${block(html`${plainRow('Every day now', rand(interestOver(card, card.owed, 1)))}${next?.due && plainRow('Added on ' + shortDay(next.made), about(next.interest))}`)}
         ${notice(`Worked out at ${card.rate}% a year. FNB adds it once a month, on your statement, and then the app adds it too. Until the card is paid off, what you buy with it costs interest from the same day.`)}`;
 }

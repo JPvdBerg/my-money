@@ -109,7 +109,7 @@ export function face(name) {
 /** The rows of the app itself. The first ones are also parts of the bar with your money, and there they have the same colour. */
 const PLACES = {
     bills: ['receipt', 'indigo'], budgets: ['lines', 'amber'], card: ['card', 'plum'], savings: ['flag', 'teal'], others: ['swap', 'slate'],
-    have: ['wallet', 'slate'], income: ['briefcase', 'teal'], together: ['layers', 'slate'], ahead: ['calendar', 'slate'], flow: ['swap', 'slate'],
+    have: ['wallet', 'slate'], income: ['briefcase', 'slate'], together: ['layers', 'slate'], ahead: ['calendar', 'slate'], flow: ['swap', 'slate'],
     payments: ['list', 'slate'], unplanned: ['question', 'slate'], update: ['bank', 'slate'], counts: ['tick', 'slate'],
 };
 

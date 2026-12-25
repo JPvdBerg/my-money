@@ -15,7 +15,7 @@ const theme = {
     apply() {
         const dark = theme.choice() === 'dark' || (theme.choice() === 'auto' && theme.device.matches);
         document.documentElement.dataset.theme = dark ? 'dark' : 'light'; // style.css does the rest
-        document.querySelector('meta[name=theme-color]').content = dark ? '#1a1d1f' : '#ffffff'; // the bar around the app, like the bar on top of a page
+        document.querySelector('meta[name=theme-color]').content = dark ? '#1a1c1f' : '#ffffff'; // the bar around the app, like the bar on top of a page
     },
     device: matchMedia('(prefers-color-scheme: dark)'),
 };

@@ -63,6 +63,7 @@ export function makeBook(docs, today) {
     book.pays = payPeriods(book);
     book.pay = book.pays.at(-1);
     book.coming = comingPeriods(book);
+    book.salaries = salaries(book);
     book.incomes = incomes(book, inOrder('income'));
     book.pots = savingsPots(book, docs.settings);
     return book;
@@ -174,10 +175,24 @@ export function lastSalary(book) {
     return book.pays.toReversed().map(pay => salaryIn(book, pay)).find(Boolean) ?? null;
 }
 
-/** Salaries can land a day or two before or after the date you gave. */
-export function salaryIn(book, pay) {
-    const near = book.cash.filter(row => row.amount > 0 && book.counts(row) && Math.abs(daysBetween(pay.start, row.date)) <= 3);
-    return near.length ? near.reduce((a, b) => b.amount > a.amount ? b : a) : null;
+/** The salary that came with this payday, or null. */
+export const salaryIn = (book, pay) => book.salaries[pay.start] ?? null;
+
+/**
+ * The biggest amount in around each payday: a salary can land a day or two before or after the
+ * date you gave. A refund on payday is not your salary. So an amount much smaller than every
+ * salary before it only counts if you put it under the same category.
+ */
+function salaries(book) {
+    const found = {};
+    for (const pay of book.pays) {
+        const [most] = book.cash.filter(row => row.amount > 0 && book.counts(row) && Math.abs(daysBetween(pay.start, row.date)) <= 3)
+            .sort((a, b) => b.amount - a.amount);
+        const before = Object.values(found);
+        const isLike = one => most.amount >= one.amount * GUESS_FROM || (most.category === one.category && most.category !== UNSORTED);
+        if (most && (!before.length || before.some(isLike))) found[pay.start] = most;
+    }
+    return found;
 }
 
 /** True from payday until the salary shows up, from the bank or typed in by you. */
