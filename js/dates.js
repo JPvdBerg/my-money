@@ -7,10 +7,11 @@ const HALF_A_YEAR = 183;
 
 const two = number => String(number).padStart(2, '0');
 
-/** A day as a number of milliseconds, so that we can count with it. */
+/** A day as a number of milliseconds, so that we can count with it. Kept, because the same days are asked for thousands of times. */
+const numbers = new Map();
 function toNumber(date) {
-    const [year, month, day] = date.split('-').map(Number);
-    return Date.UTC(year, month - 1, day);
+    if (!numbers.has(date)) numbers.set(date, Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8))));
+    return numbers.get(date);
 }
 
 function toText(number) {
@@ -31,8 +32,7 @@ export const monthOf = date => date.slice(0, 7);
 export const weekday = date => new Date(toNumber(date)).getUTCDay();
 
 export function addMonths(month, count) {
-    const [year, number] = month.split('-').map(Number);
-    const total = year * 12 + number - 1 + count;
+    const total = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1 + count;
     return Math.floor(total / 12) + '-' + two(total % 12 + 1);
 }
 
@@ -51,35 +51,23 @@ export const isRealDate = date => /^\d{4}-\d\d-\d\d$/.test(date) && toText(toNum
 /** "1st", "20th", "23rd" */
 export const nth = number => number + (number % 100 > 10 && number % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][number % 10] ?? 'th');
 
-// Making a formatter is slow and using it is fast, so every kind is made once and kept.
-const formatters = new Map();
-function formatter(options) {
-    const kind = JSON.stringify(options);
-    if (!formatters.has(kind)) formatters.set(kind, new Intl.DateTimeFormat('en-GB', {...options, timeZone: 'UTC'}));
-    return formatters.get(kind);
-}
+// The browser can write dates too, but it takes its time the first time, just when you open the app.
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const nameOfMonth = date => MONTHS[Number(date.slice(5, 7)) - 1];
 
-function write(date, options) {
-    return formatter(options)
-        .formatToParts(new Date(toNumber(date)))
-        .filter(part => part.type !== 'literal')
-        // Some browsers write "Sept", most write "Sep".
-        .map(part => part.type === 'month' && options.month === 'short' ? part.value.slice(0, 3) : part.value)
-        .join(' ');
-}
+/** Jun */
+export const monthShort = date => nameOfMonth(date).slice(0, 3);
+/** June 2026 */
+export const monthLong = month => nameOfMonth(month) + ' ' + month.slice(0, 4);
+/** 12 Jun */
+export const shortDay = date => Number(date.slice(8)) + ' ' + monthShort(date);
 
 /** Fri 12 Jun, with the year only if it is more than half a year away. */
 export function day(date, from = today()) {
     const far = Math.abs(daysBetween(from, date)) >= HALF_A_YEAR;
-    return write(date, {weekday: 'short', day: 'numeric', month: 'short', ...(far ? {year: 'numeric'} : {})});
+    return DAYS[weekday(date)] + ' ' + shortDay(date) + (far ? ' ' + date.slice(0, 4) : '');
 }
-
-/** 12 Jun */
-export const shortDay = date => write(date, {day: 'numeric', month: 'short'});
-/** Jun */
-export const monthShort = date => write(date, {month: 'short'});
-/** June 2026 */
-export const monthLong = month => write(month + '-01', {month: 'long', year: 'numeric'});
 
 /** today, tomorrow, in 5 days, 3 days ago */
 export function when(date, from = today()) {

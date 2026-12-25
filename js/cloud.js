@@ -6,24 +6,32 @@
 // whoever owns the Firebase project can see everything, in the Firebase console.
 
 import {firebaseConfig} from './firebase-config.js';
+import {arrived, forgetCopy} from './store.js';
 
-const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
+const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/'; // sw.js keeps a copy of this version
 
 /** True once firebase-config.js is filled in. Until then the app uses store.js. */
 export const isCloudReady = Boolean(firebaseConfig.projectId);
 
-export async function connect() {
+/**
+ * @param isKnown you were signed in the last time. On a phone, getAuth() fetches everything for the
+ *     sign-in window before it says who you are. If you don't need that window, this leaves it out.
+ */
+export async function connect(isKnown) {
     const [{initializeApp}, auth, db] = await Promise.all(
         ['firebase-app.js', 'firebase-auth.js', 'firebase-firestore.js'].map(file => import(SDK + file)));
     const app = initializeApp(firebaseConfig);
-    const session = auth.getAuth(app);
+    const session = !isKnown ? auth.getAuth(app)
+        : auth.initializeAuth(app, {persistence: [auth.indexedDBLocalPersistence, auth.browserLocalPersistence, auth.browserSessionPersistence]}); // where getAuth() looks too
     const database = db.initializeFirestore(app, {
         localCache: db.persistentLocalCache({tabManager: db.persistentMultipleTabManager()}),
     });
 
+    let isLeaving = false;
+
     return {
         /** Calls back with the store of whoever is signed in, or with null. */
-        whoIsThere: callback => auth.onAuthStateChanged(session, user => callback(user && storeFor(user))),
+        whoIsThere: callback => auth.onAuthStateChanged(session, user => isLeaving || callback(user && storeFor(user))),
         // A pop-up and not a redirect: phones block redirects to another address on sign-in.
         signIn: () => auth.signInWithPopup(session, new auth.GoogleAuthProvider()),
     };
@@ -33,6 +41,7 @@ export async function connect() {
         let stop = () => {};
         return {
             name: user.displayName ?? 'You',
+            uid: user.uid,
             listen(callback, onError) {
                 stop = db.onSnapshot(documents, {includeMetadataChanges: true}, snapshot => {
                     const docs = Object.fromEntries(snapshot.docs.map(doc => [doc.id, doc.data()]));
@@ -51,7 +60,10 @@ export async function connect() {
                 return batch.commit();
             },
             async leave() {
+                isLeaving = true;
                 stop();
+                forgetCopy();
+                arrived(user.uid, Infinity); // nothing stays in the queue either
                 await auth.signOut(session);
                 await db.terminate(database);
                 await db.clearIndexedDbPersistence(database); // nothing stays behind on this device

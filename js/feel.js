@@ -107,14 +107,10 @@ function grow(page) {
 
 /** The menu: the mark slides to the tab you picked, stretches a little on its way, and the icon answers. */
 export function pick(nav, link, at) {
-    const from = Number(nav.dataset.at ?? -1);
+    const from = Number(nav.dataset.at); // start.js said where it began
     nav.dataset.at = at;
     nav.style.setProperty('--at', at);
     nav.style.setProperty('--column', at + (at > 1)); // the Add button sits in the middle
-    if (from < 0) { // the first time it is simply there
-        requestAnimationFrame(() => requestAnimationFrame(() => nav.classList.add('ready')));
-        return;
-    }
     if (from !== at && !still.matches) {
         const far = Math.abs(at - from);
         nav.querySelector('.marker').animate([{scale: '1 1'}, {scale: `${1 + far * 0.09} 0.92`, offset: 0.3}, {scale: '1 1'}], {duration: 360, easing: 'ease-out'});

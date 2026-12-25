@@ -110,8 +110,9 @@ saved. Everything else is worked out again each time, so it can't disagree with 
 | `js/voice.js` | What the app says, and when it keeps quiet |
 | `js/feel.js` | How it moves and buzzes, and the ruler you can drag along |
 | `js/theme.js` | Light or dark |
+| `js/start.js` | The right empty page before your numbers are there |
 | **Keeping it** | |
-| `js/store.js` | Keeps your data in this browser |
+| `js/store.js` | Keeps your data in this browser, and the copy that the app opens with |
 | `js/cloud.js` | Keeps it in Firestore, the same on every device |
 | `js/firebase-config.js` | Which Firebase project to use. Empty: this browser only |
 | `firestore.rules` | Who may read and write: only you |

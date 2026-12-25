@@ -500,6 +500,25 @@ button.readout { position: absolute; left: 0; top: -0.75rem; min-height: 2.25rem
 .empty { padding: var(--pad); }
 .empty .form { gap: 1.1rem; }
 
+/* Before your numbers are there: the same blocks and rows, with a bar where the words will be. It lies still,
+   and only starts to breathe if it takes long. index.html has it, and start.js picks the right one. */
+.waiting i { display: block; height: 0.7rem; border-radius: 0.35rem; background: var(--line); }
+.waiting .square { width: 2.5rem; height: 2.5rem; border-radius: var(--round-in); }
+.waiting .line { justify-content: space-between; }
+.waiting .number { display: flex; align-items: center; height: calc(1.1 * clamp(2.75rem, 14.5vw, 3.5rem)); margin-bottom: 0.3rem; }
+.waiting .number i { height: 2.1rem; border-radius: 0.5rem; }
+.waiting .sentence { display: flex; align-items: center; height: 1.45rem; }
+.waiting .picture { height: 1.75rem; margin: 1.35rem 0 0.9rem; border-radius: 6px; }
+.waiting .heading, .further .waiting .strip, .signed-out .waiting, body:not(.signed-out) .hello { display: none; }
+.further .waiting .heading { display: flex; }
+.waiting .strip { margin-top: 0; }
+.further .waiting .top { margin-top: var(--gap); border-radius: var(--round); }
+/* On Home the rows are under the number. Everywhere else they are in a block of their own, with a title. */
+.waiting .name { display: flex; align-items: center; height: 3.5rem; }
+.waiting .name i { height: 1rem; }
+[data-page=home] .waiting :is(.name, .name ~ .line:nth-child(n + 4)), body:not([data-page=home]) .waiting .top > :is(.picture, .line) { display: none; }
+[data-page=home] .waiting .name + .line { border-top-color: transparent; }
+
 /* ---------- 8. Drawer and messages ---------- */
 /*
     A drawer is built like a page: a bar with its name, blocks, and a bar at the bottom with what
@@ -668,6 +687,7 @@ a, button, label, summary { -webkit-tap-highlight-color: transparent; touch-acti
     .held i::before { transition: transform 90ms ease-out; }
 
     .change { animation: change 1.9s var(--ease) 160ms; }
+    .waiting { animation: breathe 1.8s ease-in-out 700ms infinite; }
 
     /* A bill you paid: the circle fills, the tick is drawn, and then the row makes room */
     .going { overflow: hidden; animation: make-room 320ms var(--ease) 1.5s forwards; }
@@ -714,3 +734,4 @@ a, button, label, summary { -webkit-tap-highlight-color: transparent; touch-acti
 @keyframes from-below { from { transform: translateY(100%); } }
 @keyframes from-right { from { transform: translateX(100%); } }
 @keyframes fade { from { opacity: 0; } }
+@keyframes breathe { 50% { opacity: 0.55; } }

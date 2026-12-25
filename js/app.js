@@ -11,7 +11,7 @@ import {reversed, saveThousands, suggestCategory} from './changes.js';
 import {today} from './dates.js';
 import {html, icon, ICONS, logo} from './html.js';
 import {centsPart, readAmount, THOUSANDS, whole, writeThousands} from './money.js';
-import {localStore} from './store.js';
+import {arrived, forgetCopy, keepCopy, keptCopy, localStore, standIn, waitingFor} from './store.js';
 import {connect, isCloudReady} from './cloud.js';
 import {notice} from './blocks.js';
 import {DRAWERS, placeOf, preview, shareNote} from './drawers.js';
@@ -101,8 +101,16 @@ function markTab(tab) {
 // far in you are, and an id. With that id we remember how far you had scrolled and what you
 // had folded open, so Back really brings you back to where you were.
 
+//
+// A phone that is short of room throws the app away while you are doing something else. The place
+// where you were survives that, so it opens again right there.
+
 history.scrollRestoration = 'manual';
-const places = new Map(); // id -> {scroll, open}
+const PLACE = 'my-money:place';
+const places = new Map(JSON.parse(sessionStorage.getItem(PLACE) ?? '[]')); // id -> {scroll, open}
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden && docs) sessionStorage.setItem(PLACE, JSON.stringify([[here.id, {scroll: window.scrollY, open: unfolded()}]]));
+});
 
 /** What you had folded open. By its name without numbers, because "2 done" can become "3 done". */
 const nameOf = fold => (fold.querySelector('summary :is(.line-name, .closed)') ?? fold.querySelector('summary')).textContent.replace(/\d+/g, '');
@@ -118,11 +126,18 @@ function bringBack(place) {
 const tabOf = page => page in PARENTS ? tabOf(PARENTS[page]) : page;
 
 /** The place we are at now. history.state already points at the next one when we leave. */
-let here = {page: route(), ...history.state};
-if (!here.id) history.replaceState(here = {id: crypto.randomUUID(), depth: 0, page: here.page, tab: tabOf(here.page)}, '');
+let here;
+function beginHere() {
+    here = {page: route(), ...history.state};
+    if (!here.id) history.replaceState(here = {id: crypto.randomUUID(), depth: 0, page: here.page, tab: tabOf(here.page)}, '');
+}
+beginHere();
 
 function go() {
-    if (!docs) return;
+    if (!docs) { // your numbers are still on their way, but the menu already answers
+        beginHere();
+        return window.takeShape();
+    }
     const was = shownPay();
     places.set(here.id, {scroll: window.scrollY, open: unfolded()});
     const page = route(), from = here;
@@ -259,7 +274,9 @@ function fillDrawer() {
 }
 const fitDrawer = glideHeight(drawer);
 
+let asked = null; // the drawer you asked for before your numbers were there. It opens as soon as they are
 function openDrawer(name, data) {
+    if (!docs) return asked = [name, data];
     open = {name, data};
     fillDrawer();
     drawer.classList.remove('leaving');
@@ -553,6 +570,7 @@ document.addEventListener('click', async event => {
     else if (page) closeDrawer(() => location.hash = '#/' + page);
     else if (action === 'download') download();
     else if (action === 'leave') await store.leave();
+    else if (action === 'again') location.reload();
     else commit(BUTTONS[action](context, data));
 });
 
@@ -568,22 +586,53 @@ function download() {
 }
 
 // ---------- Starting ----------
+//
+// You never look at an empty screen. index.html has the shape of a page in it, and start.js picks the
+// right one. Then the copy on this device fills it with your numbers, and only after that does
+// the app go and ask Google who you are and what is new.
+
+const shape = [...main.children]; // the page without words from index.html
+const SLOW = 10000;               // milliseconds: from here on you want to know why
+let last = '';                    // the data on the screen, as text
+
+/** Shows that shape, and says something if it stays for too long. */
+function showShape() {
+    main.replaceChildren(...shape);
+    setTimeout(() => shape[0].isConnected && show(html`<section class="block empty"><h1>This takes long</h1><p>There is no answer yet. Do you have a signal?</p>
+        <button type="button" data-do="again">Try again</button></section>`), SLOW);
+}
+
+/** The same data is the same text, whatever order it came in. */
+const asText = data => JSON.stringify(data, (_, value) => value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : 1)) : value);
 
 function use(newStore) {
     store = newStore;
     document.body.classList.remove('signed-out');
-    let last = '';
+    if (!docs) showShape();
+    let waiting = store === stand ? [] : waitingFor(store.uid);
+    if (waiting.length) store.save(waiting).catch(console.error); // first this, so the first answer has it in it
     store.listen((newDocs, status) => {
         document.getElementById('sync').hidden = !status?.waiting; // still has to be sent
-        // An empty copy from this device only means that the real answer is still on its way.
-        if (status?.offline && !Object.keys(newDocs).length && navigator.onLine) return;
-        const text = JSON.stringify(newDocs);
+        // Nothing at all from this device only means that the real answer is still on its way.
+        if (status?.offline && !Object.keys(newDocs).length && (docs || navigator.onLine)) return;
+        if (waiting.length) arrived(store.uid, waiting.length);
+        waiting = [];
+        const text = asText(newDocs);
         if (text === last) return;
         last = text;
+        if (store.uid) keepCopy(store, newDocs);
+        const isFirst = !docs;
         docs = newDocs;
-        redraw();
+        if (!isFirst) return redraw();
+        draw();
+        bringBack(places.get(here.id));
+        if (asked) openDrawer(...asked);
+        asked = null;
     }, error => {
         console.error(error);
+        forgetCopy();
+        docs = null;
         show(html`<section class="block empty"><h1>This account can't open it</h1><p>${error.code === 'permission-denied'
             ? 'This account has no access. Ask whoever runs the app, or sign in with another one.' : 'The database did not answer. Try again in a moment.'}</p>
             <button type="button" data-do="leave">Sign out</button></section>`);
@@ -591,6 +640,8 @@ function use(newStore) {
 }
 
 function askToSignIn(cloud) {
+    forgetCopy();
+    docs = null;
     document.body.classList.add('signed-out');
     show(html`<section class="block empty">${logo}<h1 class="hidden">Vasbyt</h1><p>What you have left until payday, the same on every device.</p>
         <button type="button" id="sign-in">Sign in with Google</button><p class="mistake" role="alert" hidden></p>
@@ -604,13 +655,41 @@ function askToSignIn(cloud) {
     });
 }
 
-if (isCloudReady) {
-    connect().then(cloud => cloud.whoIsThere(found => found ? use(found) : askToSignIn(cloud))).catch(error => {
+const copy = isCloudReady ? keptCopy() : null;
+const real = Promise.withResolvers(); // the store of cloud.js
+const stand = copy && standIn(copy, real.promise);
+
+function askGoogle() {
+    connect(Boolean(copy)).then(cloud => cloud.whoIsThere(found => {
+        if (copy && copy.uid !== found?.uid) { // you signed out somewhere else: begin again, without the copy
+            forgetCopy();
+            location.reload();
+        } else if (found) {
+            use(found);
+            real.resolve(found);
+        } else askToSignIn(cloud);
+    })).catch(error => {
         console.error(error);
-        show(html`<section class="block empty"><h1>No connection</h1><p>The first time, the app needs the internet. Try again in a moment.</p></section>`);
+        if (!docs) show(html`<section class="block empty"><h1>No connection</h1><p>The first time, the app needs the internet.</p>
+            <button type="button" data-do="again">Try again</button></section>`);
     });
+}
+
+if (!isCloudReady) use(localStore());
+else if (stand) {
+    try {
+        use(stand);
+    } catch (error) { // whatever is wrong with the copy, it may never stand in the way
+        console.error(error);
+        forgetCopy();
+        location.reload();
+    }
+    // First your numbers on the screen, then the rest: Google's part is ten times as big as the app.
+    if (document.hidden) askGoogle();
+    else requestAnimationFrame(() => setTimeout(askGoogle));
 } else {
-    use(localStore());
+    showShape();
+    askGoogle();
 }
 
 // The day can change while the app is open on your phone, and with it the payday.
@@ -622,13 +701,20 @@ document.addEventListener('visibilitychange', () => {
     }
 });
 
-// sw.js keeps a copy of the app itself, so that it opens at once and without a signal.
+// sw.js keeps a copy of the app itself, so that it opens at once and without a signal. When there is a
+// newer version it is fetched while you go on. The app only changes over when you are not looking.
 if ('serviceWorker' in navigator && location.hostname !== 'localhost') {
-    let hadOne = Boolean(navigator.serviceWorker.controller);
-    navigator.serviceWorker.register('sw.js').catch(console.error);
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (hadOne && !drawer.open) location.reload(); // a newer version is ready
+    const {serviceWorker} = navigator;
+    let hadOne = Boolean(serviceWorker.controller), isNewer = false;
+    const changeOver = () => isNewer && document.hidden && docs && !drawer.open && location.reload();
+    serviceWorker.register('sw.js').then(worker => document.addEventListener('visibilitychange', () => {
+        if (document.hidden) changeOver();
+        else worker.update().catch(() => {}); // no signal: then the next time
+    })).catch(console.error);
+    serviceWorker.addEventListener('controllerchange', () => {
+        isNewer = hadOne;
         hadOne = true;
+        changeOver();
     });
 }
 
