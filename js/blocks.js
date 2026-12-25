@@ -31,8 +31,11 @@ export const strip = (content, button = '') => html`<div class="strip">${content
 
 // ---------- White boxes ----------
 
-/** The answer of the page: a number, its sentence, a picture and the main button. */
-export const top = content => html`<section class="block top">${content}</section>`;
+/**
+ * The answer of the page: a number, its sentence, a picture and the main button.
+ * @param face of what the page is about, the same as on the row that brought you here. See faces.js
+ */
+export const top = (content, face = '') => html`<section class="block top">${face}${content}</section>`;
 
 /**
  * Everything else. An empty one is not shown.
@@ -41,7 +44,7 @@ export const top = content => html`<section class="block top">${content}</sectio
  */
 export const block = (content, title = '', side = '', intro = '') => html`<section class="block">${title && html`<h2>${title}${typeof side === 'string' ? side && html`<span class="side">${side}</span>` : side}</h2>`}${intro && html`<p class="intro">${intro}</p>`}${content}</section>`;
 
-/** The big number, with one word that says what it is. */
+/** The big number, with one word that says what it is. style.css puts that above it. */
 export const headline = (text, word = '', kind = '', extra = '') => html`<p class="figure" ${extra}><span>${text}</span>${word && html` <em class="${kind}">${word}</em>`}</p>`;
 
 /**
@@ -52,13 +55,20 @@ export const headline = (text, word = '', kind = '', extra = '') => html`<p clas
  * @param part what it is about. As long as that is the same, the app says how much the number changed
  */
 export function headlines(all, view, part) {
-    const at = view % all.length, {count, text, word, kind = 'yours', note} = all[at];
+    const at = view % all.length, {count, text, word, kind = '', note} = all[at];
     const counts = html`data-count="${count}" data-part="${part} ${at}"`;
     const inside = html`<span>${text}</span> <em class="${kind}">${word}</em><span class="says">${all.map((one, i) => html`<span ${i !== at && html`aria-hidden="true"`}>${one.note}</span>`)}</span>`;
     return all.length === 1 ? html`<p class="figure" ${counts}>${inside}</p>`
         : html`<button type="button" class="figure" data-view ${counts} aria-label="${text} ${word}, ${note}. Show the next number">${inside}
             <span class="dots" aria-hidden="true">${all.map((_, i) => html`<i class="${i === at ? 'on' : ''}"></i>`)}</span></button>`;
 }
+
+/**
+ * One bar under it: how much is gone, or how far you are.
+ * @param ends what is on the left and on the right of it, each a word and an amount
+ */
+export const gauge = (percent, name, ends = [], over = false) => html`<div class="gauge"><span class="meter ${over ? 'is-over' : ''}"><span data-bar="${name}" style="width:${Math.min(100, Math.max(0, percent)).toFixed(2)}%"></span></span>
+    ${ends.length > 0 && html`<p class="ends">${ends.map(([word, amount]) => html`<span>${word} <strong>${amount}</strong></span>`)}</p>`}</div>`;
 
 /** The one sentence under it. A single one is a caption, so it has no full stop. */
 export const lead = text => text && html`<p class="lead">${typeof text === 'string' ? text.replace(/^([^.]*)\.$/, '$1') : text}</p>`;
@@ -74,7 +84,7 @@ export const nothing = text => html`<p class="nothing">${text}</p>`;
 export const inRow = (name, note, amount) => html`<span class="line-main"><span class="line-name">${name}</span>${note && html`<span class="line-note">${note}</span>`}</span>
     ${amount !== '' && html`<span class="line-amount">${amount}</span>`}`;
 
-/** A row that takes you to another page. The arrow comes from style.css. */
+/** A row that takes you to another page. The arrow comes from style.css. before: the face of what it is about, see faces.js */
 export const goRow = (href, name, note = '', amount = '', before = '') => html`<a class="line" href="${href}">${before}${inRow(name, note, amount)}</a>`;
 
 /** A row that opens a page of somebody else, next to this app. They don't get to know where you came from. */
@@ -102,9 +112,6 @@ export const fold = (items, count = FIRST, more = 'more') => items.length <= cou
 /** An amount with a word that says what it is, or only the word. */
 export const small = text => html`<small>${text}</small>`;
 export const withWord = (amount, word, kind = '') => html`<span class="${kind}">${amount}</span> ${small(word)}`;
-
-/** The colour of a part of the bar above, next to its name. */
-export const patch = kind => html`<i class="patch ${kind}"></i>`;
 
 // ---------- Buttons ----------
 

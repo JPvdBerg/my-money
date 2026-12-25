@@ -5,11 +5,12 @@
 //   One       Will it be there in time?                  ->  what you will buy, its interest, its payments
 
 import {html, icon, ICONS, webPage} from './html.js';
-import {actions, add, amountInput, block, buttons, choose, dateInput, edit, field, fields, fold, foldRow, goRow, heading, headline, headlines, hidden, lead, notice, openRow, outRow, pill, plainRow, press, radio, rest, save, small, strip, sums, switcher, textInput, title, top, withWord} from './blocks.js';
+import {actions, add, amountInput, block, buttons, choose, dateInput, edit, field, fields, fold, foldRow, gauge, goRow, heading, headline, headlines, hidden, lead, notice, openRow, outRow, pill, plainRow, press, radio, rest, save, small, strip, sums, switcher, textInput, title, top, withWord} from './blocks.js';
 import {about, floorRand, forInput, payment, rand, shortBy, sum, whole} from './money.js';
-import {addDays, addMonths, day, dayIn, daysBetween, monthLong, monthOf, nth, shortDay} from './dates.js';
+import {addDays, addMonths, day, dayIn, daysBetween, monthLong, monthOf, monthShort, nth, shortDay} from './dates.js';
 import {savedIn, usualSpending} from './engine.js';
 import {startOf} from './paydays.js';
+import {face} from './faces.js';
 import {SAVINGS} from './rules.js';
 import {growth} from './charts.js';
 import {askBy, changeIn, earns, findPot, firstShort, goalDate, goalProgress, groupsOf, INTEREST, isTooEarly, neededFor, nextInterest, noticesDue, openPots, paymentsOf, rateOn, savedOn, savingAhead, savingsLine, savingsTotal, stepsOn, stillToBuy, takenOut, taxedInterest, taxFreeRoom, taxFreeYears, taxYearOf, UNTAXED, withoutDay} from './savings.js';
@@ -28,8 +29,8 @@ export const monthOfGoal = date => date === null ? 'No plan yet' : date === Infi
 const toPot = pot => link('pot', {id: pot.id});
 const planFor = (book, pot) => html`data-open="budget" data-type="saving" data-id="${pot.id}" data-pay="${(book.coming[0] ?? book.pay).start}"`;
 
-/** How far you are with your goals. name lets feel.js recognise the bar, so it can glide to its new length. */
-const goalBar = (reached, target, name) => html`<div class="money goal" role="img" aria-label="${goalProgress({target, reached}).percent}% of ${whole(target)}"><span class="money-bar"><i class="yours" data-bar="goal ${name}" style="width:${Math.min(100, reached * 100 / target).toFixed(2)}%"></i></span></div>`;
+/** How far you are with your goals. */
+const goalBar = (reached, target, name) => html`<div role="img" aria-label="${goalProgress({target, reached}).percent}% of ${whole(target)}">${gauge(reached * 100 / target, 'goal ' + name)}</div>`;
 
 /**
  * Your savings in different ways, and a tap shows the next one, like on Home: what you have now, what that is in a
@@ -65,14 +66,14 @@ export function goal(c) {
         ${block(pots.map(pot => potLine(c, pot)), 'Your savings', add(html`data-open="pot"`, 'savings'))}
         ${pots.length > 0 && whatYouWillHave(c, pots)}
         ${block(html`${goRow(toCategory(SAVINGS), 'Since payday', '', withWord(about(Math.abs(since)), since < 0 ? 'taken out' : planned > 0 ? 'of ' + whole(planned) : 'saved'))}
-            ${closed.length > 0 && foldRow('Closed', small(closed.length), closed.map(pot => goRow(toPot(pot), pot.name, '', whole(pot.saved))))}`)}`;
+            ${closed.length > 0 && foldRow('Closed', small(closed.length), closed.map(pot => goRow(toPot(pot), pot.name, '', whole(pot.saved), face(pot.name))))}`)}`;
 }
 
 /** One of them, with its bar if there is a goal, and in a few words how it goes. */
 function potLine({book, now}, pot) {
     const {name, saved, target, reached, spent} = pot, {text, over} = howItGoes(book, now, pot), rate = rateOn(pot, book.today, saved);
-    const more = [reached > saved && about(spent) + ' spent', rate > 0 && rate + '% interest'].filter(Boolean).join(' \u00b7 ');
-    return html`<a class="line" href="${toPot(pot)}"><span class="line-main">
+    const more = reached > saved ? about(spent) + ' spent' : rate > 0 && !over ? rate + '% interest' : ''; // one of them, or it does not fit on a line
+    return html`<a class="line" href="${toPot(pot)}">${face(name)}<span class="line-main">
         <span class="line-top"><span class="line-name">${name}</span><span class="line-amount">${target && reached === saved ? withWord(whole(saved), 'of ' + whole(target)) : whole(saved)}</span></span>
         ${target > 0 && html`<span class="meter"><span data-bar="pot ${pot.id}" style="width:${Math.min(100, reached * 100 / target).toFixed(2)}%"></span></span>`}
         <span class="line-note">${text && html`<span class="${over ? 'over' : ''}">${text}</span>`}${text && more && ' \u00b7 '}${more}</span></span></a>`;
@@ -88,7 +89,7 @@ function howItGoes(book, now, pot) {
     if (!target) return {text: keep ? 'To keep' : ''};
     if (reached >= target) return {text: 'You made it'};
     const date = goalDate(book, now, pot);
-    return {text: date === null ? 'No plan yet' : date === Infinity ? 'Not with this plan' : 'There in ' + monthOfGoal(date)};
+    return {text: date === null ? 'No plan yet' : date === Infinity ? 'Not with this plan' : `There in ${monthShort(date)} ${date.slice(0, 4)}`};
 }
 
 /** What your plan makes of it, for all of them or for one. */
@@ -109,10 +110,10 @@ export function pot(c) {
     const says = [reached > saved && `${whole(reached)} ${target ? '' : 'in all'}`, target > 0 && (reached >= target ? 'You made it' : 'of ' + whole(target)), reached > saved && `with the ${about(spent)} you spent`].filter(Boolean).join(' ');
     const all = closed ? [] : standings(c, [pot], says || (keep ? 'to keep' : 'so far'), reached);
     return html`${heading(c, name, edit(html`data-open="pot" data-id="${id}"`, 'these savings'))}
-        ${top(html`${closed ? html`${headline(whole(saved), 'saved', 'yours')}${lead(`Closed since ${day(closed, book.today)}.`)}` : headlines(all, c.view, 'pot ' + id)}
+        ${top(html`${closed ? html`${headline(whole(saved), 'saved')}${lead(`Closed since ${day(closed, book.today)}.`)}` : headlines(all, c.view, 'pot ' + id)}
             ${target > 0 && !closed && goalBar(all[c.view % all.length].reached, target, id)}
             ${buttons(closed ? press('reopen-pot', 'Open it again', html`data-id="${id}"`) : html`<button type="button" data-open="entry" data-kind="move" data-to="${id}">Add money</button>
-                ${saved > 0 && html`<button type="button" class="quiet" data-open="entry" data-kind="out" data-from="${id}">Take money out</button>`}`)}`)}
+                ${saved > 0 && html`<button type="button" class="quiet" data-open="entry" data-kind="out" data-from="${id}">Take money out</button>`}`)}`, face(name))}
         ${!closed && html`${toKnow(book, now, pot)}${keep ? [planOf(book, now, pot), toBuy(book, now, pot)] : [toBuy(book, now, pot), planOf(book, now, pot)]}${whatYouWillHave(c, [pot], id)}`}
         ${paymentsList(c, pot)}`;
 }
@@ -162,7 +163,7 @@ function toBuy(book, now, pot) {
     const groups = groupsOf(pot).map(name => {
         const all = pot.spends.filter(item => item.group === name), left = all.filter(item => !item.bought), done = all.filter(item => item.bought);
         const count = left.length && done.length ? `${done.length} of ${all.length} bought` : plural(all.length, 'thing');
-        return foldRow(name, left.length ? about(sum(left, item => item.amount)) : small('All bought'), [...left, ...done].map(line), '', '',
+        return foldRow(name, left.length ? about(sum(left, item => item.amount)) : small('All bought'), [...left, ...done].map(line), face(name), '',
             short?.item?.group === name ? html`${count} \u00b7 <span class="over">${shortBy(short.short)} short</span>` : count);
     });
     const [loose, done] = [open, pot.spends.filter(item => item.bought)].map(items => items.filter(item => !item.group).map(line));
@@ -265,9 +266,9 @@ export function prospect({book, now}, id, date) {
     if (!(date > today)) return notice('Choose a day that still has to come.');
     const {pots: each, put, interest, spent, short, left} = savedOn(book, now, date, pots), taxed = !id && taxedInterest(book, now, date), undated = withoutDay(pots);
     const row = (name, amount) => amount !== 0 && plainRow(name, rand(amount));
-    return html`${top(html`${headline(whole(left), 'saved', 'yours')}${lead(day(date, today))}${growth(savingsLine(book, now, date, pots), today, date)}`)}
+    return html`${top(html`${headline(whole(left), 'saved')}${lead(day(date, today))}${growth(savingsLine(book, now, date, pots), today, date)}`)}
         ${sums(html`${plainRow('In it now', rand(sum(pots, pot => pot.saved)))}${row('You put away', put)}${row('Interest', interest)}${row('You spend', -spent)}${plainRow('Together', rand(left), 'sum')}`)}
-        ${each.length > 1 && block(each.map(one => openRow(html`data-open="prospect" data-id="${one.pot.id}" data-date="${date}"`, one.pot.name, '', whole(one.left))), 'In each')}
+        ${each.length > 1 && block(each.map(one => openRow(html`data-open="prospect" data-id="${one.pot.id}" data-date="${date}"`, one.pot.name, '', whole(one.left), face(one.pot.name))), 'In each')}
         ${short > 0 && notice(`Before that day you are ${shortBy(short)} short for what you plan to buy.`, true)}
         ${undated.length > 0 && notice(`${plural(undated.length, 'thing')} you will buy did not come off, because there is no day yet: ${about(sum(undated, item => item.amount))}.`)}
         ${taxed && notice(`In the tax year from ${shortDay(taxed.year)} ${taxed.year.slice(0, 4)} you earn more than ${whole(UNTAXED)} interest. Above that you pay tax, and that is not taken off here.`)}
@@ -300,7 +301,7 @@ function interestSheet({book, now}, {id}) {
     const next = pot.told.has(coming) ? nextInterest(pot, coming) : coming; // that one you typed in already
     const soon = savedOn(book, now, next, [pot]).interest, year = pot.kind === 'tax-free' && taxFreeYears(book, now)[0];
     return html`${title('Interest', pot.name)}
-        ${top(headline(about(pot.interest), 'so far', 'yours'))}
+        ${top(headline(about(pot.interest), 'so far'))}
         ${earns(pot, today) && sums(html`${plainRow('Every day now', rand(Math.round(pot.saved * rate / 36500)))}${plainRow('Added on ' + shortDay(next), rand(soon))}
             ${plainRow('In the next year', rand(savedOn(book, now, inMonths(today, 12), [pot]).interest))}`)}
         ${steps.length > 0 && sums(html`<p class="intro">It counts for everything in it, and not only for the part above.</p>${plainRow('Up to ' + whole(steps[0].from), rateOn(pot, today) + '%')}
@@ -317,7 +318,7 @@ function keptForSavings({book, now}) {
     return html`${title('Kept for savings')}
         ${top(html`${headline(whole(now.forSavings), 'kept')}${lead('You still plan to put this away before payday. Not this time? Leave it out below.')}`)}
         ${block(now.savings.map(({pot, left}) => openRow(html`data-open="budget" data-type="saving" data-id="${pot.id}" data-pay="${book.pay.start}" data-scope="once"`,
-            pot.name, left < pot.monthly ? `Of the ${whole(pot.monthly)} you planned` : '', about(left))))}
+            pot.name, left < pot.monthly ? `Of the ${whole(pot.monthly)} you planned` : '', about(left), face(pot.name))))}
         ${first && actions(html`<button type="button" data-open="entry" data-kind="move" data-to="${first.pot.id}" data-amount="${first.left}">${others.length ? 'Move money to ' + first.pot.name : 'Move it now'}</button>`)}`;
 }
 

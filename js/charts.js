@@ -18,15 +18,14 @@ import {daysUntilPay, goingOff, inAndOut} from './engine.js';
  * @param parts a list of {kind, amount, href}. kind is its colour, see style.css
  * @param open  attributes for the drawer that a tap anywhere opens. Without it, every part has
  *        its own address
- * @param yours kinds that get the colour of what is yours, because the number above is about them
  */
-export function moneyBar({total, parts, open = null, yours = []}) {
+export function moneyBar({total, parts, open = null}) {
     const have = Math.max(0, total);
     const shown = parts.filter(part => part.amount > 0);
     const used = sum(shown, part => part.amount);
     const all = Math.max(have, used) || 1;
     const width = amount => (amount * 100 / all).toFixed(2) + '%';
-    const bar = html`<span class="money-bar">${shown.map(({kind, amount, href}) => open ? html`<i class="${yours.includes(kind) ? 'yours' : kind}" data-bar="money ${kind}" style="width:${width(amount)}"></i>`
+    const bar = html`<span class="money-bar">${shown.map(({kind, amount, href}) => open ? html`<i class="${kind}" data-bar="money ${kind}" style="width:${width(amount)}"></i>`
             : html`<a class="${kind}" href="${href}" tabindex="-1" aria-hidden="true" data-bar="money ${kind}" style="width:${width(amount)}"></a>`)}
             ${have > used && html`<i class="yours" data-bar="money yours" style="width:${width(have - used)}"></i>`}
             ${used > have && html`<b style="width:${width(used - have)}"></b>`}</span>`;
@@ -34,7 +33,7 @@ export function moneyBar({total, parts, open = null, yours = []}) {
 }
 
 /** What you have, and everything that already has a claim on it. */
-export const claims = (now, yours) => moneyBar({open: html`data-open="working"`, yours, total: now.balance + now.added, parts: [
+export const claims = now => moneyBar({open: html`data-open="working"`, total: now.balance + now.added, parts: [
     {kind: 'bills', amount: now.billsTotal}, {kind: 'others', amount: now.toPassOn}, {kind: 'budgets', amount: now.setAside},
     {kind: 'card', amount: now.forCard}, {kind: 'savings', amount: now.forSavings}]});
 

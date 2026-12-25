@@ -8,7 +8,11 @@
     - Nothing lies loose. Every word is in a bar, a block or a button.
     - What you can press has a filled shape, or it is a whole row with an arrow at the end. What
       you can choose or fill in has an outline. Words alone are never a button.
-    - One colour, for what is yours and what you can press. Red only means "too much" or "gone".
+    - The ground, the blocks and most buttons are grey, so that colour means something: the main
+      button and what you picked, the bars, and the face of a category (faces.js). Red only means
+      "too much" or "gone".
+    - The same kind of row looks the same everywhere: its face, its name, its amount, and under
+      those a bar if there is one. A face already keeps rows apart, so there is no line.
     - Text has four voices that never look alike: the title of a block is bigger and heavy, an
       amount is heavy, a name is normal, and what explains it is smaller and quiet.
     - Few sizes, and far enough apart to see: 14 for what explains, 16 for rows, 19 for titles of
@@ -26,17 +30,19 @@
 */
 :root {
     color-scheme: light;
-    --page: #e8eeed;          /* the ground behind everything */
+    --page: #eceef0;          /* the ground behind everything */
     --card: #ffffff;          /* the blocks and bars that lie on it */
-    --soft: #eff3f3;          /* in a block: a note, the head of a table, a row under your finger */
-    --tint: #cee5e2;          /* a button, and what you picked */
-    --text: #101414;
-    --muted: #474f51;         /* what explains something: as quiet as it can be and still easy to read */
-    --line: #d9e0e0;          /* only keeps rows apart */
-    --edge: #647072;          /* the outline of what you can choose or fill in */
-    --tick: #7b8688;          /* days still to come, and the bars of other months */
+    --soft: #f2f3f5;          /* in a block: a note, the head of a table, a row under your finger */
+    --press: #e8eaed;         /* a button, unless it is the main one */
+    --tint: #cee5e2;          /* what you picked */
+    --text: #111315;
+    --muted: #4a4f54;         /* what explains something: as quiet as it can be and still easy to read */
+    --line: #e2e4e7;          /* only keeps rows apart, and the empty part of a bar */
+    --edge: #686e74;          /* the outline of what you can choose or fill in */
+    --tick: #7f858b;          /* days still to come, and the bars of other months */
     --accent: #054e4c;
     --on-accent: #ffffff;
+    --fill: #0e8a7d;          /* bars: how much is gone, or how far you are */
     --over: #93150e;
     --over-tint: #fae1de;     /* a warning about too much, and a button that takes something away */
     --here: var(--page);      /* what you are lying on. A block changes it */
@@ -45,20 +51,33 @@
     --pad: 1rem;              /* room inside a block */
     --round: 1rem;            /* the corners of a block. What lies in it is less round */
     --round-in: 0.75rem;
+    /* The faces, and the parts of the bar with your money. White is easy to see on each, and they are the
+       same in the dark. Bills, budgets, card and savings lie next to each other, so they also differ enough
+       for who does not see all colours. */
+    --indigo: #575cd0;
+    --amber: #c97a00;
+    --plum: #a3479d;
+    --teal: #009282;
+    --leaf: #4a9130;
+    --sky: #1f7fc4;
+    --brown: #8d6842;
+    --slate: #66717d;
 }
 :root[data-theme=dark] {
     color-scheme: dark;
-    --page: #0d0f10;
-    --card: #1a1d1f;
-    --soft: #262a2c;
+    --page: #0c0d0f;
+    --card: #1a1c1f;
+    --soft: #25282c;
+    --press: #2c3035;
     --tint: #1c3a37;
-    --text: #f4f6f6;
-    --muted: #afb7b9;
-    --line: #33393b;
-    --edge: #939d9f;
-    --tick: #7f898b;
+    --text: #f5f6f7;
+    --muted: #b4b9be;
+    --line: #34383d;
+    --edge: #969ca2;
+    --tick: #81878d;
     --accent: #7dd6cf;
     --on-accent: #0a1413;
+    --fill: #35b8a8;
     --over: #ffa69d;
     --over-tint: #42211e;
 }
@@ -89,7 +108,7 @@ main { max-width: 34rem; margin: 0 auto; overflow-x: clip; }
 .block { --here: var(--card); padding: 0.25rem var(--pad); background: var(--card); border-radius: var(--round); overflow: clip; }
 .block:not(:has(> *)), .split:not(:has(.block)) { display: none; }
 /* The answer: the number, its sentence, its picture and the main button */
-.top { padding: 1rem var(--pad) var(--pad); }
+.top { position: relative; padding: 0.9rem var(--pad) var(--pad); }
 
 h1 { font-size: 1.375rem; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 0.5rem; text-wrap: balance; }
 /* What a block is about, and on the right the button that belongs to it */
@@ -119,23 +138,25 @@ svg { width: 1.4rem; height: 1.4rem; flex: none; fill: none; stroke: currentColo
 .page > .strip + .top { margin-top: 0; border-radius: 0 0 var(--round) var(--round); }
 .stepper { padding: 0 0.4rem; }
 
-/* The one big number, and the sentence that belongs to it. Biggest on a tab: the further in, the smaller. */
-.figure { position: relative; font-size: clamp(2.75rem, 14.5vw, 3.5rem); line-height: 1.1; font-weight: 650; letter-spacing: -0.03em; margin: 0 0 0.25rem; }
+/* The one big number, with above it in small what it is, and under it the sentence that belongs to it.
+   Biggest on a tab: the further in, the smaller. */
+.figure { position: relative; display: grid; grid-template-columns: auto 1fr; justify-items: start; align-items: baseline; gap: 0 0.6rem; font-size: clamp(2.75rem, 14.5vw, 3.5rem); line-height: 1.1; font-weight: 700; letter-spacing: -0.035em; margin: 0 0 0.25rem; }
+.figure > * { grid-column: 1 / -1; }
 .further .figure { font-size: 2.5rem; }
-/* How much it changed. In the free space above it, so nothing has to move for it. */
-.figure .change { position: absolute; left: 0; bottom: calc(100% - 0.55rem); font-size: 1rem; font-weight: 600; letter-spacing: 0; color: var(--muted); visibility: hidden; }
-.figure em { font-size: 1.1875rem; font-weight: 600; font-style: normal; letter-spacing: 0; color: var(--muted); }
-.figure .yours { color: var(--accent); }
+.figure em { grid-area: 1 / 1; font-size: 1rem; line-height: 1.4; font-weight: 500; font-style: normal; letter-spacing: 0; color: var(--muted); white-space: nowrap; }
+.figure em::first-letter { text-transform: uppercase; }
+/* How much it changed. Next to the word, so nothing has to move for it. */
+.figure .change { grid-area: 1 / 2; font-size: 1rem; line-height: 1.4; font-weight: 700; letter-spacing: 0; color: var(--text); white-space: nowrap; visibility: hidden; }
 .figure .over { color: var(--over); }
 /* On Home and for your savings the number and its sentence are one button. The dots say how many numbers there are. */
-button.figure { display: block; width: 100%; min-height: 0; padding: 0; background: none; border: 0; color: var(--text); text-align: left; }
+button.figure { width: 100%; min-height: 0; padding: 0; background: none; border: 0; color: var(--text); text-align: left; }
 button.figure .says { padding-right: 5rem; } /* the dots are there */
 .says > span { grid-area: 1 / 1; }
 .says > [aria-hidden] { visibility: hidden; }
 .figure .says { display: grid; margin-top: 0.3rem; font-size: 1rem; line-height: 1.45; font-weight: 400; letter-spacing: 0; color: var(--muted); }
-.dots { position: absolute; right: 0; bottom: -0.15rem; display: flex; align-items: center; gap: 0.35rem; height: 2.25rem; padding: 0 0.8rem; border-radius: var(--round-in); background: var(--tint); }
-.dots i { width: 0.45rem; height: 0.45rem; border: 1.5px solid var(--accent); border-radius: 50%; }
-.dots .on { background: var(--accent); }
+.figure .dots { position: absolute; right: 0; bottom: -0.15rem; display: flex; align-items: center; gap: 0.35rem; height: 2.25rem; padding: 0 0.8rem; border-radius: var(--round-in); background: var(--press); }
+.dots i { width: 0.45rem; height: 0.45rem; border-radius: 50%; background: var(--tick); }
+.dots .on { background: var(--text); }
 .lead { max-width: 32rem; margin: 0; font-size: 1rem; color: var(--muted); text-wrap: pretty; }
 .lead strong:not(.over, .yours) { color: var(--text); }
 .lead .yours { color: var(--accent); }
@@ -146,14 +167,14 @@ button.figure .says { padding-right: 5rem; } /* the dots are there */
 
 /* One sentence on its own always gets a box and an icon: something to know, or something wrong */
 .notice, .mistake { display: flex; align-items: center; gap: 0.65rem; margin: 0.9rem 0; padding: 0.7rem 0.85rem; background: var(--soft); border-radius: var(--round-in); text-wrap: pretty; }
+.notice .small { background: var(--card); }
 .notice > svg { align-self: flex-start; width: 1.25rem; height: 1.45rem; color: var(--accent); }
 .notice > span { flex: 1; min-width: 0; }
 .notice.over { background: var(--over-tint); color: var(--text); }
 .notice.over > svg { color: var(--over); }
-.notice .small { background: var(--card); }
 .notice + .notice { margin-top: -0.3rem; }
 .page > .notice { margin: var(--gap) 0 0; padding: 0.85rem var(--pad); background: var(--card); border-radius: var(--round); }
-:is(.page, .form, .drawer-body) > .notice .small { background: var(--tint); }
+:is(.page, .form, .drawer-body) > .notice .small { background: var(--press); }
 .top > .notice:last-child { margin-bottom: 0; }
 
 /* ---------- 3. Menu ---------- */
@@ -169,7 +190,7 @@ button.figure .says { padding-right: 5rem; } /* the dots are there */
 .where { margin-left: 0.35rem; font-size: 1.375rem; font-weight: 700; letter-spacing: -0.01em; }
 .where:empty, .letters:has(+ .where:not(:empty)) { display: none; }
 .empty .brand { --h: 4rem; height: auto; margin: 0.5rem 0 1rem; }
-.tool { display: flex; align-items: center; justify-content: center; gap: 0.5rem; min-width: 2.75rem; height: 2.75rem; padding: 0 0.6rem; background: var(--soft); border-radius: var(--round-in); color: var(--text); text-decoration: none; }
+.tool { display: flex; align-items: center; justify-content: center; gap: 0.5rem; min-width: 2.75rem; height: 2.75rem; padding: 0 0.6rem; background: var(--press); border-radius: var(--round-in); color: var(--text); text-decoration: none; }
 .tool svg { width: 1.3rem; }
 .tool .gear, .heading .gear { width: 1.6rem; height: 1.6rem; stroke-width: 1.7; }
 .heading .gear { margin-right: 0.5rem; color: var(--accent); }
@@ -233,12 +254,12 @@ button.tool { min-height: 0; border: 0; }
 }
 
 /* ---------- 4. Buttons and forms ---------- */
-/* Filled: the main thing to do here, once per block. Tinted: everything else. Red: takes something away. */
+/* In colour: the main thing to do here, once per block. Grey: everything else. Red: takes something away. */
 button {
     display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; min-height: 2.75rem; padding: 0 1.1rem; /* 44px: easy to hit */
     font: inherit; font-weight: 600; line-height: 1.2; color: var(--on-accent); background: var(--accent); border: 0; border-radius: var(--round-in); cursor: pointer;
 }
-button.quiet { background: var(--tint); color: var(--accent); }
+button.quiet { background: var(--press); color: var(--text); }
 button.danger { background: var(--over-tint); color: var(--over); }
 /* Next to a title or a sentence. Always on the right. */
 button.small { flex: none; position: relative; min-height: 2.5rem; padding: 0 0.85rem; font-size: 0.875rem; white-space: nowrap; }
@@ -248,7 +269,7 @@ button svg { width: 1.15rem; height: 1.15rem; stroke-width: 2.2; }
 /* Under a list, as wide as the list */
 button.under { width: 100%; margin: 0.6rem 0 0.75rem; }
 /* Only an icon: back, close, the payday before and after */
-.round, button.round { flex: none; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; min-height: 0; padding: 0; background: var(--soft); border-radius: var(--round-in); color: var(--text); }
+.round, button.round { flex: none; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; min-height: 0; padding: 0; background: var(--press); border-radius: var(--round-in); color: var(--text); }
 .round svg { width: 1.3rem; height: 1.3rem; stroke-width: 1.8; }
 span.round { background: none; }
 .buttons { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 0.25rem 0 0.75rem; }
@@ -263,7 +284,7 @@ input[type=radio], input[type=checkbox], input[type=range] { accent-color: var(-
 input[type=radio] { width: 1.2rem; height: 1.2rem; margin: 0; flex: none; }
 input[type=file] { padding: 0.35rem; }
 input::placeholder { color: var(--muted); opacity: 1; }
-::file-selector-button { font: inherit; font-weight: 600; min-height: 2.25rem; margin-right: 0.75rem; padding: 0 0.85rem; color: var(--accent); background: var(--tint); border: 0; border-radius: 0.5rem; }
+::file-selector-button { font: inherit; font-weight: 600; min-height: 2.25rem; margin-right: 0.75rem; padding: 0 0.85rem; color: var(--text); background: var(--press); border: 0; border-radius: 0.5rem; }
 .form { display: flex; flex-direction: column; gap: var(--gap); }
 /* Boxes to fill in. What you have to know about one is right under its name, so it is never loose. */
 .fields { display: grid; gap: 1.1rem; padding: var(--pad); }
@@ -308,7 +329,7 @@ summary::-webkit-details-marker { display: none; }
 summary::after { content: ""; flex: none; width: 0.45rem; height: 0.45rem; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
 details[open] > summary::after { transform: translateY(1px) rotate(-135deg); }
 /* The rest of a long list, or of your categories: a button that opens it */
-.rest > summary, .more-choices > summary { justify-content: center; min-height: 2.75rem; background: var(--soft); border-radius: var(--round-in); font-weight: 600; }
+.rest > summary, .more-choices > summary { justify-content: center; min-height: 2.75rem; background: var(--press); border-radius: var(--round-in); font-weight: 600; }
 .rest > summary { margin: 0.6rem 0 0.75rem; }
 .rest[open] { display: flex; flex-direction: column; }
 .rest[open] > summary { order: 1; } /* it stays the last thing in the list */
@@ -331,12 +352,27 @@ details[open] > summary::after { transform: translateY(1px) rotate(-135deg); }
 .line-name { overflow-wrap: break-word; }
 .line-note:empty { display: none; }
 .line-note.over { color: var(--over); }
-.line-amount { text-align: right; font-weight: 700; } /* not in between: some phones hardly show that */
+.line-amount { text-align: right; text-wrap: balance; font-weight: 700; } /* not in between: some phones hardly show that */
 .line-amount small { color: var(--muted); font-weight: 400; }
 .money-in { color: var(--accent); }
-small.once { color: var(--muted); font-weight: 400; }
-/* The colour of a part of the bar, next to its name */
-.patch { flex: none; width: 0.65rem; height: 0.65rem; margin-right: -0.1rem; border-radius: 2px; }
+small.once { color: var(--muted); font-weight: 400; white-space: nowrap; }
+/* What a row is about, before you read it. In the block on top it is the same, only bigger. See faces.js. */
+.face { flex: none; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 0.7rem; background: var(--slate); color: #fff; font-size: 1.0625rem; line-height: 1; font-weight: 700; }
+.face svg { width: 1.35rem; height: 1.35rem; stroke-width: 1.8; }
+.line:has(> .face) { min-height: 3.5rem; border-top-color: transparent; }
+.face + .line-main { min-width: 28%; }
+.top > .face { position: absolute; top: 1rem; right: var(--pad); width: 3rem; height: 3rem; border-radius: 0.95rem; font-size: 1.5rem; }
+.top:has(.dots) > .face { top: 0.75rem; width: 2.5rem; height: 2.5rem; border-radius: 0.8rem; }
+.top > .face svg { width: 1.8rem; height: 1.8rem; stroke-width: 1.6; }
+.indigo, .money .bills { background: var(--indigo); }
+.amber, .money .budgets { background: var(--amber); }
+.plum, .money .card { background: var(--plum); }
+.teal, .money .savings { background: var(--teal); }
+.leaf { background: var(--leaf); }
+.sky { background: var(--sky); }
+.brown { background: var(--brown); }
+.slate, .money .others { background: var(--slate); }
+.money .yours { background: var(--accent); } /* what is over */
 /* An arrow means: there is more behind this. An icon says what happens right away. */
 a.line::after, .go::after { content: ""; flex: none; width: 0.45rem; height: 0.45rem; margin-right: 0.15rem; border: solid var(--edge); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
 button.line > svg { width: 1.1rem; height: 1.1rem; color: var(--edge); stroke-width: 1.8; }
@@ -344,25 +380,29 @@ button.line > svg { width: 1.1rem; height: 1.1rem; color: var(--edge); stroke-wi
 /* A row that opens right where it is. What is in it lines up with its name. */
 .part > summary::after { margin-right: 0.15rem; border-color: var(--edge); }
 .part[open] > summary .line-name { font-weight: 600; }
-.part:has(.patch) > :not(summary) { width: calc(100% - 1.3rem); margin-left: 1.3rem; }
+.part:has(> summary > .face) > :not(summary, .bill) { width: calc(100% - 3rem); margin-left: 3rem; }
 .part > .fields { padding: 0 0 var(--pad); }
 .part > .under { margin: 0.25rem 0 0.9rem; }
 
-.meter { position: relative; display: block; height: 6px; margin: 0.5rem 0 0.35rem; border-radius: 3px; background: var(--line); }
+.meter { position: relative; display: block; height: 6px; margin: 0.4rem 0 0.25rem; border-radius: 3px; background: var(--line); }
 .meter i { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--text); box-shadow: 0 0 0 1.5px var(--here); }
-.meter span { display: block; height: 100%; border-radius: 3px; background: var(--accent); transform-origin: left; }
+.meter span { display: block; height: 100%; border-radius: 3px; background: var(--fill); transform-origin: left; }
 .meter:has(span + span) { display: flex; gap: 2px; }  /* shared: a piece for every category */
 .meter.is-over span { background: var(--over); }
-.meter.plain { background: none; margin-bottom: 0.1rem; }
-.meter.plain span { background: var(--tick); }
-.big-meter { position: relative; margin-top: 1rem; }
-.big-meter .meter { height: 8px; border-radius: 4px; }
-.big-meter:has(.today) { padding-bottom: 1.4rem; }
+.meter.plain { background: none; }
+/* The bar under the big number, with an amount at each end */
+.gauge { position: relative; margin-top: 1rem; }
+.gauge .meter { height: 12px; margin: 0; border-radius: 6px; overflow: hidden; }
+.gauge .meter:has(i) { overflow: visible; } /* the mark for today sticks out */
+.gauge .meter span { border-radius: 6px; }
+.gauge:has(.today) { padding-bottom: 1.6rem; }
+.ends { display: flex; justify-content: space-between; gap: 1rem; margin: 0.5rem 0 0; font-size: 0.875rem; color: var(--muted); }
+.ends strong { color: var(--text); }
 .today { position: absolute; bottom: 0; translate: -50% 0; font-size: 0.875rem; color: var(--muted); }
 
 /* Rows under the answer belong to it, so they are in the same block */
-.claims { margin: 0.9rem 0 -0.75rem; }
-.claims > .line:first-child { border-top-color: var(--line); }
+.claims { margin: 0.75rem 0 -0.6rem; }
+.claims > .line:first-child:not(:has(> .face)) { border-top-color: var(--line); }
 .claims:not(:has(> *)) { display: none; }
 
 .line.bill { padding: 0; }
@@ -391,27 +431,19 @@ tbody tr + tr td { border-top: 1px solid var(--line); }
 /* ---------- 6. Charts ---------- */
 /* Your money, cut into what it is for */
 button.money, .money { display: block; width: 100%; min-height: 0; margin: 1.1rem 0 0; padding: 0; background: none; border-radius: 6px; color: inherit; font-weight: 400; text-align: left; }
-.money-bar { position: relative; display: flex; gap: 2px; height: 1.75rem; border-radius: 6px; overflow: hidden; }
+.money-bar { position: relative; display: flex; gap: 2px; height: 1.25rem; border-radius: 0.5rem; overflow: hidden; }
 .money-bar > :not(b) { flex: 0 1 auto; min-width: 3px; }
 .money-bar b { position: absolute; inset: 0 0 0 auto; min-width: 9px; border-left: 2px solid var(--here); background: repeating-linear-gradient(135deg, var(--over) 0 4px, var(--here) 4px 7px); }
 button.money.go { position: relative; display: flex; align-items: center; gap: 0.75rem; }
-button.money.go::before { content: ""; position: absolute; inset: -0.5rem 0; } /* easier to hit */
+button.money.go::before { content: ""; position: absolute; inset: -0.75rem 0; } /* easier to hit */
 .go > .money-bar { flex: 1; }
-.goal .money-bar { background: var(--line); }
-.goal .money-bar i { min-width: 0; } /* nothing saved is nothing to see */
-.money .bills, .patch.bills { background: var(--text); }
-.money .others, .patch.others { box-shadow: inset 0 0 0 2px var(--edge); }
-.money .budgets, .patch.budgets { background: var(--tick); }
-.money .card, .patch.card { background: repeating-linear-gradient(135deg, var(--text) 0 2px, var(--here) 2px 5px); box-shadow: inset 0 0 0 1.5px var(--text); }
-.money .savings, .patch.savings { background: repeating-linear-gradient(135deg, var(--accent) 0 2px, var(--here) 2px 5px); box-shadow: inset 0 0 0 1.5px var(--accent); }
-.money .yours, .patch.yours { background: var(--accent); }
 
 /* A mark for every day from payday to payday */
 .ruler { margin: 1.1rem 0 -0.5rem; padding-top: 0.4rem; cursor: ew-resize; user-select: none; -webkit-user-select: none; touch-action: pan-y; }
 .ruler-top { position: relative; display: flex; justify-content: space-between; height: 1.65rem; font-size: 0.875rem; color: var(--muted); }
 .ruler-top .end { margin-left: auto; }
 .ruler-top .now { position: absolute; transform: translateX(-50%); color: var(--accent); font-weight: 600; }
-button.readout { position: absolute; left: 0; top: -0.75rem; min-height: 2.25rem; padding: 0 0.75rem; background: var(--tint); color: var(--accent); font-size: inherit; white-space: nowrap; opacity: 0; visibility: hidden; }
+button.readout { position: absolute; left: 0; top: -0.75rem; min-height: 2.25rem; padding: 0 0.75rem; background: var(--press); color: var(--text); font-size: inherit; white-space: nowrap; opacity: 0; visibility: hidden; }
 .readout::after { content: ""; width: 0.4rem; height: 0.4rem; border: solid currentColor; border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
 .held .ruler-top > :not(.readout) { opacity: 0; }
 .held button.readout { opacity: 1; visibility: visible; }
@@ -435,8 +467,8 @@ button.readout { position: absolute; left: 0; top: -0.75rem; min-height: 2.25rem
 .columns.two i { width: 0.9rem; }
 .columns.two i:first-child { background: none; border: 1.5px solid var(--tick); border-bottom: 0; }
 .bars [aria-current=true] { color: var(--text); }
-.bars [aria-current=true] i { background: var(--accent); }
-.bars [aria-current=true] .two i:first-child { background: none; border-color: var(--accent); }
+.bars [aria-current=true] i { background: var(--fill); }
+.bars [aria-current=true] .two i:first-child { background: none; border-color: var(--fill); }
 .key { font-size: 0.875rem; color: var(--muted); margin: -0.5rem 0 0.75rem; }
 .key i { display: inline-block; width: 0.65rem; height: 0.65rem; margin: 0 0.35rem 0 0; border: 1.5px solid var(--edge); border-radius: 2px; }
 .key i + i { background: var(--edge); margin-left: 0.9rem; }
@@ -448,9 +480,9 @@ button.readout { position: absolute; left: 0; top: -0.75rem; min-height: 2.25rem
 .stairs .columns { justify-content: stretch; height: 8rem; }
 .stack { display: flex; flex-direction: column; gap: 2px; width: 100%; min-height: 2px; }
 .stack i { flex: 1; width: 100%; min-height: 0; border-radius: 2px; }
-.stack .slice { flex: none; background: var(--accent); }
+.stack .slice { flex: none; background: var(--fill); }
 /* What you will have in your savings. The slice on top is the interest. */
-.growth .stack i, .growth .key i { background: var(--accent); border-color: var(--accent); }
+.growth .stack i, .growth .key i { background: var(--fill); border-color: var(--fill); }
 .growth .stack .slice, .growth .key i + i { background: var(--tick); border-color: var(--tick); }
 .growth .key { margin: 0.6rem 0; }
 /* Press a bar: the others step back, and a card like a message says more about it. See feel.js. */
@@ -465,7 +497,7 @@ button.readout { position: absolute; left: 0; top: -0.75rem; min-height: 2.25rem
 .growth .stack { position: relative; background: var(--card); }
 /* All you have minus what you owe. The line is nothing at all: under it you owe more than you have. */
 .seesaw .columns { position: relative; border-bottom: 0; }
-.seesaw .columns i { position: absolute; left: 0; width: 100%; min-height: 2px; border-radius: 2px 2px 0 0; background: var(--accent); }
+.seesaw .columns i { position: absolute; left: 0; width: 100%; min-height: 2px; border-radius: 2px 2px 0 0; background: var(--fill); }
 .seesaw .columns .under { border-radius: 0 0 2px 2px; background: var(--tick); }
 .seesaw u { position: absolute; left: -2px; right: -2px; height: 1px; background: var(--edge); }
 .stairs figcaption { display: flex; justify-content: space-between; font-size: 0.875rem; color: var(--muted); }
@@ -473,9 +505,9 @@ button.readout { position: absolute; left: 0; top: -0.75rem; min-height: 2.25rem
 .pace { margin: 0.75rem 0 0.75rem; }
 .plot { position: relative; }
 .pace svg { display: block; width: 100%; height: 9rem; border-bottom: 1px solid var(--line); overflow: visible; }
-.pace polyline { vector-effect: non-scaling-stroke; stroke: var(--accent); stroke-width: 2.5; }
+.pace polyline { vector-effect: non-scaling-stroke; stroke: var(--fill); stroke-width: 2.5; }
 .pace .planned { stroke: var(--edge); stroke-width: 1.5; stroke-dasharray: 3 4; }
-.here { position: absolute; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: var(--accent); }
+.here { position: absolute; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: var(--fill); }
 .pace figcaption { display: flex; justify-content: space-between; padding-top: 0.35rem; font-size: 0.875rem; color: var(--muted); }
 
 /* ---------- 7. Pages ---------- */
@@ -504,20 +536,23 @@ button.readout { position: absolute; left: 0; top: -0.75rem; min-height: 2.25rem
    and only starts to breathe if it takes long. index.html has it, and start.js picks the right one. */
 .waiting i { display: block; height: 0.7rem; border-radius: 0.35rem; background: var(--line); }
 .waiting .square { width: 2.5rem; height: 2.5rem; border-radius: var(--round-in); }
-.waiting .line { justify-content: space-between; }
+.waiting .line { min-height: 3.5rem; border-top-color: transparent; }
+.waiting .line .square { flex: none; width: 2.25rem; height: 2.25rem; }
+.waiting .line span { flex: 1; }
 .waiting .number { display: flex; align-items: center; height: calc(1.1 * clamp(2.75rem, 14.5vw, 3.5rem)); margin-bottom: 0.3rem; }
 .waiting .number i { height: 2.1rem; border-radius: 0.5rem; }
 .waiting .sentence { display: flex; align-items: center; height: 1.45rem; }
-.waiting .picture { height: 1.75rem; margin: 1.35rem 0 0.9rem; border-radius: 6px; }
+.waiting .picture { height: 0.75rem; margin: 1.25rem 0 0; border-radius: 6px; }
+[data-page=home] .waiting .picture { height: 1.25rem; margin: 1.1rem 0 0.75rem; }
 .waiting .heading, .further .waiting .strip, .signed-out .waiting, body:not(.signed-out) .hello { display: none; }
 .further .waiting .heading { display: flex; }
 .waiting .strip { margin-top: 0; }
+body:not([data-page=home]) .waiting .line { min-height: 3.7rem; } /* there is a bar in it */
 .further .waiting .top { margin-top: var(--gap); border-radius: var(--round); }
 /* On Home the rows are under the number. Everywhere else they are in a block of their own, with a title. */
 .waiting .name { display: flex; align-items: center; height: 3.5rem; }
 .waiting .name i { height: 1rem; }
-[data-page=home] .waiting :is(.name, .name ~ .line:nth-child(n + 4)), body:not([data-page=home]) .waiting .top > :is(.picture, .line) { display: none; }
-[data-page=home] .waiting .name + .line { border-top-color: transparent; }
+[data-page=home] .waiting :is(.name, .name ~ .line:nth-child(n + 4)), body:not([data-page=home]) .waiting .top > .line { display: none; }
 
 /* ---------- 8. Drawer and messages ---------- */
 /*
@@ -540,7 +575,8 @@ html:has(#drawer[open]) { overflow: hidden; scrollbar-gutter: stable; } /* the p
 .drawer-body > h1 { position: sticky; top: 0; z-index: 2; min-height: 3.75rem; margin: 0 calc(-1 * var(--gap)); padding: 1.15rem 4rem 0.75rem calc(var(--gap) + 0.25rem); background: var(--card); border-bottom: 1px solid var(--line); }
 .drawer-body > h1 small { font-size: 0.875rem; font-weight: 400; letter-spacing: 0; color: var(--muted); white-space: nowrap; }
 .drawer-body .figure { font-size: 1.875rem; letter-spacing: -0.02em; margin: 0; }
-.drawer-body .figure em { font-size: 1rem; }
+.drawer-body .figure :is(em, .change) { font-size: 0.875rem; }
+.drawer-body .top > .face { width: 2.5rem; height: 2.5rem; border-radius: 0.8rem; }
 .drawer-body .lead { font-size: 1rem; }
 .drawer-body .notice { font-size: 0.875rem; }
 .drawer-body > .notice, .form > .notice { margin: 0; background: var(--card); border-radius: var(--round); padding: 0.85rem var(--pad); }
@@ -631,15 +667,14 @@ a, button, label, summary { -webkit-tap-highlight-color: transparent; touch-acti
 @media (prefers-reduced-motion: reduce) { .going { display: none; } }
 
 /* While you press something it changes colour, so you see that it is the right one. feel.js adds .pushed.
-   Filled gets darker, tinted gets fuller, and what is grey turns into the colour of what you can pick. */
+   The main button gets darker, and what is grey turns into the colour of what you picked. */
 button.pushed:where(:not(.line, .figure, .money, .tick-box, .readout, .add)) { background: color-mix(in srgb, var(--accent), #000 18%); }
-.quiet.pushed, .figure.pushed .dots { background: color-mix(in srgb, var(--tint), var(--accent) 12%); }
 .danger.pushed { background: color-mix(in srgb, var(--over-tint), var(--over) 12%); }
-:is(.round, .tool).pushed, :is(.rest, .more-choices) > summary.pushed { background: var(--tint); color: var(--accent); }
+:is(.round, .tool, .quiet).pushed, .figure.pushed .dots, :is(.rest, .more-choices) > summary.pushed { background: var(--tint); color: var(--accent); }
 .toast button.pushed { background: color-mix(in srgb, currentColor 34%, transparent); }
 .chip.pushed span { background: var(--tint); border-color: var(--accent); }
 .switcher .pushed span { color: var(--accent); }
-.pushed::file-selector-button { background: color-mix(in srgb, var(--tint), var(--accent) 12%); }
+.pushed::file-selector-button { background: var(--tint); color: var(--accent); }
 .shell nav .add.pushed span { background: color-mix(in srgb, var(--accent), #000 18%); }
 @media (min-width: 60rem) { .shell nav .add.pushed { background: color-mix(in srgb, var(--accent), #000 18%); } }
 .tick-box.pushed { background: var(--tint); border-color: var(--accent); }

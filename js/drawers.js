@@ -13,11 +13,12 @@ import {categoryNames, isIn, isWaitingForPay, lastSalary, nextOrder} from './boo
 import {suggestCategory} from './changes.js';
 import {endOf, startOf, stretch} from './paydays.js';
 import {budgetsFor, covers, isShared, kindOf, listOf, membersOf, nameOf, plannedLater, thisTime, usualOn} from './plan.js';
-import {iPaidSome, inAll, minimumRow, paidOff, paymentLine, toMinimum, toRepay} from './pages.js';
+import {iPaidSome, inAll, minimumRow, paidOff, anyPayment, toMinimum, toRepay} from './pages.js';
 import {askedIn, CARD, cardAhead, hasMinimum, interestOver, isRepayment, plannedOff, USUAL_RATE} from './card.js';
 import {findPot, INTEREST, isSavings, paidFrom, potsToPick} from './savings.js';
 import {SAVINGS_DRAWERS} from './savings-screens.js';
 import {allAhead, allNow} from './together.js';
+import {face, faceOf, place} from './faces.js';
 import {containsKeyword, findRule, normalise, same, SAVINGS, shortName, STARTER_BILLS, STARTERS, suggestKeyword, UNSORTED} from './rules.js';
 
 /** What the forms call your current account. In what is saved it is simply no account. */
@@ -250,7 +251,7 @@ function pickCategory(book, pay, kind) {
     const bySpent = pay === book.pay && !isBill; // for a bill, or a payday to come, it says what is usual
     const cost = item => bySpent ? item.spent : item.usual;
     const all = toBudgetFor(book, isBill ? STARTER_BILLS : STARTERS).sort((a, b) => cost(b) - cost(a));
-    const row = (name, amount, more) => openRow(html`data-open="budget" ${more}`, name, '', amount);
+    const row = (name, amount, more) => openRow(html`data-open="budget" ${more}`, name, '', amount, face(name));
     const taken = all.filter(item => planned(item.name));
     const free = all.filter(item => !planned(item.name)).map(item => {
         const ahead = plannedLater(book.budgets, item.name, pay);
@@ -370,14 +371,14 @@ const pickBudget = ({book}) => html`${title('What will be different?')}
         if (!time) return '';
         const {once, skip} = thisTime(record, time.pay, time.due);
         const amount = about(once ?? countsOn(book, time));
-        return openRow(html`data-open="budget" data-type="${type}" data-id="${record.id}" data-scope="once"`, nameOf(record), '', skip ? small('Left out') : record.perDay ? withWord(amount, 'a day') : amount);
+        return openRow(html`data-open="budget" data-type="${type}" data-id="${record.id}" data-scope="once"`, nameOf(record), '', skip ? small('Left out') : record.perDay ? withWord(amount, 'a day') : amount, faceOf(type, record));
     })))}`;
 
 /** Everything you expect to come in. */
 const incomes = ({book}) => {
     const next = book.coming[0] ?? book.pay;
     return html`${title('Income')}
-        ${block(book.incomes.length ? book.incomes.map(record => openRow(html`data-open="budget" data-type="income" data-id="${record.id}" data-pay="${next.start}"`, record.category, '', whole(thisTime(record, next).amount)))
+        ${block(book.incomes.length ? book.incomes.map(record => openRow(html`data-open="budget" data-type="income" data-id="${record.id}" data-pay="${next.start}"`, record.category, '', whole(thisTime(record, next).amount), place('income')))
             : nothing('Nothing yet.'), 'What comes in', add(html`data-open="budget" data-type="income" data-pay="${next.start}"`, 'income'), book.coming.length ? 'What you expect ' + (next.guessed ? startOf(next) : 'on ' + day(next.start, book.today)) + '.' : 'What you expect every payday.')}`;
 };
 
@@ -448,7 +449,7 @@ function keptForCard(c) {
     const rows = bought.filter(row => { const isIn = seen < now.forCard; seen -= row.amount; return isIn; });
     return html`${title('Kept for your card')}
         ${top(html`${headline(about(now.forCard), 'kept')}${lead('You bought this with your card, so it is spent. The money for it waits on your account until you pay it off.')}`)}
-        ${block(fold(rows.map(row => paymentLine(c, row, shortDay(row.date) + ' \u00b7 ' + (row.category === UNSORTED ? 'To sort' : row.category)))), 'What you bought')}
+        ${block(fold(rows.map(row => anyPayment(c, row, shortDay(row.date)))), 'What you bought')}
         ${actions(html`<button type="button" data-open="entry" data-kind="move" data-to="${CARD}" data-amount="${now.forCard}">Pay it off</button>`)}`;
 }
 
@@ -516,7 +517,7 @@ function have(c) {
     return html`${title('You have')}
         ${top(headline(rand(balance + added)))}
         ${sums(html`${(statementDate || c.book.start) && atStart(c)}${typed.length > 0 && plainRow('Added by you since', rand(added))}`)}
-        ${typed.length > 0 && block(typed.map(row => paymentLine(c, row, shortDay(row.date) + ' \u00b7 ' + (row.category === UNSORTED ? 'To sort' : row.category))), 'Added by you')}
+        ${typed.length > 0 && block(typed.map(row => anyPayment(c, row, shortDay(row.date))), 'Added by you')}
         ${actions(c.book.start ? html`<button type="button" class="quiet" data-open="start">My account says something else</button>`
             : html`<button type="button" class="quiet" data-open="import">Update from FNB</button>`)}`;
 }
@@ -579,7 +580,7 @@ function togetherSheet({book, now}, {pay: start}) {
     const ahead = allAhead(book, now), i = ahead.findIndex(one => one.pay.start === start), one = ahead[i], before = ahead[i - 1];
     const row = (name, amount) => amount !== 0 && plainRow(name, rand(amount)), [amount, word] = inAll(one.total);
     return html`${title('By ' + endOf(one.pay))}
-        ${top(html`${headline(amount, word, one.total < 0 ? '' : 'yours')}${lead('If you stick to your plan')}`)}
+        ${top(html`${headline(amount, word)}${lead('If you stick to your plan')}`)}
         ${one.cash < 0 && notice(`Your account is ${shortBy(one.cash)} short then, so this plan does not fit.`, true)}
         ${sums(html`${plainRow('On your account', rand(one.cash))}${row('Savings', one.saved)}${row('Credit card', -one.owed)}${total('Together', one.total)}`, 'What you have and owe')}
         ${sums(html`${plainRow(before ? 'By ' + endOf(before.pay) : 'Now', rand((before ?? allNow(book, now)).total))}
@@ -597,7 +598,7 @@ function oneDay(c, {date}) {
     const due = goingOff(book, now, date);
     return html`${title(day(date, book.today), date === book.pay.end && 'payday')}
         ${sums(due.map(bill => openLine(bill.name + (bill.due < book.today ? ', late' : ' goes off'), bill.left, bill.budget ? html`data-go="${at('category', {name: bill.budget.category})}"` : toMinimum(book.pay, bill))))}
-        ${block(rows.map(row => paymentLine(c, row, row.category === UNSORTED ? 'To sort' : row.category)))}
+        ${block(rows.map(row => anyPayment(c, row)))}
         ${!due.length && !rows.length && block(nothing(date > book.today ? 'Nothing planned.' : 'Nothing on this day.'))}`;
 }
 

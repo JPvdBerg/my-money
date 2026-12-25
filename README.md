@@ -108,6 +108,7 @@ saved. Everything else is worked out again each time, so it can't disagree with 
 | `js/forms.js` | What happens when you save a form or press a button |
 | `js/charts.js` | The ruler, the bars and the daily pace |
 | `js/voice.js` | What the app says, and when it keeps quiet |
+| `js/faces.js` | The small picture and the colour of every category |
 | `js/feel.js` | How it moves and buzzes, what you press, and the ruler you can drag along |
 | `js/theme.js` | Light or dark |
 | `js/start.js` | The right empty page before your numbers are there |
