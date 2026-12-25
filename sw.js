@@ -6,7 +6,7 @@
 // changes, phones fetch everything again and switch over in one go, so they never run half
 // of the old app and half of the new one.
 
-const VERSION = '89b891f63d';
+const VERSION = '5685794c8c';
 const CACHE = 'my-money-' + VERSION;
 
 const FILES = [

@@ -349,7 +349,7 @@ details[open] > summary::after { transform: translateY(1px) rotate(-135deg); }
 .line-main { flex: 1; min-width: 35%; display: flex; flex-direction: column; }
 .line-top { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; }
 .line-top .line-name { flex-shrink: 99999; }
-.line-name { overflow-wrap: break-word; }
+.line-name { overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 11 4 4; } /* a long word that does not fit, with very large letters */
 .line-note:empty { display: none; }
 .line-note.over { color: var(--over); }
 .line-amount { text-align: right; text-wrap: balance; font-weight: 700; } /* not in between: some phones hardly show that */
@@ -575,7 +575,7 @@ html:has(#drawer[open]) { overflow: hidden; scrollbar-gutter: stable; } /* the p
 .drawer-body > * { flex: none; margin: 0; }
 .drawer-body:not(:has(.actions)) { padding-bottom: calc(var(--gap) + env(safe-area-inset-bottom)); }
 .drawer-body > h1 { position: sticky; top: 0; z-index: 2; min-height: 3.75rem; margin: 0 calc(-1 * var(--gap)); padding: 1.15rem 4rem 0.75rem calc(var(--gap) + 0.25rem); background: var(--card); border-bottom: 1px solid var(--line); }
-.drawer-body > h1 small { font-size: 0.875rem; font-weight: 400; letter-spacing: 0; color: var(--muted); white-space: nowrap; }
+.drawer-body > h1 small { display: inline-block; max-width: 100%; font-size: 0.875rem; font-weight: 400; letter-spacing: 0; color: var(--muted); overflow-wrap: break-word; }
 .drawer-body .figure { font-size: 1.875rem; letter-spacing: -0.02em; margin: 0; }
 .drawer-body .figure :is(em, .change) { font-size: 0.875rem; }
 .drawer-body .top > .face { width: 2.5rem; height: 2.5rem; border-radius: 0.8rem; }

@@ -7,6 +7,7 @@
 import {ruleFor, same, SAVINGS, UNSORTED} from './rules.js';
 import {membersOf, thisTime} from './plan.js';
 import {addDays, daysBetween, monthOf} from './dates.js';
+import {sum} from './money.js';
 import {paidLike, withEstimates} from './paydays.js';
 import {asRepayment, CARD, creditCard, isPaidOff, isRepayment} from './card.js';
 import {savingsPots} from './savings.js';
@@ -39,9 +40,16 @@ export function makeBook(docs, today) {
     }
     rows.sort((a, b) => a.date !== b.date ? (a.date < b.date ? 1 : -1) : b.order - a.order || (a.id < b.id ? 1 : -1));
 
+    const moved = [SAVINGS, called(docs.settings?.card?.category ?? SAVINGS)]; // money that you only moved, see card.js
+    for (const row of rows) if (row.split) row.parts = partsOf(row, called, moved);
+
     const hasStatement = rows.some(row => !row.typed);
     const book = {
-        today, rules, rows, leftOut, hasStatement, names, called,
+        today, rules, rows,
+        // The same, but of a payment that you split every part is on its own. For everything that goes by
+        // category. What is about the payment itself, such as your balance, needs the whole one.
+        parts: rows.some(row => row.parts) ? rows.flatMap(inParts) : rows,
+        leftOut, hasStatement, names, called,
         // What went over your current account. The rest was with your credit card, or straight from
         // your savings: then row.account says so. The bank's file only knows your current account.
         cash: rows.filter(row => !row.account),
@@ -74,6 +82,25 @@ export function makeBook(docs, today) {
 }
 
 /**
+ * What every category got of a payment that you split. Only what you took out of it is saved. The rest is
+ * for the category of the payment itself, so together they are always exactly the whole. whole is that payment.
+ */
+function partsOf(row, called, moved) {
+    const got = [{category: row.category, amount: -row.amount - sum(row.split, part => part.amount)}];
+    if (got[0].amount <= 0) return null; // that can't be, so then it is not split
+    for (const {category, amount} of row.split) {
+        const own = got.find(one => same(one.category, called(category))); // two categories can become one
+        if (own) own.amount += amount;
+        else got.push({category: called(category), amount});
+    }
+    // Which bill it was for is about the payment itself.
+    return got.length < 2 || got.some(one => moved.some(name => same(name, one.category))) ? null : got.map(({category, amount}, i) => ({...row, category, amount: -amount, due: i ? null : row.due, whole: row, split: undefined, parts: undefined}));
+}
+
+/** The parts of a payment, or the payment itself if you did not split it. */
+export const inParts = row => row.parts ?? [row];
+
+/**
  * What you expect to come in. Your salary is always on the list if we have seen one, at what it
  * was the last time. You only save something about it when the next one will be different.
  */
@@ -94,7 +121,7 @@ export const isMonth = name => /^\d{4}-\d\d$/.test(name);
 /** Every category name in use, in alphabetical order. */
 export function categoryNames(book) {
     const names = new Map();
-    for (const name of [...[...book.rules, ...book.rows].map(item => item.category), ...book.budgets.flatMap(membersOf), ...(book.card ? [book.card.category] : [])]) {
+    for (const name of [...[...book.rules, ...book.parts].map(item => item.category), ...book.budgets.flatMap(membersOf), ...(book.card ? [book.card.category] : [])]) {
         if (name !== UNSORTED && !names.has(name.toLowerCase())) names.set(name.toLowerCase(), name);
     }
     return [...names.keys()].sort().map(key => names.get(key));

@@ -29,7 +29,7 @@ const cost = row => Math.max(0, -row.amount);
 export function billsIn(book, pay) {
     const bills = [];
     for (const budget of budgetsFor(book, pay).filter(b => b.fixed)) {
-        const payments = book.rows.filter(row => isOut(row) && same(row.category, budget.category));
+        const payments = book.parts.filter(row => isOut(row) && same(row.category, budget.category));
         const dates = budget.dueDay ? dueDates(budget, pay.start, pay.end) : [null];
         // One that should have gone off just before payday may still be on its way.
         if (budget.dueDay && pay === book.pay && payments.length) {
@@ -115,7 +115,7 @@ export function planOf(book, budget, pay) {
     const days = daysBetween(from, pay.end);
     const aDay = byDay ? once ?? usual : null;
 
-    const repays = isRepayment(book, budget), here = book.rows.filter(row => isOut(row) && isIn(pay, row.date) && covers(budget, row.category));
+    const repays = isRepayment(book, budget), here = book.parts.filter(row => isOut(row) && isIn(pay, row.date) && covers(budget, row.category));
     const all = here.filter(row => repays ? row.account !== CARD : book.counts(row) && !paidFrom(row));
     const rows = all.filter(row => row.date >= from);
     const isSmall = row => !byDay && budget.ignoreUnder && cost(row) < budget.ignoreUnder;
@@ -316,7 +316,7 @@ export function budgetsIn(book, pay) {
 
     const outside = new Map(), isPlanned = plannedIn(book, pay);
     let moneyIn = 0;
-    for (const row of book.rows) {
+    for (const row of book.parts) {
         if (!isIn(pay, row.date) || !book.counts(row) || paidFrom(row)) continue;
         if (!isOut(row)) moneyIn += row.account ? 0 : row.amount; // a refund on your card is not income
         else if (!isPlanned(row.category)) {
@@ -423,7 +423,7 @@ export function closingBalance(rows) {
  */
 function moneyToPassOn(book, balanceDate) {
     return sum(book.leftOut, name => {
-        const rows = book.cash.filter(row => same(row.category, name));
+        const rows = book.parts.filter(row => !row.account && same(row.category, name));
         if (!rows.some(isOut) || !rows.some(row => row.amount > 0)) return 0;
         return rows.filter(row => row.date >= addDays(balanceDate, -DAYS_TO_PASS_ON))
             .sort((a, b) => a.date !== b.date ? (a.date < b.date ? -1 : 1) : b.amount - a.amount)
@@ -445,7 +445,7 @@ function moneyToPassOn(book, balanceDate) {
  */
 export function usualSpending(book) {
     const news = book.cash.find(row => !row.typed)?.date ?? '';
-    const own = book.rows.filter(row => (!row.typed || (row.account === CARD && row.date <= news)) && book.counts(row));
+    const own = book.parts.filter(row => (!row.typed || (row.account === CARD && row.date <= news)) && book.counts(row));
     const nothing = {perDay: null, perMonth: () => null, leftOver: null, pays: []};
     if (!own.length) return nothing;
     const first = own.at(-1).date;
@@ -455,7 +455,7 @@ export function usualSpending(book) {
     if (days < 30) return nothing;
 
     const recent = own.filter(row => isOut(row) && row.date >= from);
-    const everyday = recent.filter(row => cost(row) < ONCE_OFF && !budgetsFor(book, book.pay).some(b => covers(b, row.category)));
+    const everyday = recent.filter(row => cost(row.whole ?? row) < ONCE_OFF && !budgetsFor(book, book.pay).some(b => covers(b, row.category)));
 
     // Only whole stretches: the first and the last are usually partly on the statement.
     const pays = book.pays.filter(pay => pay.start > first && pay.end <= last).slice(-3);
@@ -477,7 +477,7 @@ export function noSpendDays(book, pay = book.pay) {
     // about the days before it. And what you bought with a card is never on it.
     if (book.card) return [];
     const news = book.rows.find(row => !row.typed)?.date ?? '';
-    const bought = new Set(book.rows.filter(row => isOut(row) && book.counts(row) && row.category !== book.called('Bank fees')
+    const bought = new Set(book.parts.filter(row => isOut(row) && book.counts(row) && row.category !== book.called('Bank fees')
         && !budgetsFor(book, pay).some(b => b.fixed && same(b.category, row.category))).map(row => row.date));
     const days = [];
     // Today is not over.
@@ -533,7 +533,7 @@ const lookBack = (book, pay) => book.pays.filter(other => !other.cut || other ==
 
 /** Everything the Spending page shows about one stretch, except the list of payments. */
 export function spendingIn(book, pay) {
-    const own = book.rows.filter(book.counts);
+    const own = book.parts.filter(book.counts);
     const rows = own.filter(row => isIn(pay, row.date));
     const categories = [...totals(rows)].map(([category, spent]) => ({category, spent}))
         .sort((a, b) => b.spent - a.spent || (a.category < b.category ? -1 : 1));
@@ -541,7 +541,7 @@ export function spendingIn(book, pay) {
         categories,
         ...inAndOut(rows),
         saved: savedIn(book, pay),
-        leftOut: book.leftOut.map(name => ({name, ...inAndOut(book.rows.filter(row => isIn(pay, row.date) && same(row.category, name)))}))
+        leftOut: book.leftOut.map(name => ({name, ...inAndOut(book.parts.filter(row => isIn(pay, row.date) && same(row.category, name)))}))
             .filter(left => left.moneyIn || left.moneyOut),
         history: lookBack(book, pay).map(p => ({pay: p, ...inAndOut(own.filter(row => isIn(p, row.date)))})),
     };
@@ -549,7 +549,7 @@ export function spendingIn(book, pay) {
 
 /** One category through time: what it came to in every stretch. pay is the one you look at. */
 export function historyOf(book, category, income, pay = book.pay) {
-    const rows = book.rows.filter(row => same(row.category, category) && isOut(row) !== income);
+    const rows = book.parts.filter(row => same(row.category, category) && isOut(row) !== income);
     return lookBack(book, pay).map(pay => ({pay, values: [sum(rows.filter(row => isIn(pay, row.date)), row => Math.abs(row.amount))]}));
 }
 
@@ -559,7 +559,7 @@ export const savedIn = (book, pay) =>
 
 /** What your current account went up or down in this stretch, without the money that is not yours. */
 export const leftOf = (book, pay) =>
-    sum(book.cash.filter(row => isIn(pay, row.date) && !book.leftOut.some(name => same(name, row.category))), row => row.amount);
+    sum(book.parts.filter(row => !row.account && isIn(pay, row.date) && !book.leftOut.some(name => same(name, row.category))), row => row.amount);
 
 /**
  * Where the money of one stretch came from and where it went, over all your accounts. Both sides are
@@ -567,7 +567,7 @@ export const leftOf = (book, pay) =>
  * what your current account went up or down.
  */
 export function flowIn(book, pay) {
-    const rows = book.rows.filter(row => isIn(pay, row.date)), own = rows.filter(book.counts), saved = savedIn(book, pay);
+    const rows = book.parts.filter(row => isIn(pay, row.date)), own = rows.filter(book.counts), saved = savedIn(book, pay);
     return {
         ...inAndOut(own), saved: Math.max(0, saved), change: leftOf(book, pay),
         withCard: sum(own.filter(row => row.account === CARD), cost),

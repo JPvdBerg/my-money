@@ -25,7 +25,7 @@ import {addDays, day, daysBetween, monthLong, monthOf, monthShort, shortDay, whe
 import {billsIn, budgetsIn, changesIn, DAYS_FOR_THE_BANK, dailyPlan, everydayIn, everydayLine, flowIn, historyOf, inAndOut, leftOf, noSpendDays, planFor, savedIn, spendingIn, unsorted, usualSpending} from './engine.js';
 import {endOf, startOf, stretch} from './paydays.js';
 import {budgetsFor, covers, isShared, listOf, membersOf, nameOf, thisTime} from './plan.js';
-import {categoryNames, existingSpelling, isIn, isWaitingForPay, possiblePay} from './book.js';
+import {categoryNames, existingSpelling, inParts, isIn, isWaitingForPay, possiblePay} from './book.js';
 import {face, faceOf, place} from './faces.js';
 import {KNOWN_SHOPS, normalise, SAVINGS, same, shortName, UNSORTED} from './rules.js';
 import {warnings} from './warnings.js';
@@ -61,10 +61,11 @@ const potName = (book, id) => findPot(book, id)?.name ?? SAVINGS;
 const title = (book, row) => !row.typed ? shortName(row.text) : !isSavings(row) ? row.text : row.amount > 0 ? 'From ' + potName(book, row.pot)
     : row.account ? `${potName(book, row.account)} to ${potName(book, row.pot)}` : 'To ' + potName(book, row.pot);
 /** Which of your accounts it was, if it was not your current account, and whether it counts. */
-const aside = (book, row) => [row.typed && 'added by you',
+const aside = (book, row) => [row.whole && 'part of ' + about(-row.whole.amount), row.typed && 'added by you',
     row.account === CARD ? 'with your card' : paidFrom(row) && (row.amount > 0 ? 'into ' : 'from ') + potName(book, paidFrom(row)),
     isPaidOff(book, row) ? 'paid off' : !book.counts(row) && !isSavings(row) && 'not counted'];
-const categoryLabel = name => name === UNSORTED ? 'To sort' : name;
+/** What it was for. A payment that you split has more than one. */
+const categoryLabel = row => listOf(inParts(row).map(part => part.category === UNSORTED ? 'To sort' : part.category));
 const isOut = (book, name) => book.leftOut.some(other => same(other, name));
 
 // ---------- Pieces that more than one page uses ----------
@@ -91,7 +92,7 @@ export const paymentLine = (c, row, note, amount = row.amount, before = '') => h
         <span class="line-amount ${amount > 0 ? 'money-in' : ''}">${payment(amount)}</span></button>`;
 
 /** In a list with all kinds of payments: with the face of its category. */
-export const anyPayment = (c, row, note = '') => paymentLine(c, row, [note, categoryLabel(row.category)].filter(Boolean).join(' \u00b7 '), row.amount, face(row.category));
+export const anyPayment = (c, row, note = '') => paymentLine(c, row, [note, categoryLabel(row)].filter(Boolean).join(' \u00b7 '), row.amount, face(row.category));
 
 /** Next to a name: this amount is not the usual one. */
 const thisOnce = html` <small class="once">this time</small>`;
@@ -416,7 +417,7 @@ export function spending(c) {
     if (isNew(book)) return welcome(c);
     const pay = findPay(book, params.pay);
     const {categories, moneyIn, moneyOut} = spendingIn(book, pay);
-    const saved = sum(book.rows.filter(row => isIn(pay, row.date) && book.counts(row) && row.amount < 0 && paidFrom(row)), row => -row.amount); // that came in long before
+    const saved = sum(book.parts.filter(row => isIn(pay, row.date) && book.counts(row) && row.amount < 0 && paidFrom(row)), row => -row.amount); // that came in long before
     const less = moneyIn - moneyOut + saved;
     const calm = pay === book.pay ? 0 : noSpendDays(book, pay).length;
     const isPart = book.start && pay.cut, isEarly = pay === book.pay && isWaitingForPay(book); // then what came in says nothing yet
@@ -462,7 +463,7 @@ export function flow(c) {
 
 /** Every payment in or out that went over one of your other accounts, or that paid off your card. show says which. */
 export function paidWith(c) {
-    const {book, params} = c, pay = findPay(book, params.pay), rows = book.rows.filter(row => isIn(pay, row.date)), {withCard, fromPots, paidOff} = flowIn(book, pay);
+    const {book, params} = c, pay = findPay(book, params.pay), rows = book.parts.filter(row => isIn(pay, row.date)), {withCard, fromPots, paidOff} = flowIn(book, pay);
     const own = rows.filter(row => row.amount < 0 && book.counts(row)), moved = savedIn(book, pay) < 0 ? rows.filter(row => !row.account && isSavings(row)) : [];
     const [name, total, list] = {
         pots: ['From savings', fromPots, rows.filter(row => (own.includes(row) && row.account && row.account !== CARD) || moved.includes(row))],
@@ -525,7 +526,7 @@ export function category(c) {
     const name = existingSpelling(book, params.name ?? ''); // the address can still have its old name
     const budget = budgetsFor(book, pay).find(b => covers(b, name));
     if (budget && isShared(budget)) return params.together ? together(c, pay, budget) : sharing(c, pay, budget, name);
-    const rows = book.rows.filter(row => same(row.category, name));
+    const rows = book.parts.filter(row => same(row.category, name));
     const here = rows.filter(row => isIn(pay, row.date));
     const onlyIn = !budget && rows.length > 0 && rows.every(row => row.amount > 0);
     const line = everydayIn(book, pay).find(other => covers(other.budget, name)) ?? null;
@@ -558,7 +559,7 @@ function together(c, pay, budget) {
     const {book} = c;
     const line = everydayLine(book, budget, pay);
     const names = membersOf(budget);
-    const here = book.rows.filter(row => covers(budget, row.category) && isIn(pay, row.date));
+    const here = book.parts.filter(row => covers(budget, row.category) && isIn(pay, row.date));
     const each = names.map(name => historyOf(book, name, false, pay));
     const history = each[0].map(({pay}, i) => ({pay, values: [sum(each, one => one[i].values[0])]}));
     const address = {name: budget.category, together: 'yes'};
@@ -573,7 +574,7 @@ function together(c, pay, budget) {
 function sharing(c, pay, budget, name) {
     const {book} = c;
     const line = everydayLine(book, budget, pay);
-    const here = book.rows.filter(row => same(row.category, name) && isIn(pay, row.date));
+    const here = book.parts.filter(row => same(row.category, name) && isIn(pay, row.date));
     return html`${heading(c, name, renameButton(name))}${stepper(book, pay, 'category', {name})}
         ${top(html`${headline(about(inAndOut(here).moneyOut), 'spent')}
             ${lead(`Shares ${whole(line.limit)} with ${listOf(membersOf(budget).filter(other => !same(other, name)))}`)}
@@ -691,10 +692,10 @@ export function foundPayments(c) {
     const {book, params, search} = c;
     const pay = findPay(book, params.pay);
     const wanted = normalise(search.text), isNumber = readAmount(search.text) !== null; // the bank's own text is full of numbers that are no amounts
-    const fits = book.rows.filter(row => !wanted || isAmount(row.amount, search.text) || [!isNumber && row.text, title(book, row), row.category].some(text => text && normalise(text).includes(wanted)));
+    const fits = book.rows.filter(row => !wanted || [row, ...inParts(row)].some(one => isAmount(one.amount, search.text)) || [!isNumber && row.text, title(book, row), categoryLabel(row)].some(text => text && normalise(text).includes(wanted)));
     const here = search.all ? fits : fits.filter(row => isIn(pay, row.date)), isElsewhere = !here.length && fits.length > 0 && Boolean(wanted);
     const rows = isElsewhere ? fits : here; // you look for something, so it is no use to say that it is not here
-    const out = list => inAndOut(list.filter(book.counts)).moneyOut;
+    const out = list => inAndOut(list.flatMap(inParts).filter(book.counts)).moneyOut;
     if (!rows.length) return block(nothing(wanted ? 'Nothing like that.' : 'No payments in these days.'));
     const found = list => block(list, plural(rows.length, 'payment') + (isElsewhere ? ' at other paydays' : ''), about(out(rows)) + ' out');
     if (search.big) {

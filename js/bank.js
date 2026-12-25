@@ -216,7 +216,8 @@ export function handOver(typed, fresh, first, last) {
         replaced.push(mine);
     };
     const takeOver = (mine, bank) => {
-        if (mine.amount === bank.amount && mine.category !== UNSORTED) Object.assign(bank, {chosen: mine.category, pot: mine.pot});
+        const isSplit = mine.parts && -bank.amount > sum(mine.split, part => part.amount); // that was some work, so keep it as long as it fits
+        if ((mine.amount === bank.amount || isSplit) && mine.category !== UNSORTED) Object.assign(bank, {chosen: mine.category, pot: mine.pot, ...(isSplit && {split: mine.split})});
         replace(mine, [bank]);
     };
 

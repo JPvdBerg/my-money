@@ -9,7 +9,7 @@ import {actions, add, amountInput, block, choose, dateInput, field, fields, fold
 import {about, forInput, payment, rand, readAmount, shortBy, sum, whole} from './money.js';
 import {addDays, day, daysBetween, shortDay, when} from './dates.js';
 import {budgetsIn, countsOn, DAYS_FOR_THE_BANK, firstTime, goingOff, planFor, recordsOf, repaymentIn, timesOf, untilOf, usualSpending} from './engine.js';
-import {categoryNames, isIn, isWaitingForPay, lastSalary, nextOrder} from './book.js';
+import {categoryNames, inParts, isIn, isWaitingForPay, lastSalary, nextOrder} from './book.js';
 import {suggestCategory} from './changes.js';
 import {endOf, startOf, stretch} from './paydays.js';
 import {budgetsFor, covers, isShared, kindOf, listOf, membersOf, nameOf, plannedLater, thisTime, usualOn} from './plan.js';
@@ -51,7 +51,7 @@ function namesToPick(book, starters = STARTERS) {
 function choices(book) {
     const weight = new Map();
     const add = (category, amount) => weight.set(category, (weight.get(category) ?? 0) + amount);
-    for (const row of book.rows) {
+    for (const row of book.parts) {
         // In a shop, and not a debit order.
         if (row.amount < 0 && (row.typed || normalise(row.text).startsWith('PURCH '))) add(row.category, 1);
     }
@@ -120,7 +120,8 @@ export function entry({book, now}, data) {
                     <input type="text" inputmode="decimal" name="amount" value="${forInput(amount)}" placeholder="0" required ${!bill && html`autofocus`} autocomplete="off" maxlength="12"></label>
                 <label class="only-out" ${sure && html`hidden`}><span class="hidden">What was it?</span><input type="text" name="text" value="${sure ?? plan?.text ?? (old && kind === 'out' ? old.text : '')}" placeholder="What was it?" maxlength="80" autocomplete="off" autocapitalize="sentences" enterkeyhint="done"></label>
                 <label class="only-in"><span class="hidden">What was it?</span><input type="text" name="incomeText" value="${old && kind === 'in' ? old.text : ''}" placeholder="What was it? (you can skip this)" maxlength="80" autocomplete="off"></label>`)}
-            <div class="block fields only-out" ${sure && html`hidden`}>${categoryChips('Category', names, pick, {open: chosen && kind === 'out' && names.indexOf(chosen) >= QUICK_CHOICES})}</div>
+            <div class="block fields only-out" ${sure && html`hidden`}>${categoryChips(old?.parts ? 'Category of the rest' : 'Category', names, pick, {open: chosen && kind === 'out' && names.indexOf(chosen) >= QUICK_CHOICES})}</div>
+            ${old && splitBlock(book, old, 'only-out')}
             ${fields(choose('Where from?', html`
                 ${radio('source', 'payday', 'Payday', isPayday)}
                 ${savings.length > 0 && radio('source', INTEREST, INTEREST, data.source === INTEREST || (old && same(old.category, INTEREST)))}
@@ -136,6 +137,29 @@ export function entry({book, now}, data) {
                 ${radio('when', 'other', 'Another day', date < yesterday)}</div>
                 <label class="other-day"><span class="hidden">Which day</span>${dateInput('date', date, html`max="${book.today}" min="${others ? '' : earliestEntry(book) ?? ''}"`)}</label></fieldset>`)}
             ${actions(html`${old && press('remove-entry', 'Delete', html`data-id="${old.id}"`, 'danger')}<button type="submit" data-add>${old ? 'Save' : 'Add'}</button>`)}</form>`;
+}
+
+// ---------- One payment for more than one thing ----------
+
+/** What of a payment was for something else, and the way to say so. Money you only moved can't be split. */
+function splitBlock(book, row, kind = '') {
+    if (row.amount > 0 || row.category === UNSORTED || isMoved(book, row)) return '';
+    const more = html`data-open="part" data-id="${row.id}"`;
+    return html`<div class="block ${kind}">${row.parts ? html`<h2>Split off${add(more, 'a part')}</h2>
+        ${row.parts.slice(1).map(part => openRow(html`${more} data-was="${part.category}"`, part.category, '', rand(-part.amount), face(part.category)))}` : openRow(more, 'Split it')}</div>`;
+}
+
+/** How much of it was for something else, and what. The rest stays where it is. */
+function partSheet({book}, {id, was = null}) {
+    const row = book.rows.find(other => other.id === id), others = inParts(row).filter(part => !was || !same(part.category, was));
+    const part = was && row.parts.find(one => same(one.category, was));
+    const names = choices(book).filter(name => !same(name, book.card?.category) && !others.some(other => same(other.category, name)));
+    return html`${title('Split it', `${row.typed ? row.text : shortName(row.text)}, ${rand(-row.amount)}`)}
+        <form class="form" data-form="part">${hidden({id, was})}
+            ${fields(html`<label class="big-amount"><span class="hidden">How much of it, in rand</span><span aria-hidden="true">R</span>
+                <input type="text" inputmode="decimal" name="amount" value="${forInput(part ? -part.amount : null)}" placeholder="0" required autofocus autocomplete="off" maxlength="12"></label>`, '', 'How much to split off?')}
+            ${fields(categoryChips('What was it for?', names, name => radio('category', name, name, was && same(was, name)), {open: was && names.findIndex(name => same(name, was)) >= QUICK_CHOICES}))}
+            ${actions(html`${was && press('remove-part', 'Put it back', html`data-id="${id}" data-was="${was}"`, 'danger')}${save()}`)}</form>`;
 }
 
 // ---------- A payment from the bank ----------
@@ -157,11 +181,7 @@ function placesFor(book, row) {
 export function paymentSheet({book}, {id}) {
     const row = book.rows.find(other => other.id === id);
     const pick = ([place, name]) => radio('category', place, name, same(place, placeOf(row)));
-    return html`${title(shortName(row.text))}
-        ${top(html`${headline(payment(row.amount))}${lead(html`${day(row.date, book.today)}${row.byHand && ', sorted by you'}<br><span class="raw">${row.text}</span>`)}`)}
-        <form class="form" data-form="categorise"><input type="hidden" name="id" value="${row.id}">
-            ${fields(categoryChips('Put it under', placesFor(book, row), pick))}
-            <div class="block" data-then ${!row.byHand && html`hidden`}>
+    const others = html`<div class="block" data-then ${!row.byHand && html`hidden`}>
                 <h2>Do the same for others?</h2><p class="intro">Now and later.</p>
                 <fieldset><legend class="hidden">Do the same for others?</legend>
                     ${[['any', 'All that look like this'], ['similar', 'Only around this amount'], ['one', 'Only this one']].map(([value, label]) => html`
@@ -170,8 +190,14 @@ export function paymentSheet({book}, {id}) {
                 <div data-preview></div>
                 ${foldRow('What counts as alike', '', html`<div class="fields">
                     ${field('Words in the bank\u2019s description', textInput('keyword', suggestKeyword(row.text)))}
-                    ${field('Around this amount means within (%)', html`<input type="number" name="margin" value="7.5" min="0" max="50" step="0.5">`)}</div>`)}</div>
-            ${actions(html`${row.byHand && press('let-rules-decide', 'Let my rules decide', html`data-id="${row.id}"`)}<button type="submit" data-then ${!row.byHand && html`hidden`}>Save</button>`)}</form>`;
+                    ${field('Around this amount means within (%)', html`<input type="number" name="margin" value="7.5" min="0" max="50" step="0.5">`)}</div>`)}</div>`;
+    return html`${title(shortName(row.text))}
+        ${top(html`${headline(payment(row.amount))}${lead(html`${day(row.date, book.today)}${row.byHand && ', sorted by you'}<br><span class="raw">${row.text}</span>`)}`)}
+        <form class="form" data-form="categorise"><input type="hidden" name="id" value="${row.id}">
+            ${fields(categoryChips(row.parts ? 'Put the rest under' : 'Put it under', placesFor(book, row).filter(([place]) => !row.parts || !(place.startsWith('pot:') || same(place, book.card?.category))), pick))}
+            ${splitBlock(book, row)}
+            ${row.parts ? hidden({scope: 'one'}) : others}
+            ${actions(html`${row.byHand && !row.parts && press('let-rules-decide', 'Let my rules decide', html`data-id="${row.id}"`)}<button type="submit" data-then ${!row.byHand && html`hidden`}>Save</button>`)}</form>`;
 }
 
 /** A shop costs something different every time. A person or a bill is often the same amount. */
@@ -272,7 +298,7 @@ function pickCategory(book, pay, kind) {
 /** The categories you can make a budget for, and what they cost you. The most expensive first. */
 function toBudgetFor(book, starters) {
     const {perMonth} = usualSpending(book);
-    const isOnlyIn = category => { const rows = book.rows.filter(row => same(row.category, category)); return rows.length > 0 && rows.every(row => row.amount > 0); };
+    const isOnlyIn = category => { const rows = book.parts.filter(row => same(row.category, category)); return rows.length > 0 && rows.every(row => row.amount > 0); };
     return namesToPick(book, starters).filter(name => !same(name, SAVINGS) && !book.leftOut.some(other => same(other, name)) && !isOnlyIn(name))
         .map(name => ({name, spent: spentIn(book, name, book.pay), usual: perMonth(name) ?? 0})).sort((a, b) => b.usual - a.usual);
 }
@@ -326,7 +352,7 @@ export function shareNote({book}, form) {
 }
 
 /** What went to a category in one stretch, without what you paid from your savings. That uses no budget. */
-const spentIn = (book, category, pay) => sum(book.rows.filter(row => row.amount < 0 && !paidFrom(row) && isIn(pay, row.date) && same(row.category, category)), row => -row.amount);
+const spentIn = (book, category, pay) => sum(book.parts.filter(row => row.amount < 0 && !paidFrom(row) && isIn(pay, row.date) && same(row.category, category)), row => -row.amount);
 
 function justOnce(book, time) {
     const {type, record, pay, due, key} = time;
@@ -351,12 +377,12 @@ function fromThenOn(book, {type, record, pay, due, ahead}, kind, category = '') 
     const spent = type === 'budget' && now ? spentIn(book, name, pay) : 0;
     const amount = record ? usualOn(record, pay.start) : ahead ? usualOn(ahead, ahead.begins) : null;
     const before = record && !now && usualOn(record, addDays(pay.start, -1));
-    const seen = [...new Set(book.rows.filter(row => row.amount < 0 && same(row.category, record?.category)).map(row => row.date))].slice(0, 4);
+    const seen = [...new Set(book.parts.filter(row => row.amount < 0 && same(row.category, record?.category)).map(row => row.date))].slice(0, 4);
     const nameBox = !record && name ? hidden({category: name})
         : field(type === 'budget' && record ? 'Category' : 'What is it?', textInput('category', name, html`required maxlength="50"`), type === 'budget' && (record ? 'Give it another name, and its payments come along.' : 'A new category, to choose when you add a payment.'));
     const isBill = kind === 'bill', forCard = type === 'budget' && isRepayment(book, record ?? ahead ?? {category: name});
     const guess = isBill && record ? countsOn(book, {record, pay, due}) : null;
-    const last = isBill && !record && book.rows.find(row => row.amount < 0 && same(row.category, name));
+    const last = isBill && !record && book.parts.find(row => row.amount < 0 && same(row.category, name));
     const note = before && before !== amount ? whole(before) + ' before that.'
         : type === 'income' ? record?.last && `${rand(record.last.amount)} came in on ${shortDay(record.last.date)}.`
         : forCard ? hasMinimum(book, {category: name}, pay) && 'The minimum is in it.'
@@ -630,4 +656,4 @@ function oneDay(c, {date}) {
         ${!due.length && !rows.length && block(nothing(date > book.today ? 'Nothing planned.' : 'Nothing on this day.'))}`;
 }
 
-export const DRAWERS = {have, working, together: togetherSheet, day: oneDay, entry, payment: paymentSheet, budget: budgetSheet, 'pick-budget': pickBudget, regular: regularSheet, incomes, paydays, ...SAVINGS_DRAWERS, card: cardSheet, 'kept-card': keptForCard, 'paid-off': paidOffSheet, interest: interestSheet, minimum: minimumSheet, rename: renameSheet, import: importSheet, backup: backupSheet, rule: ruleSheet, start: startSheet, erase: eraseSheet};
+export const DRAWERS = {have, working, together: togetherSheet, day: oneDay, entry, part: partSheet, payment: paymentSheet, budget: budgetSheet, 'pick-budget': pickBudget, regular: regularSheet, incomes, paydays, ...SAVINGS_DRAWERS, card: cardSheet, 'kept-card': keptForCard, 'paid-off': paidOffSheet, interest: interestSheet, minimum: minimumSheet, rename: renameSheet, import: importSheet, backup: backupSheet, rule: ruleSheet, start: startSheet, erase: eraseSheet};

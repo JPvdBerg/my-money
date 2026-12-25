@@ -39,22 +39,27 @@ export function reversed(docs, changes) {
 // ---------- Payments you type in ----------
 
 /**
- * What is saved of a payment. Most have none of the last four:
+ * What is saved of a payment. Most have none of the last five:
  *
  *     account  'card', or the savings it was paid from or came in on. Without it: your current account
  *     pot      which savings, for money you moved to or from them. If a rule decides, that says it
  *     outOf    the savings that this money came from, if you paid it over your current account
  *     plan     the planned purchase that it was
+ *     split    what of it was for other categories: a list of {category, amount}. The rest is for its own
  */
-const rowRecord = ({date, text, amount, balance, chosen, due, order, account, pot, outOf, plan}) => ({
+const rowRecord = ({date, text, amount, balance, chosen, due, order, account, pot, outOf, plan, split}) => ({
     date, text, amount, balance: balance ?? null, chosen: chosen ?? null, due: due ?? null, order,
     ...(account && {account}), ...(pot && same(chosen, SAVINGS) && {pot}), ...(outOf && {outOf}), ...(plan && {plan}),
+    ...(split?.length && chosen && amount < 0 && !same(chosen, SAVINGS) && {split: split.map(({category, amount}) => ({category, amount}))}),
 });
-const rowChange = row => ({doc: monthOf(row.date), id: row.id, value: rowRecord(row)});
+function rowChange(row) {
+    if (row.whole) throw new Error('This is only a part of a payment.'); // or the bank's amount would be gone
+    return {doc: monthOf(row.date), id: row.id, value: rowRecord(row)};
+}
 
 /**
  * Adds a payment, or changes the one with this id.
- * @param entry {id, date, text, amount, category, due, account, pot, plan}. Below zero is money out.
+ * @param entry {id, date, text, amount, category, due, account, pot, plan, split}. Below zero is money out.
  */
 export function saveEntry(book, entry) {
     const old = entry.id ? book.rows.find(row => row.id === entry.id) : null;
@@ -64,9 +69,24 @@ export function saveEntry(book, entry) {
         date: entry.date, amount: entry.amount, chosen: category || null, due: entry.due ?? old?.due ?? null,
         text: entry.text.trim() || category || 'Payment',
         account: entry.account, pot: entry.pot, plan: entry.plan ?? old?.plan, outOf: !entry.account && entry.amount < 0 ? old?.outOf : null,
+        split: besides(book, entry.split, category),
     };
     const moved = old && monthOf(old.date) !== monthOf(row.date);
     return [...(moved ? [{doc: monthOf(old.date), id: old.id, value: null}] : []), rowChange(row)];
+}
+
+/** The parts of a payment that are not for this category. */
+const besides = (book, split, category) => (split ?? []).filter(part => !same(book.called(part.category), category));
+
+/**
+ * Says that a part of a payment was for another category. The rest stays where it is.
+ * @param was the category of that part until now, or nothing if it is a new part
+ * @param part {category, amount}, or null to put it back with the rest
+ */
+export function savePart(book, row, was, part) {
+    const own = part && {category: existingSpelling(book, part.category), amount: part.amount}, is = one => was && same(book.called(one.category), was);
+    const split = (row.split ?? []).flatMap(one => is(one) ? own ?? [] : one);
+    return [rowChange({...row, chosen: row.category, split: was || !own ? split : [...split, own]})];
 }
 
 export const removeRow = row => [{doc: monthOf(row.date), id: row.id, value: null}];
@@ -262,7 +282,7 @@ export function undoFrom(book, type, record, pay) {
 
 /** Puts one payment in a category. An empty one lets your rules decide again. pot: which savings it was for. */
 export const setCategory = (book, row, category, pot = null) =>
-    [rowChange({...row, chosen: category ? existingSpelling(book, category) : null, pot})];
+    [rowChange({...row, chosen: category ? existingSpelling(book, category) : null, pot, split: besides(book, row.split, category)})];
 
 /**
  * Saves a rule. One with the same words and the same amount is replaced. A different amount

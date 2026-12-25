@@ -66,7 +66,7 @@ function say(book, now, {date, when: time}) {
     const bills = goingOff(book, now, date);
     if (bills.length) return tell(bills.map(bill => bill.name + ' ' + about(bill.left)).join(' and '));
     if (time === 'coming') return tell(when(date, book.today));
-    const spent = inAndOut(book.rows.filter(row => row.date === date && book.counts(row))).moneyOut;
+    const spent = inAndOut(book.parts.filter(row => row.date === date && book.counts(row))).moneyOut;
     if (spent) return tell(about(spent) + ' spent');
     return tell(time === 'today' ? 'today' : date <= now.statementDate ? 'nothing spent' : 'nothing added');
 }

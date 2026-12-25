@@ -79,6 +79,6 @@ function usualDay(rows) {
 
 /** What to call the bill: the category, if there is nothing else in it. Or else the name of the shop. */
 export function nameForBill(book, {words, name, category}) {
-    const isOnlyThis = book.rows.every(row => row.amount > 0 || !same(row.category, category) || suggestKeyword(row.text) === words);
+    const isOnlyThis = book.parts.every(row => row.amount > 0 || !same(row.category, category) || suggestKeyword(row.text) === words);
     return isOnlyThis && category !== UNSORTED ? category : name;
 }

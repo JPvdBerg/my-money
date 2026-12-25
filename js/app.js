@@ -15,7 +15,7 @@ import {arrived, forgetCopy, keepCopy, keptCopy, localStore, sharedFile, standIn
 import {connect, isCloudReady} from './cloud.js';
 import {notice} from './blocks.js';
 import {DRAWERS, placeOf, preview, shareNote} from './drawers.js';
-import {effectOf, effectOfCard, effectOfPlan, effectOfPot, effectOfSpend} from './effects.js';
+import {effectOf, effectOfCard, effectOfPart, effectOfPlan, effectOfPot, effectOfSpend} from './effects.js';
 import {BUTTONS, FORMS, ratesIn, readEntry} from './forms.js';
 import {answer, buzz, changeInside, changeText, glideHeight, keepPressed, listenToCharts, listenToPresses, nextNumber, pick, shake, turnPage, watchBars, watchSwitches} from './feel.js';
 import * as pages from './pages.js';
@@ -396,16 +396,21 @@ if (window.visualViewport) {
 function live(form, changed) {
     const boxes = form.elements;
     if (form.dataset.form === 'entry') liveEntry(form, boxes, changed);
-    if (form.dataset.form === 'categorise') {
-        // Typing a new category un-picks the old one, and the other way around.
+    if (['categorise', 'part'].includes(form.dataset.form)) { // typing a new category un-picks the old one, and the other way around
         if (changed === 'newCategory' && boxes.newCategory.value) unpick(form);
         if (changed === 'category') boxes.newCategory.value = '';
+    }
+    if (form.dataset.form === 'part') {
+        const result = FORMS.part(context, new FormData(form));
+        showEffect(form, result.mistake ? {} : effectOfPart(context, result));
+    }
+    if (form.dataset.form === 'categorise') {
         const row = context.book.rows.find(other => other.id === boxes.id.value);
         // As long as it stays where it is, there is nothing to ask and nothing to save. Unless you
         // sorted it by hand: then you may still want the same for others like it.
-        const asIs = !row.byHand && !boxes.newCategory.value.trim() && (boxes.category.value || placeOf(row)) === placeOf(row);
+        const asIs = (!row.byHand || row.parts) && !boxes.newCategory.value.trim() && (boxes.category.value || placeOf(row)) === placeOf(row);
         form.querySelectorAll('[data-then]').forEach(part => part.hidden = asIs);
-        form.querySelector('[data-preview]').innerHTML = preview(context,
+        if (!row.parts) form.querySelector('[data-preview]').innerHTML = preview(context,
             {row, keyword: boxes.keyword.value, scope: boxes.scope.value, margin: Number(boxes.margin.value)});
     }
     if (['budget', 'once', 'regular'].includes(form.dataset.form)) {

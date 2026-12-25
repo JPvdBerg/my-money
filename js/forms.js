@@ -4,12 +4,12 @@
 import * as change from './changes.js';
 import {openFile, planImport, FileProblem, isOtherAccount, readCsv} from './bank.js';
 import {addDays, day, isRealDate, nth, shortDay} from './dates.js';
-import {rand, readAmount, whole} from './money.js';
+import {rand, readAmount, sum, whole} from './money.js';
 import {containsKeyword, normalise, same, SAVINGS, UNSORTED} from './rules.js';
 import {BANK, earliestEntry} from './drawers.js';
 import {webPage} from './html.js';
 import {afterEntry} from './voice.js';
-import {categoryNames, existingSpelling, isIn, makeBook} from './book.js';
+import {categoryNames, existingSpelling, inParts, isIn, makeBook} from './book.js';
 import {startOf} from './paydays.js';
 import {countsOn, forecast, recordsOf, timesOf} from './engine.js';
 import {budgetsFor, covers, isShared, kindOf, nameOf, plannedLater, sameMembers} from './plan.js';
@@ -69,7 +69,11 @@ export function readEntry(book, form) {
     const left = out && out.saved - (old && old.date >= out.from ? changeIn(out, old) : 0);
     if (out && typed > left) return mistake(`There is ${rand(left)} in ${out.name}, so it can\u2019t be more than that.`);
 
-    const changes = [...change.saveEntry(book, {...entry, id, date}), ...(payday && !id ? change.wasPaid(book, date) : [])];
+    // What you split off stays as it is, unless the money did not go to a shop at all.
+    const split = form.get('kind') === 'out' && old?.parts ? old.split : null, taken = sum(split ?? [], part => part.amount);
+    if (split && typed <= taken) return mistake(`You split off ${rand(taken)} of it, so it has to be more than that.`);
+
+    const changes = [...change.saveEntry(book, {...entry, id, date, split}), ...(payday && !id ? change.wasPaid(book, date) : [])];
     const saved = changes.find(c => c.value && 'amount' in c.value);
     return {changes, payday, row: {...saved.value, id: saved.id, category: book.called(saved.value.chosen ?? UNSORTED)}};
 }
@@ -117,6 +121,8 @@ export const FORMS = {
         const scope = form.get('scope');
         const margin = Number(form.get('margin'));
         if (!category || same(category, UNSORTED)) return mistake('Choose a category, or type a new one.');
+        if (row.parts && (pot || same(category, book.card?.category))) return mistake('This payment is split, and money you only move can\u2019t be. Put the parts back first.');
+        if (row.parts) return {changes: change.setCategory(book, row, category), message: `The rest of it is now ${name}.`};
         if (scope === 'one') return {changes: change.setCategory(book, row, category, pot), message: `This payment is now ${name}.`};
         if (!containsKeyword(normalise(row.text), normalise(form.get('keyword')))) {
             return mistake("The words must come from this payment's description, from the start of a word.");
@@ -124,6 +130,19 @@ export const FORMS = {
         if (!(margin >= 0 && margin <= 50)) return mistake('The margin must be between 0 and 50 percent.');
         const changes = change.saveRuleFrom(docs, book, row, {keyword: form.get('keyword'), category, margin: scope === 'any' ? null : margin, pot});
         return {changes, message: `${plural(change.countMoved(docs, book, changes), 'payment')} moved to ${name}. New ones will follow.`};
+    },
+
+    /** A part of a payment was for something else. */
+    part({book}, form) {
+        const row = book.rows.find(other => other.id === form.get('id')), was = form.get('was'), amount = readAmount(form.get('amount'));
+        const category = existingSpelling(book, form.get('newCategory').trim() || form.get('category') || '');
+        const [rest, ...parts] = inParts(row), others = parts.filter(part => !was || !same(part.category, was)), most = -row.amount + sum(others, part => part.amount);
+        if (!amount) return mistake('Type how much of it was for something else, such as 24.99.');
+        if (amount >= most) return mistake(`It has to be less than ${rand(most)}, or nothing is left for ${rest.category}.`);
+        if (!category || same(category, UNSORTED)) return mistake('Choose what it was for, or type a new category.');
+        if (same(category, SAVINGS) || same(category, book.card?.category)) return mistake('Money you only move, to your savings or your card, is a payment of its own. Add that with Moved.');
+        if ([rest, ...others].some(part => same(part.category, category))) return mistake(`A part of it is ${category} already.`);
+        return {changes: change.savePart(book, row, was, {category, amount}), message: `${rand(amount)} of it is ${category} now.`, fresh: row.id, rest: {category: rest.category, amount: most - amount}, row};
     },
 
     /** The first screen, and later only the amount: what is on your account now. */
@@ -320,6 +339,10 @@ export const BUTTONS = {
     'remove-entry': ({book}, {id}) => {
         const row = book.rows.find(other => other.id === id);
         return {changes: change.removeRow(row), message: row.text + ' removed.'};
+    },
+    'remove-part': ({book}, {id, was}) => {
+        const row = book.rows.find(other => other.id === id);
+        return {changes: change.savePart(book, row, was, null), message: `Back with ${row.category}.`, fresh: id};
     },
     'let-rules-decide': ({book}, {id}) =>
         ({changes: change.setCategory(book, book.rows.find(row => row.id === id), ''), message: 'Your rules decide again.'}),

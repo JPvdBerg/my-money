@@ -8,10 +8,10 @@
 // A part is {says, name, was, is, over}. says is the same in a sentence. Without a name it can only
 // be said as a sentence.
 
-import {about, shortBy, whole} from './money.js';
+import {about, rand, shortBy, whole} from './money.js';
 import {day, daysBetween, monthLong, monthOf, shortDay} from './dates.js';
 import {billsIn, budgetsIn, dailyPlan, everydayLine, forecast, planFor, repaymentIn} from './engine.js';
-import {isWaitingForPay, makeBook} from './book.js';
+import {inParts, isWaitingForPay, makeBook} from './book.js';
 import {applied} from './changes.js';
 import {endOf, startOf} from './paydays.js';
 import {budgetsFor, covers, nameOf, usualOn} from './plan.js';
@@ -31,15 +31,35 @@ export function effectOf({docs, book, now}, changes, row) {
     if (after.pay.start !== book.pay.start) {
         return effect([{says: `Payday. Everything starts over from ${shortDay(after.pay.start)}, and the money lasts until ${endOf(after.pay)}.`}]);
     }
-    const parts = [...savingsMove(book, after, row), ...cardMoves(book, after)];
-    const budget = budgetsFor(after, after.pay).find(b => row.amount < 0 && covers(b, row.category) && !isRepayment(after, b));
-    if (budget && !budget.fixed && paidFrom(row)) {
+    const saved = after.rows.find(other => other.id === row.id), budgets = new Map(); // of a payment that you split, every part has its own
+    for (const part of saved ? inParts(saved) : [row]) {
+        const budget = budgetsFor(after, after.pay).find(b => part.amount < 0 && covers(b, part.category) && !isRepayment(after, b));
+        if (budget && !budgets.has(budget.id)) budgets.set(budget.id, whatBudget(after, budget, part));
+    }
+    const parts = [...savingsMove(book, after, row), ...cardMoves(book, after), ...[...budgets.values()].flat()];
+    if (then.afterBills !== now.afterBills || then.free !== now.free) {
+        parts.push(then.free < 0 ? {...goesTo(now, then), says: `That leaves you ${shortBy(then.free)} short${then.afterBills < 0 ? '' : ' for ' + keptFor(then)}.`, over: row.amount < 0}
+            : {says: `Leaves ${whole(then.perDay)} a day until payday.`, name: 'A day until payday', was: now.free < 0 ? 'short' : whole(now.perDay), is: whole(then.perDay)});
+    }
+    return effect(parts);
+}
+
+/** The same when you split it: what is left for the category it had, and what the budgets do. */
+export function effectOfPart(c, {changes, row, rest}) {
+    const {rows, over} = effectOf(c, changes, row);
+    return {rows: [{name: 'The rest, for ' + rest.category, is: rand(rest.amount)}, ...rows], over};
+}
+
+/** What becomes of the budget or the bill that this went to. */
+function whatBudget(after, budget, row) {
+    const parts = [];
+    if (!budget.fixed && paidFrom(row)) {
         parts.push({says: `${nameOf(budget)} stays the same, because this was saved for it.`, name: nameOf(budget), is: 'Stays the same'});
-    } else if (budget && !budget.fixed) {
+    } else if (!budget.fixed) {
         const name = nameOf(budget);
         const line = everydayLine(after, budget, after.pay);
         if (line.byDay && line.begun) {
-            const spent = dailyPlan(after, line).list.find(d => d.date === row.date)?.spent ?? 0, when = row.date === book.today ? 'today' : 'that day';
+            const spent = dailyPlan(after, line).list.find(d => d.date === row.date)?.spent ?? 0, when = row.date === after.today ? 'today' : 'that day';
             const is = `${about(spent)} of ${whole(line.aDay)}`;
             parts.push({says: `${name}: ${is} ${when}.`, name: `${name} ${when}`, is, over: spent > line.aDay});
         } else if (!line.skipped && !line.byDay) {
@@ -47,15 +67,11 @@ export function effectOf({docs, book, now}, changes, row) {
             parts.push(over ? {says: `${name}: ${about(line.over)} over the ${whole(line.limit)}.`, name, is: about(line.over) + ' over', over}
                 : {says: `${name}: ${whole(line.left)} of ${whole(line.limit)} left.`, name, is: `${whole(line.left)} of ${whole(line.limit)} left`});
         }
-    } else if (budget) {
+    } else {
         const bill = billsIn(after, after.pay).find(b => b.budget.id === budget.id && b.paidOn === row.date), name = budget.category;
         if (bill) parts.push(bill.paid ? {says: `This pays ${name}.`, name, is: 'Paid'} : {says: `${name}: ${about(bill.left)} still to pay.`, name, is: about(bill.left) + ' still to pay'});
     }
-    if (then.afterBills !== now.afterBills || then.free !== now.free) {
-        parts.push(then.free < 0 ? {...goesTo(now, then), says: `That leaves you ${shortBy(then.free)} short${then.afterBills < 0 ? '' : ' for ' + keptFor(then)}.`, over: row.amount < 0}
-            : {says: `Leaves ${whole(then.perDay)} a day until payday.`, name: 'A day until payday', was: now.free < 0 ? 'short' : whole(now.perDay), is: whole(then.perDay)});
-    }
-    return effect(parts);
+    return parts;
 }
 
 /** Every one of your savings that is not the same after it. What was in the balance you gave already is not taken twice. */
