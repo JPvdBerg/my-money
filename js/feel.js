@@ -13,6 +13,70 @@ const SOFT = 'cubic-bezier(0.32, 0.72, 0, 1)'; // quick at the start, soft at th
 const BUZZ = {tick: 8, bite: [6, 60, 16], done: 14, big: [14, 70, 24], no: [22, 50, 22]};
 export const buzz = kind => navigator.vibrate?.(BUZZ[kind]);
 
+// Everything you can press works the same way. It goes down the moment your finger lands on it, it
+// stays down long enough to see, also after a quick tap, and it comes smoothly back up. While
+// it is down it has the class "pushed", and style.css says how each thing looks then. (:active from
+// the browser comes a moment too late on a phone, and is gone before you saw it.)
+
+const PRESSABLE = 'button:enabled, a[href], summary, .chip, .choice, .switcher label, [type=file]';
+const WIDE = '.line, .figure, .money, .money *, .bars *, .choice'; // you also touch these when you only want to scroll
+const HOLD = 90;           // milliseconds. Shorter can also be a finger that scrolls past
+const DOWN = 110;          // so long you see it go down, however quick you are
+let pressed = null;        // {thing, since, timer}: what your finger is on
+
+function push(thing) {
+    // A big button goes down as many pixels as a small one, so they all feel equally deep.
+    thing.style.setProperty('--deep', Math.min(0.975, Math.max(0.9, 1 - 8 / thing.offsetWidth)).toFixed(3));
+    thing.classList.add('pushed');
+}
+
+function letUp() {
+    clearTimeout(pressed?.timer);
+    if (!pressed?.thing.closest('.old-page')) pressed?.thing.classList.remove('pushed'); // on a page that slides away it stays lit
+    pressed = null;
+}
+
+export function listenToPresses() {
+    const goDown = () => {
+        pressed.since = performance.now();
+        push(pressed.thing);
+    };
+    document.addEventListener('pointerdown', event => {
+        letUp();
+        const thing = event.button ? null : event.target.closest?.(PRESSABLE);
+        if (!thing) return;
+        pressed = {thing};
+        if (event.pointerType !== 'mouse' && thing.matches(WIDE)) pressed.timer = setTimeout(goDown, HOLD);
+        else goDown();
+    });
+    document.addEventListener('pointerup', () => {
+        if (!pressed) return;
+        clearTimeout(pressed.timer);
+        if (!pressed.since) goDown(); // a short tap
+        pressed.timer = setTimeout(letUp, Math.max(30, pressed.since + DOWN - performance.now())); // first the click, then up
+    });
+    document.addEventListener('pointercancel', letUp); // you were scrolling
+    document.addEventListener('pointermove', event => { // off the button it comes up: letting go there does nothing
+        if (pressed?.since && event.buttons) pressed.thing.classList.toggle('pushed', pressed.thing.contains(document.elementFromPoint(event.clientX, event.clientY)));
+    });
+    // Once for every press. If something is saved or refused, that takes over from this one.
+    // What you pick from has a label, and that buzzes when the choice changes. See app.js.
+    document.addEventListener('click', event => {
+        const thing = event.target.closest?.(PRESSABLE);
+        if (thing && thing.localName !== 'label') buzz('tick');
+    });
+}
+
+/** The page was drawn again under your finger. What you pressed is a new element now, and that one comes up. */
+export function keepPressed(box) {
+    if (!pressed || pressed.thing.isConnected && !pressed.thing.closest('.old-page')) return;
+    const says = thing => 'view' in thing.dataset ? 'the number' : thing.localName + (thing.ariaLabel ?? thing.textContent);
+    const same = [...box.querySelectorAll(PRESSABLE)].find(other => says(other) === says(pressed.thing));
+    if (!same) return;
+    pressed.thing = same;
+    if (pressed.since) push(same);
+}
+
 // ---------- Moving ----------
 
 let oldPage = null; // the page that is on its way out
@@ -215,7 +279,6 @@ export function shake(box) {
 
 const REACH = 5;           // how far around your finger the marks come up
 const STAY = 4000;         // how long the words of the ruler stay after you let go: long enough to tap them
-const HOLD = 90;           // milliseconds. Shorter can also be a finger that scrolls past
 const card = Object.assign(document.createElement('div'), {className: 'about-bar', ariaHidden: 'true'});
 let held = null;           // the chart your finger is on
 let speaking = null;       // the chart that says something, also after you let go

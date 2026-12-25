@@ -17,7 +17,7 @@ import {notice} from './blocks.js';
 import {DRAWERS, placeOf, preview, shareNote} from './drawers.js';
 import {effectOf, effectOfCard, effectOfPlan, effectOfPot, effectOfSpend} from './effects.js';
 import {BUTTONS, FORMS, ratesIn, readEntry} from './forms.js';
-import {answer, buzz, changeInside, changeText, glideHeight, listenToCharts, nextNumber, pick, shake, turnPage, watchBars, watchSwitches} from './feel.js';
+import {answer, buzz, changeInside, changeText, glideHeight, keepPressed, listenToCharts, listenToPresses, nextNumber, pick, shake, turnPage, watchBars, watchSwitches} from './feel.js';
 import * as pages from './pages.js';
 import {finish, goal, pot, prospect} from './savings-screens.js';
 import {findPot, isRateOn} from './savings.js';
@@ -73,6 +73,7 @@ function draw() {
     context.back = page in PARENTS ? {href: '#/' + from, title: TITLES[from]} : null;
     const moves = [watchBars(main), watchSwitches(main)];
     show(PAGES[page](context));
+    keepPressed(main);
     moves.forEach(move => move());
     document.body.classList.toggle('further', page in PARENTS);
     document.body.dataset.page = page;
@@ -256,7 +257,6 @@ function toast(message, undo = null) {
     box.querySelector('.toast-close').onclick = leave;
     if (undo) box.querySelector('[data-undo]').onclick = () => {
         undo();
-        buzz('tick');
         toast('Undone. It never happened.');
     };
     // A drawer lies over everything, so the message has to be in there while one is open.
@@ -269,6 +269,7 @@ function toast(message, undo = null) {
 
 function fillDrawer() {
     drawerBody.innerHTML = DRAWERS[open.name](context, open.data);
+    keepPressed(drawerBody);
     drawerBody.querySelectorAll('form').forEach(form => live(form, null));
     fitDrawer();
 }
@@ -456,8 +457,8 @@ function showEffect(form, {rows = []}) {
 
 // ---------- Listening ----------
 
+listenToPresses();
 listenToCharts();
-document.addEventListener('touchstart', () => {}, {passive: true}); // without this an iPhone does not show what you press
 // Holding your finger on something is not a question for the browser. In a box it still is, to paste.
 document.addEventListener('contextmenu', event => {
     if (matchMedia('(pointer: coarse)').matches && !event.target.closest('input')) event.preventDefault();
@@ -511,10 +512,6 @@ document.addEventListener('submit', async event => {
     }
 });
 
-/** A phone shows :active a moment too late for a quick tap. The logo and the gear go down at once. */
-document.addEventListener('pointerdown', event => event.target.closest('.shell .brand, .settings')?.classList.add('pushed'));
-for (const over of ['pointerup', 'pointercancel']) document.addEventListener(over, () => document.querySelector('.pushed')?.classList.remove('pushed'));
-
 document.addEventListener('click', async event => {
     const link = event.target.closest('a[data-back], a[data-replace]');
     if (link) {
@@ -529,13 +526,11 @@ document.addEventListener('click', async event => {
             places.delete(here.id);
             const was = shownPay();
             route(); // reads the new payday from the address
-            buzz('tick');
             turnPage(main, {kind: 'step', direction: later(was)}, redraw);
         }
         return;
     }
     if (event.target.closest('.settings')) {
-        buzz('tick');
         turnGear(settingsButton, 1);
         return;
     }
@@ -546,7 +541,6 @@ document.addEventListener('click', async event => {
     }
     const tab = event.target.closest('.shell nav a, .shell .brand');
     if (tab) {
-        if (!brand) buzz('tick');
         if (tab.hash === (location.hash || '#/home')) { // you are already there: back to the top
             event.preventDefault();
             if (!brand) answer(tab);
@@ -556,7 +550,6 @@ document.addEventListener('click', async event => {
     }
     if (event.target.closest('[data-view]')) {
         view++;
-        buzz('tick');
         redraw();
         nextNumber(main);
         main.querySelector('[data-view]').focus({preventScroll: true});

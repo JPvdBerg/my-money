@@ -629,13 +629,37 @@ a, button, label, summary { -webkit-tap-highlight-color: transparent; touch-acti
     .bars > a:hover i { filter: brightness(0.8); }
 }
 @media (prefers-reduced-motion: reduce) { .going { display: none; } }
+
+/* While you press something it changes colour, so you see that it is the right one. feel.js adds .pushed.
+   Filled gets darker, tinted gets fuller, and what is grey turns into the colour of what you can pick. */
+button.pushed:where(:not(.line, .figure, .money, .tick-box, .readout, .add)) { background: color-mix(in srgb, var(--accent), #000 18%); }
+.quiet.pushed, .figure.pushed .dots { background: color-mix(in srgb, var(--tint), var(--accent) 12%); }
+.danger.pushed { background: color-mix(in srgb, var(--over-tint), var(--over) 12%); }
+:is(.round, .tool).pushed, :is(.rest, .more-choices) > summary.pushed { background: var(--tint); color: var(--accent); }
+.toast button.pushed { background: color-mix(in srgb, currentColor 34%, transparent); }
+.chip.pushed span { background: var(--tint); border-color: var(--accent); }
+.switcher .pushed span { color: var(--accent); }
+.pushed::file-selector-button { background: color-mix(in srgb, var(--tint), var(--accent) 12%); }
+.shell nav .add.pushed span { background: color-mix(in srgb, var(--accent), #000 18%); }
+@media (min-width: 60rem) { .shell nav .add.pushed { background: color-mix(in srgb, var(--accent), #000 18%); } }
+.tick-box.pushed { background: var(--tint); border-color: var(--accent); }
+:is(.line, .choice).pushed { background-color: var(--soft); box-shadow: -3rem 0 var(--soft), 3rem 0 var(--soft); }
+.working .sum.pushed { background: var(--line); }
+:is(.money-bar, .bars) .pushed { opacity: 0.55; }
 @media (prefers-reduced-motion: no-preference) {
-    /* --spring goes a hair too far and comes back, like a key on a good keyboard */
+    /* --spring goes a hair too far and comes back, like a key on a good keyboard. You should
+       feel that and not see it: what bounces looks cheap, certainly the tenth time that day. */
     :root { --ease: cubic-bezier(0.32, 0.72, 0, 1); --spring: linear(0, 0.32 9%, 0.78 21%, 1.02 32%, 1.07 41%, 1.05 52%, 1.01 68%, 0.997 82%, 1); interpolate-size: allow-keywords; }
-    /* Down at once, up with a spring */
-    button, .chip span, a.round, a.tool, .rest > summary, .more-choices > summary { transition: transform 320ms var(--spring), border-color 120ms, color 120ms, background-color 120ms; }
-    button:not(.line):active, .chip:active span, a.round:active, a.tool:active, .rest > summary:active, .more-choices > summary:active { transform: scale(0.96); transition-duration: 60ms; }
-    .shell nav button:active { transform: none; } /* only the square in it moves */
+    /* Everything you press moves in the same way: down at once, a few pixels, and smoothly back up. No tricks:
+       only an arrow moves too, to where you go. --deep is how far, see feel.js. */
+    button, .chip span, a.round, .rest > summary, .more-choices > summary, .dots { transition: transform 320ms var(--spring), background-color 260ms, border-color 260ms, color 260ms; }
+    button.pushed:not(.line, .figure, .money), .chip.pushed span, a.round.pushed, :is(.rest, .more-choices) > summary.pushed { transform: scale(var(--deep)); transition-duration: 70ms; }
+    .shell nav button.pushed { transform: none; } /* only the square in it moves */
+    ::file-selector-button { transition: transform 320ms var(--spring), background-color 260ms; }
+    .pushed::file-selector-button { transform: scale(0.94); transition-duration: 70ms; }
+    /* The number on Home: what you press is the button with the dots */
+    button.figure.pushed { transform: scale(0.985); transform-origin: left; transition-duration: 70ms; }
+    .figure.pushed .dots { transform: scale(0.9); transition-duration: 70ms; }
 
     /* The V opens its mouth under your finger, and bites when you let go. The letters feel it. */
     .brand :is(.jaw, .tooth) { transform-box: view-box; transform-origin: 300px 518px; transition: transform 260ms var(--spring); }
@@ -658,8 +682,8 @@ a, button, label, summary { -webkit-tap-highlight-color: transparent; touch-acti
     .ready .marker { transition: translate 420ms var(--spring); }
     .shell nav a { transition: color 200ms; }
     .shell nav svg, .shell nav .add span { transition: scale 320ms var(--spring); }
-    .shell nav :active > svg { scale: 0.84; transition-duration: 60ms; }
-    .shell nav .add:active > span { scale: 0.92; transition-duration: 60ms; }
+    .shell nav .pushed > svg { scale: 0.84; transition-duration: 60ms; }
+    .shell nav .add.pushed > span { scale: 0.92; transition-duration: 60ms; }
     .shell nav path { transform-box: fill-box; }
     .picked[data-page=home] path { animation: hop 380ms var(--ease); transform-origin: bottom; }
     .picked[data-page=spending] path { animation: grow-up 420ms var(--spring) backwards; transform-origin: bottom; }
@@ -670,16 +694,22 @@ a, button, label, summary { -webkit-tap-highlight-color: transparent; touch-acti
     .add.picked svg { animation: turn 420ms var(--spring); }
 
     /* A row lights up under your finger at once, and lets go slowly. Arrows point where you go. */
-    a.line, button.line, summary.line { transition: background-color 380ms, box-shadow 380ms; box-shadow: -3rem 0 transparent, 3rem 0 transparent; }
-    a.line:active, button.line:active, summary.line:active { background-color: var(--soft); box-shadow: -3rem 0 var(--soft), 3rem 0 var(--soft); transition-duration: 0s; }
-    a.line::after, .go::after, .back svg, .step svg { transition: translate 320ms var(--spring); }
-    a.line:active::after, .go:active::after { translate: 3px 0; transition-duration: 60ms; }
-    .back:active svg, .step:first-child:active svg { translate: -4px 0; transition-duration: 60ms; }
-    .step:last-child:active svg { translate: 4px 0; transition-duration: 60ms; }
+    a.line, button.line, summary.line, .choice { transition: background-color 380ms, box-shadow 380ms; box-shadow: -3rem 0 transparent, 3rem 0 transparent; }
+    :is(.line, .choice).pushed { transition-duration: 0s; }
+    a.line::after, .go::after, summary::after, .back svg, .step svg { transition: translate 320ms var(--spring), transform 300ms var(--spring); }
+    a.line.pushed::after, .go.pushed::after { translate: 3px 0; transition-duration: 70ms; }
+    .back.pushed svg, .step.pushed:first-child svg { translate: -4px 0; transition-duration: 70ms; }
+    .step.pushed:last-child svg { translate: 4px 0; transition-duration: 70ms; }
+    summary.pushed::after { translate: 0 2px; transition-duration: 70ms; }
+    [open] > summary.pushed::after { translate: 0 -2px; }
     .money-bar a, .bars a { transition: opacity 260ms, color 120ms; }
-    .money-bar a:active, .bars a:active { opacity: 0.55; transition-duration: 0s; }
-    button.figure:active { transform: scale(0.985); transform-origin: left; }
-    .switcher::after, .switch, .switch::after, summary::after { transition: transform 300ms var(--spring), background-color 200ms; }
+    :is(.money-bar, .bars) .pushed { transition-duration: 0s; }
+    /* A switch gets wider on the side it will go to, like the ones of your phone */
+    .switcher::after, .switch, .switch::after { transition: transform 300ms var(--spring), width 300ms var(--spring), background-color 200ms; }
+    .pushed .switch::after { width: 1.65rem; transition-duration: 90ms; }
+    .pushed[aria-checked=true] .switch::after { transform: translateX(0.8rem); }
+    .switcher span { transition: transform 320ms var(--spring), color 200ms; }
+    .switcher .pushed span { transform: scale(var(--deep)); transition-duration: 70ms; }
 
     /* Opening the app, or a new payday: the marks stand up one after the other, once */
     .arriving i::before { animation: stand 260ms var(--ease) calc(var(--i) * 6ms) backwards; }
@@ -708,6 +738,7 @@ a, button, label, summary { -webkit-tap-highlight-color: transparent; touch-acti
     @media (min-width: 60rem) {
         #drawer { animation-name: from-right; }
         #drawer.leaving { transform: translateX(100%); }
+        .shell nav .add.pushed { transform: scale(var(--deep)); }
     }
 }
 @keyframes stand { from { transform: scaleY(0.15); } }
