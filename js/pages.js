@@ -25,13 +25,13 @@ import {addDays, day, daysBetween, monthLong, monthOf, monthShort, shortDay, whe
 import {billsIn, budgetsIn, changesIn, DAYS_FOR_THE_BANK, dailyPlan, everydayIn, everydayLine, flowIn, historyOf, inAndOut, leftOf, noSpendDays, planFor, savedIn, spendingIn, unsorted, usualSpending} from './engine.js';
 import {endOf, startOf, stretch} from './paydays.js';
 import {budgetsFor, covers, isShared, listOf, membersOf, nameOf, thisTime} from './plan.js';
-import {categoryNames, isIn, isWaitingForPay, possiblePay} from './book.js';
+import {categoryNames, existingSpelling, isIn, isWaitingForPay, possiblePay} from './book.js';
 import {face, faceOf, place} from './faces.js';
 import {KNOWN_SHOPS, normalise, SAVINGS, same, shortName, UNSORTED} from './rules.js';
 import {warnings} from './warnings.js';
 import {bars, claims, moneyBar, pace, ruler, seesaw, stairs} from './charts.js';
 import {askedIn, budgetOfCard, CARD, cardAhead, hasMinimum, interestOver, isPaidOff, nextMinimum, plannedOff} from './card.js';
-import {findPot, isSavings, noticesDue, openPots, paidFrom} from './savings.js';
+import {findPot, INTEREST, isSavings, noticesDue, openPots, paidFrom} from './savings.js';
 import {noticeToGive} from './savings-screens.js';
 import {allAhead, allNow} from './together.js';
 import {oldStatement, remark} from './voice.js';
@@ -522,7 +522,7 @@ export function category(c) {
     const {book, params} = c;
     const pay = findPay(book, params.pay);
     if (same(params.name ?? '', SAVINGS)) return putAway(c, pay);
-    const name = categoryNames(book).find(other => same(other, params.name)) ?? params.name ?? '';
+    const name = existingSpelling(book, params.name ?? ''); // the address can still have its old name
     const budget = budgetsFor(book, pay).find(b => covers(b, name));
     if (budget && isShared(budget)) return params.together ? together(c, pay, budget) : sharing(c, pay, budget, name);
     const rows = book.rows.filter(row => same(row.category, name));
@@ -532,7 +532,7 @@ export function category(c) {
     const bills = budget?.fixed ? billsIn(book, pay).filter(bill => bill.budget.id === budget.id) : [];
     const toPay = pay === book.pay && bills.find(isOpen);
     const address = {name, show: params.show};
-    return html`${heading(c, name, budget ? editButton(book, budget) : line && edit(toRepay(book, pay), 'what you pay off'))}${stepper(book, pay, 'category', address)}
+    return html`${heading(c, name, budget ? editButton(book, budget) : line ? edit(toRepay(book, pay), 'what you pay off') : renameButton(name))}${stepper(book, pay, 'category', address)}
         ${top(html`${line?.repays ? topOfCard(c, pay, line) : line ? topOfBudget(c, pay, line, here) : budget ? topOfBill(c, pay, bills, here) : topOfRest(c, name, here, onlyIn)}
             ${toPay && buttons(html`<button type="button" data-open="entry" data-bill="${budget.id}" data-due="${toPay.due ?? ''}">I paid this</button>`)}
             ${!budget && !line && !onlyIn && !isOut(book, name) && buttons(html`<button type="button" class="quiet" data-open="budget" data-category="${name}">Set a budget</button>`)}
@@ -574,12 +574,15 @@ function sharing(c, pay, budget, name) {
     const {book} = c;
     const line = everydayLine(book, budget, pay);
     const here = book.rows.filter(row => same(row.category, name) && isIn(pay, row.date));
-    return html`${heading(c, name)}${stepper(book, pay, 'category', {name})}
+    return html`${heading(c, name, renameButton(name))}${stepper(book, pay, 'category', {name})}
         ${top(html`${headline(about(inAndOut(here).moneyOut), 'spent')}
             ${lead(`Shares ${whole(line.limit)} with ${listOf(membersOf(budget).filter(other => !same(other, name)))}`)}
             <div class="claims">${budgetLine(c, pay, line)}</div>`, face(name))}
         ${whatWent(c, pay, {here, history: historyOf(book, name, false, pay), address: {name}})}`;
 }
+
+/** Without a budget of its own there is nothing else to change about a category. */
+const renameButton = name => [UNSORTED, INTEREST].some(own => same(own, name)) ? '' : pill(html`data-open="rename" data-category="${name}"`, 'Rename', 'Rename ' + name);
 
 /** A bill on a fixed day can go off twice before payday. Only then the drawer has to ask which one. */
 const editButton = (book, budget) => edit(html`data-open="budget" data-id="${budget.id}"
@@ -943,7 +946,7 @@ export function rules(c) {
     return html`${heading(c, 'Sorting rules')}
         ${block(names.length ? names.map(name => foldRow(name, small(groups.get(name).length), groups.get(name).map(ruleLine), face(name))) : nothing('No rules of your own yet.'),
             'Your rules', add(html`data-open="rule"`, 'a rule'), 'Words in the bank\u2019s description decide the category. The longest words win.')}
-        ${block(Object.entries(KNOWN_SHOPS).map(([category, shops]) => foldRow(category, small(shops.length), html`<p class="shops">${shops.join(', ')}</p>`, face(category))), 'Shops the app knows')}`;
+        ${block([...Map.groupBy(Object.entries(KNOWN_SHOPS), ([category]) => book.called(category))].map(([category, all]) => [category, all.flatMap(([, shops]) => shops)]).map(([category, shops]) => foldRow(category, small(shops.length), html`<p class="shops">${shops.join(', ')}</p>`, face(category))), 'Shops the app knows')}`;
 }
 
 /** Which categories are in your totals. The ones you left out go first, because those are the news. */

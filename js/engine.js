@@ -477,7 +477,7 @@ export function noSpendDays(book, pay = book.pay) {
     // about the days before it. And what you bought with a card is never on it.
     if (book.card) return [];
     const news = book.rows.find(row => !row.typed)?.date ?? '';
-    const bought = new Set(book.rows.filter(row => isOut(row) && book.counts(row) && row.category !== 'Bank fees'
+    const bought = new Set(book.rows.filter(row => isOut(row) && book.counts(row) && row.category !== book.called('Bank fees')
         && !budgetsFor(book, pay).some(b => b.fixed && same(b.category, row.category))).map(row => row.date));
     const days = [];
     // Today is not over.

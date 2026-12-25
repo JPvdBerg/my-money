@@ -9,12 +9,12 @@ import {containsKeyword, normalise, same, SAVINGS, UNSORTED} from './rules.js';
 import {BANK, earliestEntry} from './drawers.js';
 import {webPage} from './html.js';
 import {afterEntry} from './voice.js';
-import {isIn, makeBook} from './book.js';
+import {categoryNames, existingSpelling, isIn, makeBook} from './book.js';
 import {startOf} from './paydays.js';
 import {countsOn, forecast, recordsOf, timesOf} from './engine.js';
 import {budgetsFor, covers, isShared, kindOf, nameOf, plannedLater, sameMembers} from './plan.js';
 import {CARD, hasMinimum} from './card.js';
-import {changeIn, findPot, FIRST, neededFor, savedAs} from './savings.js';
+import {changeIn, findPot, FIRST, INTEREST, neededFor, savedAs} from './savings.js';
 import {regularIn} from './regular.js';
 
 const mistake = text => ({mistake: text});
@@ -71,7 +71,7 @@ export function readEntry(book, form) {
 
     const changes = [...change.saveEntry(book, {...entry, id, date}), ...(payday && !id ? change.wasPaid(book, date) : [])];
     const saved = changes.find(c => c.value && 'amount' in c.value);
-    return {changes, payday, row: {...saved.value, id: saved.id, category: saved.value.chosen ?? UNSORTED}};
+    return {changes, payday, row: {...saved.value, id: saved.id, category: book.called(saved.value.chosen ?? UNSORTED)}};
 }
 
 /** "7.5", "7,5" or "7.5%" */
@@ -82,6 +82,19 @@ export function ratesIn(form) {
     const rates = form.getAll('stepRate').map(percent);
     const higher = form.getAll('stepFrom').map((from, i) => ({from: readAmount(from) ?? 0, rate: rates[i]})).filter(({from, rate}) => from || rate).sort((a, b) => a.from - b.from);
     return {rate: percent(form.get('rate')), higher};
+}
+
+/** Whether a category can have this name. If another one has it already, the two become one: then joins is true. */
+function readName(book, was, typed) {
+    const name = typed.trim(), old = book.names.find(one => same(one.was, name)), hasPlan = category => book.budgets.some(budget => covers(budget, category) && !(budget.ends <= book.pay.start));
+    const joins = !same(was, name) && categoryNames(book).some(other => same(other, name));
+    if (!name) return mistake('Type a name.');
+    if ([UNSORTED, SAVINGS, INTEREST].some(own => same(own, name))) return mistake(`${name} means something else in the app. Choose another name.`);
+    if (old && !same(old.now, was)) return mistake(`${name} is the old name of ${old.now}. Choose another name.`);
+    if (joins && hasPlan(was) && hasPlan(name)) return mistake(`${was} and ${name} both have a budget. Delete one of those first, and then they can be one.`);
+    if (joins && [was, name].some(one => same(one, book.card?.category))) return mistake(`${book.card.category} is what you pay off on your card. That can\u2019t be one with something you buy.`);
+    if (joins && book.leftOut.some(one => same(one, was)) !== book.leftOut.some(one => same(one, name))) return mistake('One of them is left out of your totals, and the other one counts. Make that the same first, under What counts.');
+    return {joins, name: joins ? existingSpelling(book, name) : name};
 }
 
 export const FORMS = {
@@ -126,9 +139,22 @@ export const FORMS = {
         return {changes: [...change.saveStart(book, amount), ...change.savePayday(book, payday), ...(salary ? change.saveSalary(salary) : [])], page: 'home', message: 'Ready. Add what you spend with the +.'};
     },
 
-    /** From a payday on: a budget, a bill, an income, or what you put away. */
-    budget({book}, form) {
-        const type = form.get('type');
+    /** Another name for a category. */
+    rename({book}, form) {
+        const was = form.get('was'), {joins, name, mistake: why} = readName(book, was, form.get('name'));
+        if (why) return mistake(why);
+        return {changes: was === name ? [] : change.renameCategory(book, was, name), message: joins ? `${was} is part of ${name} now.` : `The name is ${name} now.`,
+            rows: joins ? [{says: `You have ${name} already. They become one, and only Undo can take them apart.`}] : []};
+    },
+
+    /** From a payday on: a budget, a bill, an income, or what you put away. If its category gets a name that is new, the payments come along. */
+    budget({docs, book: before}, form) {
+        const type = form.get('type'), old = type === 'budget' && before.budgets.find(other => other.id === form.get('id'))?.category, typed = form.get('category')?.trim();
+        const isNewName = old && typed && old !== typed && (same(old, typed) || !categoryNames(before).some(name => same(name, typed)));
+        const read = isNewName ? readName(before, old, typed) : {};
+        if (read.mistake) return read;
+        const renamed = isNewName ? change.renameCategory(before, old, typed) : [];
+        const book = isNewName ? makeBook(change.applied(docs, renamed), before.today) : before;
         const pay = [book.pay, ...book.coming].find(other => other.start === form.get('pay'));
         const amount = readAmount(form.get('amount'));
         const since = pay === book.pay ? '' : ', from ' + startOf(pay);
@@ -160,7 +186,7 @@ export const FORMS = {
         const goesOn = ahead && kindOf(ahead) === kind && sameMembers(ahead, wanted);
         const plan = {pay, category, id: form.get('id') || (goesOn && ahead.id)};
         if (goesOn) return {plan, changes: change.saveBudget(book, filledIn, pay), message: `${name}: ${whole(amount)}${kind === 'daily' ? ' a day' : ''}. You planned it from ${shortDay(ahead.begins)}, now it starts ${pay === book.pay ? 'right away' : 'on ' + startOf(pay)}.`};
-        return {plan, changes: change.saveBudget(book, filledIn, pay), message: `${name}: ${whole(amount)}${kind === 'daily' ? ' a day' : ''}${filledIn.only ? ', just this time' : since}.`};
+        return {plan, changes: [...renamed, ...change.saveBudget(book, filledIn, pay)], message: `${name}: ${whole(amount)}${kind === 'daily' ? ' a day' : ''}${filledIn.only ? ', just this time' : since}.`};
     },
 
     /** Something that goes off every month becomes a bill. */

@@ -16,8 +16,12 @@ export const GUESS_FROM = 0.6; // an amount of at least 60% of your usual salary
 export function makeBook(docs, today) {
     const inOrder = name => Object.entries(docs[name] ?? {})
         .map(([id, record]) => ({id, ...record})).sort((a, b) => a.order - b.order);
-    const rules = inOrder('rules');
-    const leftOut = Object.values(docs.settings?.leftOut?.names ?? {});
+    // Categories you gave another name: {was, now}. What is saved keeps the old one, and here it gets the new one.
+    const names = docs.settings?.names?.list ?? [];
+    const called = name => names.find(one => same(one.was, name))?.now ?? name;
+    const rename = record => ({...record, category: called(record.category)});
+    const rules = inOrder('rules').map(rename);
+    const leftOut = [...new Set(Object.values(docs.settings?.leftOut?.names ?? {}).map(called))];
 
     const rows = [];
     for (const [name, records] of Object.entries(docs)) {
@@ -28,7 +32,7 @@ export function makeBook(docs, today) {
                 ...row, id,
                 typed: row.balance === null,           // by you, not by the bank
                 byHand: Boolean(row.chosen),           // you chose the category yourself
-                category: row.chosen || (rule?.category ?? UNSORTED),
+                category: called(row.chosen || (rule?.category ?? UNSORTED)),
                 pot: row.pot ?? rule?.pot,             // for savings: which of them, see savings.js
             });
         }
@@ -37,14 +41,14 @@ export function makeBook(docs, today) {
 
     const hasStatement = rows.some(row => !row.typed);
     const book = {
-        today, rules, rows, leftOut, hasStatement,
+        today, rules, rows, leftOut, hasStatement, names, called,
         // What went over your current account. The rest was with your credit card, or straight from
         // your savings: then row.account says so. The bank's file only knows your current account.
         cash: rows.filter(row => !row.account),
         // What you said you had when you began without a statement: {date, amount, order, since}.
         // As soon as there is a statement, that knows better.
         start: hasStatement ? null : docs.settings?.start ?? null,
-        budgets: inOrder('budgets'),
+        budgets: inOrder('budgets').map(rename).map(budget => budget.shared ? {...budget, shared: budget.shared.map(called).filter(name => !same(name, budget.category))} : budget),
         // Whether a payment counts as income or spending. Money that is not yours does not, and
         // neither does moving your own money to savings, or paying off what you bought with your
         // card. They do change your balance. Without a card nothing can be bought with it.
@@ -53,7 +57,7 @@ export function makeBook(docs, today) {
         notPay: docs.settings?.notPay ?? {},
         thousands: docs.settings?.numbers?.thousands ?? 'space', // how you like to read them, see money.js
     };
-    book.card = creditCard(book, docs.settings?.card);
+    book.card = creditCard(book, docs.settings?.card && rename(docs.settings.card));
     book.budgets = book.budgets.map(budget => isRepayment(book, budget) ? asRepayment(budget) : budget);
     // Only the ones you are sure of. calendar has the estimates in it too, see paydays.js.
     const saved = docs.settings?.paydays?.dates ?? [];
@@ -96,9 +100,10 @@ export function categoryNames(book) {
     return [...names.keys()].sort().map(key => names.get(key));
 }
 
-/** So that typing "food" uses your existing "Food" instead of making a second one. */
+/** So that typing "food" uses your existing "Food" instead of making a second one. An old name becomes the new one. */
 export function existingSpelling(book, category) {
-    return categoryNames(book).find(name => same(name, category.trim())) ?? category.trim();
+    const wanted = book.called(category.trim());
+    return categoryNames(book).find(name => same(name, wanted)) ?? wanted;
 }
 
 // ---------- From payday to payday ----------

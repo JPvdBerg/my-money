@@ -44,7 +44,7 @@ export const earliestEntry = book => {
 /** Your categories. Without a statement you have few, so then there are some to start with. */
 function namesToPick(book, starters = STARTERS) {
     const own = categoryNames(book);
-    return book.hasStatement ? own : [...own, ...starters.filter(name => !own.some(other => same(other, name)))];
+    return book.hasStatement ? own : [...own, ...starters.map(book.called).filter(name => !own.some(other => same(other, name)))];
 }
 
 /** Categories to tap: budgets first, then what you buy most. */
@@ -56,7 +56,7 @@ function choices(book) {
         if (row.amount < 0 && (row.typed || normalise(row.text).startsWith('PURCH '))) add(row.category, 1);
     }
     budgetsFor(book, book.pay).filter(b => !b.fixed).forEach(b => membersOf(b).forEach(name => add(name, 1000)));
-    if (!book.hasStatement) STARTERS.forEach(name => add(name, 0.5)); // before your bills
+    if (!book.hasStatement) STARTERS.forEach(name => add(book.called(name), 0.5)); // before your bills
     return namesToPick(book).filter(name => !same(name, SAVINGS)).sort((a, b) => (weight.get(b) ?? 0) - (weight.get(a) ?? 0));
 }
 
@@ -109,7 +109,7 @@ export function entry({book, now}, data) {
     const isElse = id => ([other]) => old || other !== id;
     const from = [...bank, ...savings].filter(isElse(data.to)), to = [...pots, ...(savings.length ? bank : []), ...card].filter(isElse(data.from));
     const [noFrom, noTo] = [from.length < 2 || hasFrom, to.length < 2 || hasTo], others = card.length + savings.length > 0; // then you can choose what you paid with
-    const isPayday = data.kind === 'payday' || (old && same(old.category, salary?.category ?? 'Income'));
+    const isPayday = data.kind === 'payday' || (old && same(old.category, salary?.category ?? book.called('Income')));
     const heading = old ? ['Change this payment'] : bill ? [sure] : plan ? [plan.text] : data.to === CARD ? ['Paid off on my card'] : data.from === CARD ? ['Bought with my card']
         : data.to || data.from || data.into ? [data.source ?? (data.from ? 'Take money out' : 'Add money'), findPot(book, data.to ?? data.from ?? data.into)?.name ?? ''] : ['Add a payment'];
     return html`${title(...heading)}
@@ -353,7 +353,7 @@ function fromThenOn(book, {type, record, pay, due, ahead}, kind, category = '') 
     const before = record && !now && usualOn(record, addDays(pay.start, -1));
     const seen = [...new Set(book.rows.filter(row => row.amount < 0 && same(row.category, record?.category)).map(row => row.date))].slice(0, 4);
     const nameBox = !record && name ? hidden({category: name})
-        : field(type === 'budget' && record ? 'Category' : 'What is it?', textInput('category', name, html`required maxlength="50"`), type === 'budget' && !record && 'A new category, to choose when you add a payment.');
+        : field(type === 'budget' && record ? 'Category' : 'What is it?', textInput('category', name, html`required maxlength="50"`), type === 'budget' && (record ? 'Give it another name, and its payments come along.' : 'A new category, to choose when you add a payment.'));
     const isBill = kind === 'bill', forCard = type === 'budget' && isRepayment(book, record ?? ahead ?? {category: name});
     const guess = isBill && record ? countsOn(book, {record, pay, due}) : null;
     const last = isBill && !record && book.rows.find(row => row.amount < 0 && same(row.category, name));
@@ -385,6 +385,12 @@ function fromThenOn(book, {type, record, pay, due, ahead}, kind, category = '') 
             : html`${fields(html`${nameBox}${amountBox}${kindBox}${dayBox}${howLong}`)}${type === 'budget' && html`<div class="block not-bill">${share}${more('Small buys', small, 'only-everyday')}</div>`}`}
         ${actions(html`${stop}${save()}`)}</form>`;
 }
+
+/** Another name for a category that has no budget. One that has gets it where you edit that. */
+const renameSheet = (c, {category}) => html`${title('Another name', category)}
+    <form class="form" data-form="rename">${hidden({was: category})}
+        ${fields(field('Name', textInput('name', category, html`required autofocus maxlength="50"`), 'Its payments and rules come along.'))}
+        ${actions(save())}</form>`;
 
 /** Pick which one should be different, for the button under Changes. It says what you will see there. */
 const pickBudget = ({book}) => html`${title('What will be different?')}
@@ -624,4 +630,4 @@ function oneDay(c, {date}) {
         ${!due.length && !rows.length && block(nothing(date > book.today ? 'Nothing planned.' : 'Nothing on this day.'))}`;
 }
 
-export const DRAWERS = {have, working, together: togetherSheet, day: oneDay, entry, payment: paymentSheet, budget: budgetSheet, 'pick-budget': pickBudget, regular: regularSheet, incomes, paydays, ...SAVINGS_DRAWERS, card: cardSheet, 'kept-card': keptForCard, 'paid-off': paidOffSheet, interest: interestSheet, minimum: minimumSheet, import: importSheet, backup: backupSheet, rule: ruleSheet, start: startSheet, erase: eraseSheet};
+export const DRAWERS = {have, working, together: togetherSheet, day: oneDay, entry, payment: paymentSheet, budget: budgetSheet, 'pick-budget': pickBudget, regular: regularSheet, incomes, paydays, ...SAVINGS_DRAWERS, card: cardSheet, 'kept-card': keptForCard, 'paid-off': paidOffSheet, interest: interestSheet, minimum: minimumSheet, rename: renameSheet, import: importSheet, backup: backupSheet, rule: ruleSheet, start: startSheet, erase: eraseSheet};

@@ -77,7 +77,7 @@ function draw() {
     moves.forEach(move => move());
     document.body.classList.toggle('further', page in PARENTS);
     document.body.dataset.page = page;
-    document.title = (context.params.name ?? TITLES[page]) + ' - Vasbyt';
+    document.title = (context.params.name ? context.book.called(context.params.name) : TITLES[page]) + ' - Vasbyt';
     document.querySelector('.brand .where').textContent = TABS.includes(page) && page !== 'home' ? TITLES[page] : '';
     markTab(tab);
     countUp();
@@ -414,6 +414,7 @@ function live(form, changed) {
         const note = form.querySelector('[data-share]');
         if (note) changeText(note, shareNote(context, new FormData(form)));
     }
+    if (form.dataset.form === 'rename') showEffect(form, FORMS.rename(context, new FormData(form)));
     if (form.dataset.form === 'card') {
         const more = form.querySelector('[data-more]'), owed = readAmount(boxes.owed.value.replace('-', '')), known = context.book.card?.owed;
         if (more) {

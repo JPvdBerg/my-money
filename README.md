@@ -15,6 +15,9 @@ Move money between them, pay from them, and see what you will have on any day: t
 for what it becomes, or press a bar to see what that is made of. Make a list of what you will buy from
 each, with a price, a description and a link to the shop, and tick off what you bought.
 
+**Every month** finds what goes off by itself, such as a subscription you stopped noticing: what it costs a
+year, whether it went up, and whether your plan has the money for it. One tap makes it a bill.
+
 **All together** adds it all up: your bank account and savings, minus what you owe on your card. Now,
 and at every payday to come if you stick to your plan. A test does everything the plan says and checks
 that you then really have what it promised.

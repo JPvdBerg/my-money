@@ -76,7 +76,7 @@ export function suggestCategory(book, text, moneyIn) {
     const wanted = normalise(text);
     if (!wanted) return '';
     const earlier = book.rows.find(row => row.typed && row.category !== UNSORTED && normalise(row.text) === wanted);
-    const category = earlier?.category ?? categorise(text, moneyIn ? 100 : -100, book.rules);
+    const category = earlier?.category ?? book.called(categorise(text, moneyIn ? 100 : -100, book.rules));
     return category === UNSORTED ? '' : category;
 }
 
@@ -290,6 +290,15 @@ export function saveRuleFrom(docs, book, row, {keyword, category, margin, pot = 
 export function countMoved(docs, book, changes) {
     const place = row => row.category + (same(row.category, SAVINGS) ? row.pot : ''), before = new Map(book.rows.map(row => [row.id, place(row)]));
     return makeBook(applied(docs, changes), book.today).rows.filter(row => before.get(row.id) !== place(row)).length;
+}
+
+/**
+ * Another name for a category, or one that becomes part of another. Nothing is rewritten: the app only
+ * remembers that the one is now called the other, so it works for old payments and for shops it knows.
+ */
+export function renameCategory(book, was, now) {
+    const others = book.names.filter(one => !same(one.was, was) && !same(one.was, now));
+    return [{doc: 'settings', id: 'names', value: {list: [...others.map(one => same(one.now, was) ? {...one, now} : one), {was, now}]}}];
 }
 
 export function setLeftOut(book, category, leaveOut) {

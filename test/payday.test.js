@@ -177,8 +177,8 @@ test('undo puts everything back exactly', () => {
     const plan = planImport(book, fromBank(12750, ['2030-06-03', 'PURCH KIOSK', -10]));
     for (const changes of [saveImport(plan), savePayday(book, '2030-08-23'), restore(docs, {rules: {}})]) {
         const back = applied(applied(docs, changes), reversed(docs, changes));
-        const {counts, paidAfter} = book; // two functions are never equal
-        assert.deepEqual({...makeBook(back, today), counts, paidAfter}, book);
+        const {counts, called, paidAfter} = book; // two functions are never equal
+        assert.deepEqual({...makeBook(back, today), counts, called, paidAfter}, book);
     }
 });
 
