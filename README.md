@@ -21,6 +21,9 @@ each, with a price, a description and a link to the shop, and tick off what you 
 **Every month** finds what goes off by itself, such as a subscription you stopped noticing: what it costs a
 year, whether it went up, and whether your plan has the money for it. One tap makes it a bill.
 
+**Next to last time** holds what you spent since payday against the same day of the payday before, once
+there is enough to compare.
+
 **All together** adds it all up: your bank account and savings, minus what you owe on your card. Now,
 and at every payday to come if you stick to your plan. A test does everything the plan says and checks
 that you then really have what it promised.
@@ -113,7 +116,7 @@ saved. Everything else is worked out again each time, so it can't disagree with 
 | `js/drawers.js` | What slides in when you add or edit something |
 | `js/effects.js` | What a change would do, shown before you save it |
 | `js/forms.js` | What happens when you save a form or press a button |
-| `js/charts.js` | The ruler, the bars and the daily pace |
+| `js/charts.js` | The ruler, the bars and the two lines of a pace |
 | `js/voice.js` | What the app says, and when it keeps quiet |
 | `js/faces.js` | The small picture and the colour of every category |
 | `js/feel.js` | How it moves and buzzes, what you press, and the ruler you can drag along |

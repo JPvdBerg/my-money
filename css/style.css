@@ -501,7 +501,7 @@ button.readout { position: absolute; left: 0; top: -0.75rem; min-height: 2.25rem
 .seesaw .columns i { position: absolute; left: 0; width: 100%; min-height: 2px; border-radius: 2px 2px 0 0; background: var(--fill); }
 .seesaw .columns .under { border-radius: 0 0 2px 2px; background: var(--tick); }
 .seesaw u { position: absolute; left: -2px; right: -2px; height: 1px; background: var(--edge); }
-.stairs figcaption { display: flex; justify-content: space-between; font-size: 0.875rem; color: var(--muted); }
+.stairs figcaption { display: flex; justify-content: space-between; gap: 1rem; font-size: 0.875rem; color: var(--muted); }
 
 .pace { margin: 0.75rem 0 0.75rem; }
 .plot { position: relative; }
@@ -509,7 +509,8 @@ button.readout { position: absolute; left: 0; top: -0.75rem; min-height: 2.25rem
 .pace polyline { vector-effect: non-scaling-stroke; stroke: var(--fill); stroke-width: 2.5; }
 .pace .planned { stroke: var(--edge); stroke-width: 1.5; stroke-dasharray: 3 4; }
 .here { position: absolute; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: var(--fill); }
-.pace figcaption { display: flex; justify-content: space-between; padding-top: 0.35rem; font-size: 0.875rem; color: var(--muted); }
+.pace figcaption { display: flex; justify-content: space-between; gap: 1rem; padding-top: 0.35rem; font-size: 0.875rem; color: var(--muted); }
+.pace figcaption :last-child { text-align: right; }
 
 /* ---------- 7. Pages ---------- */
 /* A sum: names on the left, amounts on the right, and a bold line where it adds up */

@@ -22,14 +22,14 @@ import {gear, html, icon, ICONS} from './html.js';
 import {add, block, buttons, doRow, edit, field, fields, amountInput, fold, foldRow, gauge, goRow, heading, headline, headlines, lead, notice, nothing, openRow, pill, rest, small, strip, switcher, top, withWord} from './blocks.js';
 import {about, floorRand, isAmount, payment, readAmount, rand, roundRand, shortBy, sum, THOUSANDS, whole} from './money.js';
 import {addDays, day, daysBetween, monthLong, monthOf, monthShort, shortDay, when} from './dates.js';
-import {billsIn, budgetsIn, changesIn, DAYS_FOR_THE_BANK, dailyPlan, everydayIn, everydayLine, flowIn, historyOf, inAndOut, leftOf, noSpendDays, planFor, savedIn, spendingIn, unsorted, usualSpending} from './engine.js';
+import {billsIn, budgetsIn, changesIn, DAYS_FOR_THE_BANK, dailyPlan, everydayIn, everydayLine, flowIn, historyOf, inAndOut, leftOf, nextToLast, noSpendDays, planFor, savedIn, spendingIn, unsorted, usualSpending} from './engine.js';
 import {endOf, startOf, stretch} from './paydays.js';
 import {budgetsFor, covers, isShared, listOf, membersOf, nameOf, thisTime} from './plan.js';
 import {categoryNames, existingSpelling, inParts, isIn, isWaitingForPay, possiblePay} from './book.js';
 import {face, faceOf, place} from './faces.js';
 import {KNOWN_SHOPS, normalise, SAVINGS, same, shortName, UNSORTED} from './rules.js';
 import {warnings} from './warnings.js';
-import {bars, claims, moneyBar, pace, ruler, seesaw, stairs} from './charts.js';
+import {bars, claims, moneyBar, pace, race, ruler, seesaw, stairs} from './charts.js';
 import {askedIn, budgetOfCard, CARD, cardAhead, hasMinimum, interestOver, isPaidOff, nextMinimum, plannedOff} from './card.js';
 import {findPot, INTEREST, isSavings, noticesDue, openPots, paidFrom} from './savings.js';
 import {noticeToGive} from './savings-screens.js';
@@ -430,7 +430,26 @@ export function spending(c) {
         ${block(categoryRows(categories, pay, 4), 'Where it went')}
         ${block(html`${goRow(link('flow', {pay: pay.start}), 'In and out', '', withWord(about(moneyIn), 'in'), place('flow'))}
             ${goRow(link('payments', {pay: pay.start}), 'Every payment', calm > 0 && plural(calm, 'day') + ' without spending', small(book.rows.filter(row => isIn(pay, row.date)).length), place('payments'))}
-            ${pay === book.pay && regularRow(book)}`)}`;
+            ${pay === book.pay && html`${compareRow(book)}${regularRow(book)}`}`)}`;
+}
+
+// ---------- Next to last time: do you spend more or less than you did? ----------
+
+/** "R300 less", or the same. Neither is good or bad by itself: your budgets say what is too much. */
+const lessOrMore = ({is, was}) => { const apart = roundRand(Math.abs(is - was)); return apart ? [about(apart), is < was ? 'less' : 'more'] : [about(is), 'the same']; };
+
+function compareRow(book) {
+    const found = nextToLast(book);
+    return found && goRow('#/compare', 'Next to last time', '', withWord(...lessOrMore(found)), place('compare'));
+}
+
+export function compare(c) {
+    const {book} = c, found = nextToLast(book), title = heading(c, 'Next to last time');
+    if (!found) return html`${title}${top(lead('Nothing to compare with yet. That takes one whole payday before this one, and a few days of this one.'), place('compare'))}`;
+    const {days, is, was, categories} = found, [amount, word] = lessOrMore(found);
+    return html`${title}
+        ${top(html`${headline(amount, word)}${lead(html`<strong>${about(is)}</strong> in ${days} days, and ${about(was)} in the first ${days} days last time`)}${race(found)}`, place('compare'))}
+        ${block(fold(categories.map(one => goRow(toCategory(one.category, book.pay, 'spent'), one.category === UNSORTED ? 'Not sorted yet' : one.category, about(one.was) + ' last time', about(one.is), face(one.category)))), 'What is different', '', 'Without your bills, because those go off on other days.')}`;
 }
 
 /** What came in, and what it went to, now and at the paydays before. What you paid with your card or from savings came from there. */

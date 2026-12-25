@@ -4,7 +4,7 @@
 import {addDays, addMonths, dayIn, daysBetween, monthOf, shortDay} from './dates.js';
 import {perDay, roundRand, sum} from './money.js';
 import {same, SAVINGS, suggestKeyword, UNSORTED} from './rules.js';
-import {daysIn, isIn, salaryIn} from './book.js';
+import {daysIn, isIn, isWaitingForPay, salaryIn} from './book.js';
 import {askedIn, CARD, isPaidOff, isRepayment, keptForCard, paidBack} from './card.js';
 import {keptForSavings, openPots, paidFrom} from './savings.js';
 import {endOf, startOf, stretch} from './paydays.js';
@@ -16,6 +16,7 @@ const PAID_FROM = 0.95;              // a bill is paid once 95% of it has gone o
 const CLOSE_ENOUGH = 0.25;
 const CAN_CUT = 0.2;
 const ONCE_OFF = 100000;             // R1 000
+const TOO_EARLY = 4;                 // days after payday that say nothing yet about how it goes
 
 const isOut = row => row.amount < 0;
 const cost = row => Math.max(0, -row.amount);
@@ -551,6 +552,30 @@ export function spendingIn(book, pay) {
 export function historyOf(book, category, income, pay = book.pay) {
     const rows = book.parts.filter(row => same(row.category, category) && isOut(row) !== income);
     return lookBack(book, pay).map(pay => ({pay, values: [sum(rows.filter(row => isIn(pay, row.date)), row => Math.abs(row.amount))]}));
+}
+
+/**
+ * What you spent since payday, next to what you had spent at the same day last time. Your bills are not in it:
+ * those go off on other days every time. Null for as long as there is nothing fair to compare with: a last
+ * time that is only half on your statement, or that was already over by this day.
+ *
+ * days is how many of them we know, and list has every day of last time: soFar is now, and plan is then.
+ */
+export function nextToLast(book) {
+    const {pay, pays} = book, before = pays.at(-2), news = lastKnown(book), days = news ? daysBetween(pay.start, news) + 1 : 0;
+    if (!before || before.cut || before.guessed || pay.guessed || isWaitingForPay(book) || days < TOO_EARLY || days > daysIn(before)) return null;
+    if ([book.rows.at(-1).date, book.start?.since ?? '9999'].sort()[0] > before.start) return null; // we only know the end of it
+    const isBill = category => [pay, before].some(one => budgetsFor(book, one).some(b => b.fixed && same(b.category, category)));
+    const spent = one => book.parts.filter(row => isOut(row) && isIn(one, row.date) && book.counts(row) && !isBill(row.category)).map(row => ({category: row.category, day: daysBetween(one.start, row.date), amount: cost(row)}));
+    const [now, then] = [spent(pay), spent(before)], until = (rows, day) => rows.filter(row => row.day <= day), at = days - 1;
+    if (!then.length) return null;
+    const categories = [...new Set([...now, ...until(then, at)].map(row => row.category))].map(category => {
+        const [is, was] = [now, until(then, at)].map(rows => sum(rows.filter(row => row.category === category), row => row.amount));
+        return {category, is, was};
+    }).sort((a, b) => Math.abs(b.is - b.was) - Math.abs(a.is - a.was) || (a.category < b.category ? -1 : 1));
+    const total = (rows, day) => sum(until(rows, day), row => row.amount);
+    return {before, days, categories, is: total(now, at), was: total(then, at),
+        list: Array.from({length: daysIn(before)}, (_, day) => ({soFar: day <= at ? total(now, day) : null, plan: total(then, day)}))};
 }
 
 /** What went from your current account to your savings in this stretch, minus what came back. */

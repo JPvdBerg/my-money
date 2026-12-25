@@ -1,4 +1,4 @@
-// Seven small charts in plain HTML and SVG. A chart library would be bigger than the whole
+// Eight small charts in plain HTML and SVG. A chart library would be bigger than the whole
 // rest of the app, and this has to open fast on a phone.
 
 import {html} from './html.js';
@@ -157,17 +157,23 @@ export function seesaw(points) {
 const HIGH = 102; // how high the drawing below is, in its own units
 
 /** What you spent so far next to the daily plan. */
-export function pace(plan) {
-    const {list, line} = plan;
-    const most = Math.max(line.limit, plan.spent);
+export const pace = ({list, line, spent}) => twoLines(list, Math.max(line.limit, spent), 'What you spent next to the plan, day by day',
+    [shortDay(line.from), `${whole(line.limit)} by ${shortDay(addDays(line.from, line.days))}`]);
+
+/** The same, next to what you had spent last time. See nextToLast() in engine.js. */
+export const race = ({list, is}) => twoLines(list, Math.max(1, is, list.at(-1).plan), 'What you spent next to last time, day by day',
+    ['Payday', `${about(list.at(-1).plan)} last time, after ${list.length} days`]);
+
+/** A thick line for what you spent, up to today, and a thin one to hold it against. list has a {soFar, plan} for every day. */
+function twoLines(list, most, says, [left, right]) {
     const x = i => list.length === 1 ? 300 : i * 300 / (list.length - 1);
     const y = cents => 100 - cents * 94 / most;
     const spent = list.filter(day => day.soFar !== null).map((day, i) => [x(i), y(day.soFar)]);
-    const [left, top] = spent.at(-1);
+    const [across, top] = spent.at(-1);
     return html`<figure class="pace"><div class="plot">
-        <svg viewBox="0 0 300 ${HIGH}" preserveAspectRatio="none" role="img" aria-label="What you spent next to the plan, day by day">
+        <svg viewBox="0 0 300 ${HIGH}" preserveAspectRatio="none" role="img" aria-label="${says}">
             <polyline class="planned" points="${list.map((day, i) => x(i) + ',' + y(day.plan)).join(' ')}"/>
             <polyline class="spent" points="${spent.join(' ')}"/></svg>
-        <span class="here" style="left:${left / 3}%;top:${top * 100 / HIGH}%"></span></div>
-        <figcaption><span>${shortDay(line.from)}</span><span>${whole(line.limit)} by ${shortDay(addDays(line.from, line.days))}</span></figcaption></figure>`;
+        <span class="here" style="left:${across / 3}%;top:${top * 100 / HIGH}%"></span></div>
+        <figcaption><span>${left}</span><span>${right}</span></figcaption></figure>`;
 }
