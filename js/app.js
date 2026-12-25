@@ -11,7 +11,7 @@ import {reversed, saveThousands, suggestCategory} from './changes.js';
 import {today} from './dates.js';
 import {html, icon, ICONS, logo} from './html.js';
 import {centsPart, readAmount, THOUSANDS, whole, writeThousands} from './money.js';
-import {arrived, forgetCopy, keepCopy, keptCopy, localStore, standIn, waitingFor} from './store.js';
+import {arrived, forgetCopy, keepCopy, keptCopy, localStore, sharedFile, standIn, waitingFor} from './store.js';
 import {connect, isCloudReady} from './cloud.js';
 import {notice} from './blocks.js';
 import {DRAWERS, placeOf, preview, shareNote} from './drawers.js';
@@ -180,7 +180,21 @@ const later = was => shownPay() > was ? 1 : shownPay() < was ? -1 : 0;
 // Swiping back from the edge of a phone already slides the page by itself. Not twice.
 let swiped = false;
 window.addEventListener('popstate', event => swiped = Boolean(event.hasUAVisualTransition));
-window.addEventListener('hashchange', go);
+window.addEventListener('hashchange', () => {
+    go();
+    openAsked();
+});
+
+/** From the icon on your home screen: hold it for Add a payment, or share a statement with the app. */
+async function openAsked() {
+    const add = new URLSearchParams(location.hash.split('?')[1]).get('add');
+    const isShared = location.search === '?shared';
+    if (!add && !isShared) return;
+    history.replaceState(history.state, '', location.pathname + (add ? '#/home' : location.hash)); // once is enough
+    if (add) return openDrawer('entry', {kind: add});
+    const file = await sharedFile();
+    if (file) openDrawer('import', {file});
+}
 
 /** Draws the same page again, because your data changed. */
 function redraw() {
@@ -275,11 +289,19 @@ function fillDrawer() {
 }
 const fitDrawer = glideHeight(drawer);
 
+/** Puts a file in the box where you would choose it yourself. The app only reads it when you press the button. */
+function fillIn(file) {
+    const list = new DataTransfer();
+    list.items.add(file);
+    drawerBody.querySelector('[type=file]').files = list.files;
+}
+
 let asked = null; // the drawer you asked for before your numbers were there. It opens as soon as they are
 function openDrawer(name, data) {
     if (!docs) return asked = [name, data];
     open = {name, data};
     fillDrawer();
+    if (data.file) fillIn(data.file);
     drawer.classList.remove('leaving');
     if (!drawer.open) {
         history.pushState({...history.state, drawer: true}, ''); // so that Back closes the drawer
@@ -668,6 +690,7 @@ function askGoogle() {
     });
 }
 
+openAsked();
 if (!isCloudReady) use(localStore());
 else if (stand) {
     try {

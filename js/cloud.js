@@ -6,7 +6,7 @@
 // whoever owns the Firebase project can see everything, in the Firebase console.
 
 import {firebaseConfig} from './firebase-config.js';
-import {arrived, forgetCopy} from './store.js';
+import {arrived, forgetCopy, sharedFile} from './store.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/'; // sw.js keeps a copy of this version
 
@@ -64,6 +64,7 @@ export async function connect(isKnown) {
                 stop();
                 forgetCopy();
                 arrived(user.uid, Infinity); // nothing stays in the queue either
+                await sharedFile(); // nor a statement that you shared
                 await auth.signOut(session);
                 await db.terminate(database);
                 await db.clearIndexedDbPersistence(database); // nothing stays behind on this device

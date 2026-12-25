@@ -63,6 +63,15 @@ export function keepCopy({uid, name}, docs) {
 
 export const forgetCopy = () => localStorage.removeItem(COPY);
 
+const SHARED = 'vasbyt-shared'; // sw.js puts a file in here that you share with the app
+
+/** That file, once: after this it is gone from here. Null if there is none. */
+export async function sharedFile() {
+    const kept = await (await caches.open(SHARED)).match('file');
+    await caches.delete(SHARED);
+    return kept ? new File([await kept.blob()], decodeURIComponent(kept.headers.get('name'))) : null;
+}
+
 /** What still has to go to the database of this person. */
 export function waitingFor(uid) {
     const waiting = read(WAITING);

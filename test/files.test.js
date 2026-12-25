@@ -37,6 +37,26 @@ test('the security rules in the page fit the Firebase we use, and the addresses 
     assert.match(await read('js/cloud.js'), /https:\/\/www\.gstatic\.com\/firebasejs\/\d+\.\d+\.\d+\//);
 });
 
+test('you find a payment by its shop, or by what it cost', () => {
+    const {book} = example({rows: [...fromBank(1000, PAID, ['2030-05-20', 'PURCH BIKE BELL 400345******0000', -99.5], ['2030-06-01', 'PURCH CORNER SPAR 400345******0000', -345.28]), row('2030-06-02', 'Lunch for 2', -60)]});
+    const find = (text, all = false) => String(others.foundPayments({book, params: {}, search: {text, all, big: false}}));
+    for (const text of ['345', '345.28', 'R345', 'spar']) assert.match(find(text), /1 payment<(?=[^]*Corner Spar)/, text); // and not every payment with that card
+    assert.match(find('346'), /Nothing like that/);
+    assert.match(find('345.2'), /Nothing like that/);
+    assert.match(find('bell'), /1 payment at other paydays/); // it is there, only not in these days
+    assert.match(find('99.50', true), /1 payment</);
+});
+
+test('the icon on your home screen: hold it to add a payment, or share a statement with it', async () => {
+    const {shortcuts, share_target: share} = JSON.parse(await read('manifest.webmanifest')), app = await read('js/app.js');
+    assert.equal(shortcuts[0].url, './#/home?add=out');
+    assert.match(app, /get\('add'\)/);
+    assert.equal(share.action, './share');
+    assert.equal(share.params.files[0].name, 'file');
+    for (const kind of ['.csv', '.zip', 'text/csv', 'application/zip']) assert.ok(share.params.files[0].accept.includes(kind));
+    assert.match(await read('sw.js'), /get\('file'\)/);
+});
+
 test('names from the bank can never become code', () => {
     assert.equal(String(html`<b title="${'"'}">${'<script>'}</b>`), '<b title="&quot;">&lt;script&gt;</b>');
 });

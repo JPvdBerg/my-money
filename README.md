@@ -2,7 +2,7 @@
 
 A small app that says what you have left until payday, and what that is per day. You add what you
 spend as it happens. You can begin by typing what is on your account. When you import a statement
-from FNB, the bank's version takes over.
+from FNB, the bank's version takes over. On Android you can share the file with the app straight away.
 
 Have a credit card? Say what you owe and what your limit is. Every repayment slices it down, and your
 plan says when it is paid off. What you pay off is one amount with the minimum in it: say

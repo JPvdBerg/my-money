@@ -475,7 +475,7 @@ const fileInput = accept => html`<input type="file" name="file" accept="${accept
 
 export const importSheet = () => html`${title('Update from FNB')}
     <form class="form" data-form="import">
-        ${fields(html`<ol class="steps"><li>In FNB online banking, download your transaction history as CSV.</li><li>Choose the file here. The zip is fine as it is.</li></ol>
+        ${fields(html`<ol class="steps"><li>In FNB online banking, download your transaction history as CSV.</li><li>Choose the file here. The zip is fine as it is. On an Android phone you can also share it with Vasbyt from the app it is in.</li></ol>
             ${field('Your file (.zip or .csv)', fileInput('.csv,.zip'))}`)}
         ${notice('What you typed in makes way for the bank\u2019s version. Overlapping dates are fine.')}
         ${actions(save('Add payments'))}</form>`;

@@ -62,5 +62,11 @@ export function readAmount(text) {
     return /^\d{1,9}(\.\d{1,2})?$/.test(clean) ? Math.round(Number(clean) * 100) : null;
 }
 
+/** Whether this is the amount you are looking for. 345 finds R345.28 too, and 345.2 finds nothing else than R345.20. */
+export function isAmount(cents, text) {
+    const wanted = readAmount(text), size = Math.abs(cents);
+    return wanted !== null && (/[.,]\d{1,2}$/.test(text.trim()) ? size === wanted : [Math.floor(size / 100), Math.round(size / 100)].includes(wanted / 100));
+}
+
 /** For in a text box: 1250 becomes "12.50", and nothing stays empty. */
 export const forInput = cents => cents == null ? '' : cents % 100 ? (cents / 100).toFixed(2) : String(cents / 100);

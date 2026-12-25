@@ -6,7 +6,7 @@
 // changes, phones fetch everything again and switch over in one go, so they never run half
 // of the old app and half of the new one.
 
-const VERSION = 'e3446b9c98';
+const VERSION = '120570da49';
 const CACHE = 'my-money-' + VERSION;
 
 const FILES = [
@@ -22,6 +22,10 @@ const FILES = [
 const FIREBASE = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const FIREBASE_CACHE = 'my-money-firebase-13.4.0';
 const FIREBASE_FILES = ['firebase-app.js', 'firebase-auth.js', 'firebase-firestore.js'].map(file => FIREBASE + file);
+
+// A statement you share with Vasbyt from another app. It waits here until app.js picks it up, a moment
+// later. The name does not start with ours, so that a new version does not throw it away.
+const SHARED = 'vasbyt-shared';
 
 self.addEventListener('install', event => {
     self.skipWaiting();
@@ -42,9 +46,17 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
     const {request} = event;
     const ours = request.url.startsWith(self.registration.scope);
+    if (request.method === 'POST' && request.url === self.registration.scope + 'share') return event.respondWith(takeIn(request));
     if (request.method !== 'GET' || (!ours && !request.url.startsWith(FIREBASE))) return; // the browser handles it
     event.respondWith(answer(request, ours));
 });
+
+/** Your phone sends the file the way a form does. We keep it, and open the app. */
+async function takeIn(request) {
+    const file = (await request.formData()).get('file');
+    if (file?.name) await (await caches.open(SHARED)).put('file', new Response(file, {headers: {name: encodeURIComponent(file.name)}}));
+    return Response.redirect(self.registration.scope + '?shared', 303);
+}
 
 async function answer(request, ours) {
     const cache = await caches.open(ours ? CACHE : FIREBASE_CACHE);

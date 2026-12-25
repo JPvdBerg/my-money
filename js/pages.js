@@ -20,7 +20,7 @@
 
 import {gear, html, icon, ICONS} from './html.js';
 import {add, block, buttons, doRow, edit, field, fields, amountInput, fold, foldRow, gauge, goRow, heading, headline, headlines, lead, notice, nothing, openRow, pill, rest, small, strip, switcher, top, withWord} from './blocks.js';
-import {about, floorRand, payment, rand, roundRand, shortBy, sum, THOUSANDS, whole} from './money.js';
+import {about, floorRand, isAmount, payment, readAmount, rand, roundRand, shortBy, sum, THOUSANDS, whole} from './money.js';
 import {addDays, day, daysBetween, monthLong, monthOf, monthShort, shortDay, when} from './dates.js';
 import {billsIn, budgetsIn, changesIn, DAYS_FOR_THE_BANK, dailyPlan, everydayIn, everydayLine, flowIn, historyOf, inAndOut, leftOf, noSpendDays, planFor, savedIn, spendingIn, unsorted, usualSpending} from './engine.js';
 import {endOf, startOf, stretch} from './paydays.js';
@@ -644,7 +644,7 @@ export function payments(c) {
         ${buttons(html`<button type="button" data-open="import">Add my statement</button>`)}`)}`;
     const option = (name, text) => html`<label class="chip"><input type="checkbox" name="${name}" ${search[name] && html`checked`}><span>${text}</span></label>`;
     return html`${heading(c, 'Payments')}${stepper(book, findPay(book, params.pay), 'payments')}
-        <form class="block fields search" role="search"><input type="search" name="text" placeholder="Shop, person or category" aria-label="Search payments" value="${search.text}">
+        <form class="block fields search" role="search"><input type="search" name="text" placeholder="Shop, category or amount" aria-label="Search payments" value="${search.text}">
             <div class="chips">${option('big', 'Biggest first')}${option('all', 'All paydays')}</div></form>
         <div id="found">${foundPayments(c)}</div>`;
 }
@@ -653,12 +653,13 @@ export function payments(c) {
 export function foundPayments(c) {
     const {book, params, search} = c;
     const pay = findPay(book, params.pay);
-    const wanted = normalise(search.text);
-    const rows = book.rows.filter(row => (search.all || isIn(pay, row.date))
-        && (!wanted || [row.text, title(book, row), row.category].some(text => normalise(text).includes(wanted))));
+    const wanted = normalise(search.text), isNumber = readAmount(search.text) !== null; // the bank's own text is full of numbers that are no amounts
+    const fits = book.rows.filter(row => !wanted || isAmount(row.amount, search.text) || [!isNumber && row.text, title(book, row), row.category].some(text => text && normalise(text).includes(wanted)));
+    const here = search.all ? fits : fits.filter(row => isIn(pay, row.date)), isElsewhere = !here.length && fits.length > 0 && Boolean(wanted);
+    const rows = isElsewhere ? fits : here; // you look for something, so it is no use to say that it is not here
     const out = list => inAndOut(list.filter(book.counts)).moneyOut;
-    if (!rows.length) return block(nothing(search.text ? 'Nothing like that' + (search.all ? '.' : ' in these days.') : 'No payments in these days.'));
-    const found = list => block(list, plural(rows.length, 'payment'), about(out(rows)) + ' out');
+    if (!rows.length) return block(nothing(wanted ? 'Nothing like that.' : 'No payments in these days.'));
+    const found = list => block(list, plural(rows.length, 'payment') + (isElsewhere ? ' at other paydays' : ''), about(out(rows)) + ' out');
     if (search.big) {
         return found(rows.toSorted((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).map(row => anyPayment(c, row, shortDay(row.date))));
     }
