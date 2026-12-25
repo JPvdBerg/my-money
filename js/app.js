@@ -22,13 +22,13 @@ import * as pages from './pages.js';
 import {finish, goal, pot, prospect} from './savings-screens.js';
 import {findPot, isRateOn} from './savings.js';
 
-const {home, allTogether, spending, budget, bills, flow, paidWith, income, others, unplanned, category, payments, ahead, planning, card, sort, settings, rules, totals} = pages;
-const PAGES = {home, together: allTogether, spending, budget, goal, pot, bills, flow, with: paidWith, income, others, unplanned, category, payments, ahead, planning, card, sort, settings, rules, totals};
+const {home, allTogether, spending, budget, bills, flow, paidWith, income, others, unplanned, category, payments, ahead, planning, card, sort, settings, rules, totals, regular} = pages;
+const PAGES = {home, together: allTogether, spending, budget, goal, pot, bills, flow, with: paidWith, income, others, unplanned, category, payments, ahead, planning, card, sort, settings, rules, totals, regular};
 const TITLES = {home: 'Home', together: 'All together', spending: 'Spending', budget: 'Budget', goal: 'Savings', pot: 'Savings', bills: 'Bills', flow: 'In and out', with: 'Paid with', income: 'Came in', others: 'Besides bills', unplanned: 'Without a budget',
-    category: 'Category', payments: 'Payments', ahead: 'Plan ahead', planning: 'Plan', card: 'Credit card', sort: 'To sort', settings: 'Settings', rules: 'Sorting rules', totals: 'What counts'};
+    category: 'Category', payments: 'Payments', ahead: 'Plan ahead', planning: 'Plan', card: 'Credit card', sort: 'To sort', settings: 'Settings', rules: 'Sorting rules', totals: 'What counts', regular: 'Every month'};
 // The pages further in, and where they belong if you open one straight from its address.
 const PARENTS = {together: 'home', pot: 'goal', bills: 'home', flow: 'spending', with: 'flow', income: 'flow', others: 'flow', unplanned: 'budget', category: 'spending', payments: 'spending', ahead: 'budget', planning: 'ahead',
-    card: 'home', sort: 'home', settings: 'home', rules: 'settings', totals: 'settings'};
+    card: 'home', sort: 'home', settings: 'home', rules: 'settings', totals: 'settings', regular: 'spending'};
 
 const main = document.querySelector('main');
 const drawer = document.getElementById('drawer');
@@ -408,7 +408,7 @@ function live(form, changed) {
         form.querySelector('[data-preview]').innerHTML = preview(context,
             {row, keyword: boxes.keyword.value, scope: boxes.scope.value, margin: Number(boxes.margin.value)});
     }
-    if (['budget', 'once'].includes(form.dataset.form)) {
+    if (['budget', 'once', 'regular'].includes(form.dataset.form)) {
         const result = FORMS[form.dataset.form](context, new FormData(form));
         showEffect(form, result.mistake ? {} : effectOfPlan(context, result.changes, result.plan));
         const note = form.querySelector('[data-share]');

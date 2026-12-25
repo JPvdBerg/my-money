@@ -95,6 +95,7 @@ saved. Everything else is worked out again each time, so it can't disagree with 
 | `js/card.js` | Your credit card: what each statement asks, the interest, and when it is paid off |
 | `js/savings.js` | Your savings: what is in each, the interest, and what you will have later |
 | `js/together.js` | Your bank account, savings and card as one, now and at every payday |
+| `js/regular.js` | What goes off every month: finds subscriptions and the like in your payments |
 | `js/warnings.js` | When you spend too much or too fast |
 | `js/bank.js` | Reads FNB's CSV or zip, and replaces what you typed with the bank's version |
 | `js/changes.js` | Everything that can change your data, as lists of changes |

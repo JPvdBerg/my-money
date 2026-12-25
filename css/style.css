@@ -363,6 +363,7 @@ small.once { color: var(--muted); font-weight: 400; white-space: nowrap; }
 .face + .line-main { min-width: 28%; }
 .top > .face { position: absolute; top: 1rem; right: var(--pad); width: 3rem; height: 3rem; border-radius: 0.95rem; font-size: 1.5rem; }
 .top:has(.dots) > .face { top: 0.75rem; width: 2.5rem; height: 2.5rem; border-radius: 0.8rem; }
+.top > .face + .lead { margin-top: 0; padding-right: 3.75rem; } /* without a number the words are next to it */
 .top > .face svg { width: 1.8rem; height: 1.8rem; stroke-width: 1.6; }
 .indigo, .money .bills { background: var(--indigo); }
 .amber, .money .budgets { background: var(--amber); }
@@ -582,8 +583,9 @@ html:has(#drawer[open]) { overflow: hidden; scrollbar-gutter: stable; } /* the p
 .drawer-body .notice { font-size: 0.875rem; }
 .drawer-body > .notice, .form > .notice { margin: 0; background: var(--card); border-radius: var(--round); padding: 0.85rem var(--pad); }
 .fields > .notice { margin: 0; }
-.fields > :is(h2, .intro) { margin: 0; }
-.fields > h2 + .intro { margin-top: -0.8rem; }
+/* The title sits where it does in every other block */
+.fields > h2 { margin-top: calc(-1 * var(--pad)); }
+.fields > .intro { margin: -1.7rem 0 0; }
 /* The buttons are always in reach, however long the form is */
 .actions { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 0 calc(-1 * var(--gap)); padding: var(--gap) var(--gap) calc(var(--gap) + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--line); }
 .actions:not(:has(> button:not([hidden]))) { display: none; }

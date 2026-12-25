@@ -54,6 +54,7 @@ const DRAWINGS = {
     layers: 'M12 4 3.5 8.3 12 12.6l8.5-4.3zM3.5 12.3l8.5 4.3 8.5-4.3M3.5 16.2l8.5 4.3 8.5-4.3',
     list: 'M8.5 6.5h11.5M8.5 12h11.5M8.5 17.5h11.5M4.3 6.5h.01M4.3 12h.01M4.3 17.5h.01',
     tick: 'M5 12.5 10 17l9-10',
+    again: 'M5.2 10.8a7 7 0 0 1 12-3.6l2.3 2.3M19.5 4.9v4.6h-4.6M18.8 13.2a7 7 0 0 1-12 3.6l-2.3-2.3M4.5 19.1v-4.6h4.6',
     question: 'M9 9.2a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.1-1.5 2.2M12 17.3h.01',
 };
 
@@ -110,7 +111,7 @@ export function face(name) {
 const PLACES = {
     bills: ['receipt', 'indigo'], budgets: ['lines', 'amber'], card: ['card', 'plum'], savings: ['flag', 'teal'], others: ['swap', 'slate'],
     have: ['wallet', 'slate'], income: ['briefcase', 'slate'], together: ['layers', 'slate'], ahead: ['calendar', 'slate'], flow: ['swap', 'slate'],
-    payments: ['list', 'slate'], unplanned: ['question', 'slate'], update: ['bank', 'slate'], counts: ['tick', 'slate'],
+    payments: ['list', 'slate'], unplanned: ['question', 'slate'], update: ['bank', 'slate'], counts: ['tick', 'slate'], regular: ['again', 'slate'],
 };
 
 export const place = name => tile(icon(DRAWINGS[PLACES[name][0]]), PLACES[name][1]);

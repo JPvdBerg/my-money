@@ -35,6 +35,7 @@ import {findPot, isSavings, noticesDue, openPots, paidFrom} from './savings.js';
 import {noticeToGive} from './savings-screens.js';
 import {allAhead, allNow} from './together.js';
 import {oldStatement, remark} from './voice.js';
+import {besidesBills, notPlanned, regularIn} from './regular.js';
 
 const NEW_PAY_DAYS = 7; // how long Home looks back at the stretch before
 const NOTICE = 7;       // days: how long before you have to tell your bank Home says so
@@ -222,10 +223,14 @@ const welcome = ({book}) => html`<section class="block empty"><h1>What do you ha
         <button type="submit">Start</button></form></section>
     ${block([openRow(html`data-open="import"`, 'Start with my FNB statement'), openRow(html`data-open="backup"`, 'Put a backup back')])}`;
 
-/** Someone who starts without a statement still has to say what goes off, and what is for what. */
+/** Someone who just started still has to say what goes off, and what is for what. A statement knows the first by itself. */
 function nextSteps(book) {
-    if (!book.start || !book.pay.cut) return [];
     const plan = budgetsFor(book, book.pay);
+    if (book.hasStatement && !plan.some(budget => budget.fixed)) {
+        const found = notPlanned(book).length;
+        return found ? [goRow('#/regular', 'Add your bills', '', small(found + ' found'), place('bills'))] : [];
+    }
+    if (!book.start || !book.pay.cut) return [];
     return [!plan.some(budget => budget.fixed) && openRow(html`data-open="budget" data-kind="bill"`, 'Add your bills', '', small('rent, medical aid'), place('bills')),
         !plan.some(budget => !budget.fixed) && openRow(html`data-open="budget" data-kind="everyday"`, 'Add a budget', '', small('groceries, fuel'), place('budgets'))];
 }
@@ -353,7 +358,7 @@ export function bills(c) {
     const title = html`${heading(c, 'Bills')}${stepper(book, pay, 'bills', {show: params.show})}`;
     if (current && !all.length) {
         return html`${title}${top(html`${lead('Rent, insurance, a subscription: what goes off every month. The app keeps the money for it aside.')}
-            ${buttons(html`<button type="button" data-open="budget" data-kind="bill">Add a bill</button>`)}`, place('bills'))}`;
+            ${buttons(html`<button type="button" data-open="budget" data-kind="bill">Add a bill</button>`)}`, place('bills'))}${block(regularRow(book))}`;
     }
     const rows = current ? billsToShow(c) : [...open, ...closed], done = closed.map(bill => billLine(c, pay, bill));
     return html`${title}
@@ -364,10 +369,38 @@ export function bills(c) {
         <div class="split"><div>
             ${block(html`${rows.map(bill => billLine(c, pay, bill, current && bill.paid))}
                 ${current && closed.length > 0 && (rows.length ? rest(`Show ${closed.length} done`, done) : done)}`, toPay ? 'Still to pay' : 'Your bills', current && add(html`data-open="budget" data-kind="bill"`, 'a bill'))}
+            ${current && notPlanned(book).length > 0 && block(regularRow(book))}
         </div><div>
             ${history.length > 1 && block(bars(history, pay, p => link('bills', {pay: p.start, show: params.show})), 'Per payday')}
         </div></div>`;
 }
+
+// ---------- Every month: what goes off by itself? ----------
+
+/** The way there, as long as something was found. */
+function regularRow(book) {
+    const all = besidesBills(book), free = all.filter(one => !one.budget).length;
+    return all.length > 0 && goRow('#/regular', 'Every month', free > 0 && free + ' not in your plan', about(sum(all, one => one.cost)), place('regular'));
+}
+
+/** Subscriptions and the like that are not one of your bills, and what they come to. See regular.js for how they are found. */
+export function regular(c) {
+    const {book} = c, all = besidesBills(book), free = all.filter(one => !one.budget), kept = all.filter(one => one.budget), total = sum(all, one => one.cost);
+    const besides = regularIn(book).length > all.length ? ', besides your bills' : '';
+    if (!all.length) return html`${heading(c, 'Every month')}${top(lead(besides ? 'Everything that goes off every month is one of your bills.'
+        : 'Nothing yet. What goes off three months in a row for about the same amount shows up here.'), place('regular'))}`;
+    return html`${heading(c, 'Every month')}
+        ${top(html`${headline(about(total), 'a month')}${lead(`${about(total * 12)} a year${besides}`)}`, place('regular'))}
+        ${free.length > 0 && block(free.map(one => regularLine(one, book)), 'Not in your plan', '', 'Make it a bill, and the app keeps the money for it.')}
+        ${kept.length > 0 && block(kept.map(one => regularLine(one, book)), 'In a budget')}`;
+}
+
+/** One of them. Its drawer says more, and makes it a bill. */
+export const regularLine = (one, book) => openRow(html`data-open="regular" data-words="${one.words}"`, one.name,
+    [one.up > 0 && `Went up ${about(one.up)}`, one.budget && inBudget(one, book)].filter(Boolean).join(' \u00b7 '), about(one.cost), face(one.category === UNSORTED ? one.name : one.category));
+
+/** "Subscriptions", or "Fun and Food, from 25 Jun" if that budget still has to begin. */
+export const inBudget = ({budget}, book) => nameOf(budget) + (budget.begins > book.today ? ', from ' + shortDay(budget.begins) : '');
 
 /** The bills to come, and the one you paid a moment ago. That one gets its tick, and then it goes. */
 function billsToShow({book, now, fresh}) {
@@ -395,7 +428,8 @@ export function spending(c) {
             ${pay === justDone(book) && leftOf(book, pay) >= 10000 && buttons(html`<button type="button" data-open="entry" data-kind="move">Save some of it</button>`)}`)}
         ${block(categoryRows(categories, pay, 4), 'Where it went')}
         ${block(html`${goRow(link('flow', {pay: pay.start}), 'In and out', '', withWord(about(moneyIn), 'in'), place('flow'))}
-            ${goRow(link('payments', {pay: pay.start}), 'Every payment', calm > 0 && plural(calm, 'day') + ' without spending', small(book.rows.filter(row => isIn(pay, row.date)).length), place('payments'))}`)}`;
+            ${goRow(link('payments', {pay: pay.start}), 'Every payment', calm > 0 && plural(calm, 'day') + ' without spending', small(book.rows.filter(row => isIn(pay, row.date)).length), place('payments'))}
+            ${pay === book.pay && regularRow(book)}`)}`;
 }
 
 /** What came in, and what it went to, now and at the paydays before. What you paid with your card or from savings came from there. */

@@ -216,6 +216,17 @@ export function saveBudget(book, filledIn, pay = book.pay) {
     return changes;
 }
 
+/**
+ * Makes a bill of something that goes off every month, see regular.js. The payments go under the name of
+ * the bill, or the app would never see that it is paid. Those that a rule does not reach are moved one by one.
+ */
+export function saveRegular(docs, book, {words, rows}, {category, amount, dueDay}) {
+    const rule = rows.every(row => same(row.category, category)) ? [] : saveRule(book, {keyword: words, category});
+    const after = makeBook(applied(docs, rule), book.today).rows.filter(row => rows.some(other => other.id === row.id));
+    return [...rule, ...after.filter(row => !same(row.category, category)).flatMap(row => setCategory(book, row, category)),
+        ...saveBudget(book, {category, kind: 'bill', amount, dueDay})];
+}
+
 /** Something else just this time. Nothing at all means: back to usual. */
 export const saveThisTime = (book, {type, record, pay, due}, different = {}) => saveRecord(book, type, withThisTime(record, pay, due, different));
 

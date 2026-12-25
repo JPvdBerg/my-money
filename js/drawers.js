@@ -13,12 +13,13 @@ import {categoryNames, isIn, isWaitingForPay, lastSalary, nextOrder} from './boo
 import {suggestCategory} from './changes.js';
 import {endOf, startOf, stretch} from './paydays.js';
 import {budgetsFor, covers, isShared, kindOf, listOf, membersOf, nameOf, plannedLater, thisTime, usualOn} from './plan.js';
-import {iPaidSome, inAll, minimumRow, paidOff, anyPayment, toMinimum, toRepay} from './pages.js';
+import {iPaidSome, inAll, inBudget, minimumRow, paidOff, anyPayment, regularLine, toMinimum, toRepay} from './pages.js';
 import {askedIn, CARD, cardAhead, hasMinimum, interestOver, isRepayment, plannedOff, USUAL_RATE} from './card.js';
 import {findPot, INTEREST, isSavings, paidFrom, potsToPick} from './savings.js';
 import {SAVINGS_DRAWERS} from './savings-screens.js';
 import {allAhead, allNow} from './together.js';
 import {face, faceOf, place} from './faces.js';
+import {nameForBill, notPlanned, regularIn} from './regular.js';
 import {containsKeyword, findRule, normalise, same, SAVINGS, shortName, STARTER_BILLS, STARTERS, suggestKeyword, UNSORTED} from './rules.js';
 
 /** What the forms call your current account. In what is saved it is simply no account. */
@@ -258,7 +259,9 @@ function pickCategory(book, pay, kind) {
         return row(item.name, ahead ? small('from ' + shortDay(ahead.begins)) : cost(item) ? about(cost(item)) : '', html`data-category="${item.name}" data-kind="${kind}" data-pay="${pay.start}"`);
     });
     const another = pill(html`data-open="budget" data-category="" data-kind="${kind}" data-pay="${pay.start}"`, isBill ? 'New bill' : 'New category');
+    const found = isBill && pay === book.pay ? notPlanned(book) : [];
     return html`${title(isBill ? 'Which bill?' : 'A budget for what?')}
+        ${found.length > 0 && block(fold(found.map(one => regularLine(one, book))), 'Found on your statement', '', 'These go off every month.')}
         ${block(fold(free, FIRST_TO_PICK), 'Your categories', another, all.some(cost) && (bySpent ? `With what you spent since ${shortDay(pay.start)}.` : 'With what you usually spend in a month.'))}
         ${taken.length > 0 && block(foldRow('Already in your plan', small(taken.length), taken.map(({name}) => {
             const budget = planned(name);
@@ -273,6 +276,25 @@ function toBudgetFor(book, starters) {
     return namesToPick(book, starters).filter(name => !same(name, SAVINGS) && !book.leftOut.some(other => same(other, name)) && !isOnlyIn(name))
         .map(name => ({name, spent: spentIn(book, name, book.pay), usual: perMonth(name) ?? 0})).sort((a, b) => b.usual - a.usual);
 }
+
+/** Something that goes off every month: what it costs you, and a way to put it in your plan. */
+function regularSheet(c, {words}) {
+    const {book} = c, one = regularIn(book).find(other => other.words === words);
+    if (!one) return html`${title('Every month')}${notice('This does not go off every month any more.')}`;
+    const {name, rows, price, fee, cost, day: usualDay, next, budget} = one;
+    const says = html`${about(cost * 12)} a year${next > book.today && `. The next one is about ${shortDay(next)}`}`;
+    return html`${title(name)}
+        ${top(html`${headline(rand(cost), 'a month')}${lead(says)}`)}
+        ${fee > 0 && sums(html`${plainRow('What it costs', rand(price))}${plainRow('Bank fee, because it is abroad', rand(fee))}${plainRow('Together', rand(cost), 'sum')}`)}
+        ${budget ? html`${notice(budget.fixed ? 'This is one of your bills.' : `The money for it is in a budget: ${inBudget(one, book)}.`)}${paidRows(c, rows)}`
+            : html`<form class="form" data-form="regular">${hidden({words})}
+            ${fields(html`${field('Name', textInput('category', nameForBill(book, one), html`required maxlength="50"`))}
+                ${field('Amount (R)', amountInput('amount', forInput(price), 'required'))}
+                ${field('Day of the month it goes off', html`<input type="number" name="dueDay" min="1" max="31" inputmode="numeric" value="${usualDay}" required>`)}`, '', 'Make it a bill', 'Then the app keeps the money for it.')}
+            ${paidRows(c, rows)}
+            ${actions(save('Make it a bill'))}</form>`}`;
+}
+const paidRows = (c, rows) => block(fold(rows.map(row => anyPayment(c, row, day(row.date, c.book.today)))), 'Payments');
 
 const FIRST_TO_SHARE = 5;
 
@@ -602,4 +624,4 @@ function oneDay(c, {date}) {
         ${!due.length && !rows.length && block(nothing(date > book.today ? 'Nothing planned.' : 'Nothing on this day.'))}`;
 }
 
-export const DRAWERS = {have, working, together: togetherSheet, day: oneDay, entry, payment: paymentSheet, budget: budgetSheet, 'pick-budget': pickBudget, incomes, paydays, ...SAVINGS_DRAWERS, card: cardSheet, 'kept-card': keptForCard, 'paid-off': paidOffSheet, interest: interestSheet, minimum: minimumSheet, import: importSheet, backup: backupSheet, rule: ruleSheet, start: startSheet, erase: eraseSheet};
+export const DRAWERS = {have, working, together: togetherSheet, day: oneDay, entry, payment: paymentSheet, budget: budgetSheet, 'pick-budget': pickBudget, regular: regularSheet, incomes, paydays, ...SAVINGS_DRAWERS, card: cardSheet, 'kept-card': keptForCard, 'paid-off': paidOffSheet, interest: interestSheet, minimum: minimumSheet, import: importSheet, backup: backupSheet, rule: ruleSheet, start: startSheet, erase: eraseSheet};

@@ -3,7 +3,7 @@
 
 import * as change from './changes.js';
 import {openFile, planImport, FileProblem, isOtherAccount, readCsv} from './bank.js';
-import {addDays, day, isRealDate, shortDay} from './dates.js';
+import {addDays, day, isRealDate, nth, shortDay} from './dates.js';
 import {rand, readAmount, whole} from './money.js';
 import {containsKeyword, normalise, same, SAVINGS, UNSORTED} from './rules.js';
 import {BANK, earliestEntry} from './drawers.js';
@@ -15,6 +15,7 @@ import {countsOn, forecast, recordsOf, timesOf} from './engine.js';
 import {budgetsFor, covers, isShared, kindOf, nameOf, plannedLater, sameMembers} from './plan.js';
 import {CARD, hasMinimum} from './card.js';
 import {changeIn, findPot, FIRST, neededFor, savedAs} from './savings.js';
+import {regularIn} from './regular.js';
 
 const mistake = text => ({mistake: text});
 const findTime = (book, type, id, key) => timesOf(book, type, recordsOf(book, type).find(record => record.id === id)).find(time => time.key === key);
@@ -160,6 +161,19 @@ export const FORMS = {
         const plan = {pay, category, id: form.get('id') || (goesOn && ahead.id)};
         if (goesOn) return {plan, changes: change.saveBudget(book, filledIn, pay), message: `${name}: ${whole(amount)}${kind === 'daily' ? ' a day' : ''}. You planned it from ${shortDay(ahead.begins)}, now it starts ${pay === book.pay ? 'right away' : 'on ' + startOf(pay)}.`};
         return {plan, changes: change.saveBudget(book, filledIn, pay), message: `${name}: ${whole(amount)}${kind === 'daily' ? ' a day' : ''}${filledIn.only ? ', just this time' : since}.`};
+    },
+
+    /** Something that goes off every month becomes a bill. */
+    regular({docs, book}, form) {
+        const found = regularIn(book).find(one => one.words === form.get('words')), {pay} = book;
+        const category = form.get('category').trim(), amount = readAmount(form.get('amount')), dueDay = Number(form.get('dueDay'));
+        if (!found) return mistake('This does not go off every month any more.');
+        if (!category || !amount || [UNSORTED, SAVINGS].some(name => same(name, category))) return mistake('Fill in a name and an amount above zero.');
+        if (!(Number.isInteger(dueDay) && dueDay >= 1 && dueDay <= 31)) return mistake('The day must be between 1 and 31.');
+        if (budgetsFor(book, pay).some(other => covers(other, category)) || same(category, book.card?.category) || plannedLater(book.budgets, category, pay)) {
+            return mistake(`${category} is in your plan already. Give this one a name of its own.`);
+        }
+        return {plan: {pay, category}, changes: change.saveRegular(docs, book, found, {category, amount, dueDay}), message: `${category} is a bill now: ${whole(amount)} on the ${nth(dueDay)}.`};
     },
 
     /** Something else just this time. */
